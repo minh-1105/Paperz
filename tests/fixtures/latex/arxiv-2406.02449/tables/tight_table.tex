@@ -1,0 +1,38 @@
+%\definecolor{tableShade}{blue}{0.97}
+
+\begin{table}[t]
+    \centering
+    \rowcolors{3}{white}{blue!3}
+    \begin{tabularx}{\linewidth}{l|XXX}                        
+    
+    \nosbold{SLOG} & \noserif{POS} & \noserif{Token} & \noserif{Bigram} \\
+    \midrule
+    
+    \scriptsize{Information} & \acc{0.956647}{0.000303}& \acc{0.956647}{0.000303} & \acc{0.956647}{0.000303} \\
+    \scriptsize{Variation} & \acc{0.920196}{0.000784} & \acc{0.849814}{0.000624} & \acc{0.754133}{0.000448} \\
+    \scriptsize{Regularity} & \acc{0.036451}{0.000624} & \acc{0.106833}{0.000762} & \acc{0.096951}{0.000757}\\
+    \scriptsize{Disentanglement} & \acc{0.147554}{0.002214} & \acc{0.353022}{0.001694} & \acc{0.373025}{0.001775} \\
+    
+    
+
+    \multicolumn{4}{r}{\scriptsize{Accuracy:} \acc{27.8432}{0.7613}} \\ 
+
+
+    \midrule
+    \multicolumn{4}{l}{\nosbold{CFQ}} \\
+    \midrule
+    \scriptsize{Information} & \acc{0.952721}{0.000240} & \acc{0.952721}{0.000240} & \acc{0.952721}{0.000240} \\
+    \scriptsize{Variation} & \acc{0.936019}{0.000327} & \acc{0.899654}{0.000468} & \acc{0.836738}{0.001703} \\
+    \scriptsize{Regularity} & \acc{0.016702}{0.000292} & \acc{0.053066}{0.000540} & \acc{0.063160}{0.001236} \\
+    
+    \scriptsize{Disentanglement} & \acc{0.070673}{0.001215} & \acc{0.196321}{0.001453} & \acc{0.241247}{0.004246} \\
+
+    \multicolumn{4}{r}{\scriptsize{Accuracy:} \acc{7.5936}{0.4130}} \\ 
+    
+    \bottomrule
+  \end{tabularx}
+  \caption{Summary results for measures at the POS, Token, and Bigram level, across 10 runs of the medium model on both datasets, with 95\%CIs. Measures are computed at the last step of training across the entire training set. Models' accuracy \% reported on the held out generalisation set. 
+  %For CFQ we only report results for the most challenging split (MCD2)
+  }
+  \label{tab:main_results}
+\end{table}

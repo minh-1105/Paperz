@@ -1,0 +1,139 @@
+\pdfoutput=1
+% Annual Cognitive Science Conference
+% Sample LaTeX Paper -- Proceedings Format
+% 
+
+% Original : Ashwin Ram (ashwin@cc.gatech.edu)       04/01/1994
+% Modified : Johanna Moore (jmoore@cs.pitt.edu)      03/17/1995
+% Modified : David Noelle (noelle@ucsd.edu)          03/15/1996
+% Modified : Pat Langley (langley@cs.stanford.edu)   01/26/1997
+% Latex2e corrections by Ramin Charles Nakisa        01/28/1997 
+% Modified : Tina Eliassi-Rad (eliassi@cs.wisc.edu)  01/31/1998
+% Modified : Trisha Yannuzzi (trisha@ircs.upenn.edu) 12/28/1999 (in process)
+% Modified : Mary Ellen Foster (M.E.Foster@ed.ac.uk) 12/11/2000
+% Modified : Ken Forbus                              01/23/2004
+% Modified : Eli M. Silk (esilk@pitt.edu)            05/24/2005
+% Modified : Niels Taatgen (taatgen@cmu.edu)         10/24/2006
+% Modified : David Noelle (dnoelle@ucmerced.edu)     11/19/2014
+% Modified : Roger Levy (rplevy@mit.edu)     12/31/2018
+
+
+
+%% Change "letterpaper" in the following line to "a4paper" if you must.
+
+\documentclass[10pt,letterpaper]{article}
+
+\usepackage{cogsci}
+\usepackage{amsmath,amssymb}
+\cogscifinalcopy % Uncomment this line for the final submission 
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{siunitx}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{makecell}
+\usepackage[T1]{fontenc}
+\usepackage[hidelinks]{hyperref}
+%\usepackage[hidelinks]{hyperref}
+%\usepackage[dvipsnames]{xcolor}
+
+\usepackage{tabularray}
+\usepackage[table]{xcolor}
+
+\usepackage{pslatex}
+\usepackage{apacite}
+\usepackage{float} % Roger Levy added this and changed figure/table
+                   % placement to [H] for conformity to Word template,
+                   % though floating tables and figures to top is
+                   % still generally recommended!
+
+%\usepackage[none]{hyphenat} % Sometimes it can be useful to turn off
+%hyphenation for purposes such as spell checking of the resulting
+%PDF.  Uncomment this block to turn off hyphenation.
+
+
+%\setlength\titlebox{4.5cm}
+% You can expand the titlebox if you need extra space
+% to show all the authors. Please do not make the titlebox
+% smaller than 4.5cm (the original size).
+%%If you do, we reserve the right to require you to change it back in
+%%the camera-ready version, which could interfere with the timely
+%%appearance of your paper in the Proceedings.
+\newcommand{\round}[1]{\num[round-mode=places,round-precision=3,]{#1}}
+\newcommand{\sround}[1]{\num[round-mode=places,round-precision=4]{#1}}
+\newcommand{\ssround}[1]{\num[round-mode=places,round-precision=6]{#1}}
+\newcommand{\noserif}[1]{{\scriptsize \fontfamily{phv}\selectfont #1}}
+\newcommand{\nosbold}[1]{\textbf{ \fontfamily{phv}\selectfont #1}}
+%\newcommand{\acc}[2]{\round{#1}&\ifthenelse{\equal{#2}{}}{}{\tiny ${\scriptstyle \pm}$\round{#2}}}
+\newcommand{\acc}[2]{\tiny \round{#1} \tiny ${\scriptstyle \pm}$\round{#2}}
+\newcommand{\sacc}[2]{\tiny \sround{#1} \tiny ${\scriptstyle \pm}$\sround{#2}}
+\newcommand{\ssacc}[2]{\tiny \ssround{#1} \tiny ${\scriptstyle \pm}$\sround{#2}}
+
+\newcommand{\nacc}[2]{$#1$ & \tiny ${\scriptstyle \pm}$ $#2$}
+
+\newcommand{\macc}[2]{\multirow{2}*{\round{#1}}& \multirow{2}*{\tiny ${\scriptstyle \pm}$\round{#2}}}
+
+% We can't re-use 'acc' since we can't wrap the "&" in cellcolor.
+\newcommand{\gacc}[2]{\graycellcolor\round{#1}&\graycellcolor\ifthenelse{\equal{#2}{}}{}{\tiny ${\scriptstyle \pm}$\round{#2}}}
+
+% Bold accuracy result.
+% We can't re-use 'acc' since we can't wrap the "&" in textbf.
+\newcommand{\ACC}[2]{\textbf{\round{#1}}&\ifthenelse{\equal{#2}{}}{}{\textbf{\tiny ${\scriptstyle \pm}$\round{#2}}}}
+
+%faster for me to comment usng \kenny than the overleaf comment functionality
+\usepackage{color}
+\newcommand{\kenny}[1]{{\textcolor{red}{[#1]}}}
+
+
+%\title{Deep Learning as Language Emergence: Robustness to Noise Drives Generalisation}
+
+\title{Representations as Language: An Information-Theoretic Framework for Interpretability}
+
+
+ %just slotting something closer to the actual author list and affiliation in, in case it changes space required
+
+
+%\author{{\large \bf Henry Conklin (MAG@Macc.Wisc.Edu) and Kenny Smith } \\
+%  Centre for Language Evolution, University of Edinburgh, Dugald Stewart Building, 3 Charles Street, Edinburgh, EH8 9AD}
+  \author{
+    \large{ \bf Henry Conklin$^{\bullet, \circ}$, Kenny Smith$^{\circ}$}\\
+    \emph{\{henry.conklin, kenny.smith\}@ed.ac.uk} \\
+    $^{\bullet}$Institute for Language Cognition and Computation, School of Informatics, The University of Edinburgh\\
+    $^{\circ}$Centre for Language Evolution, The University of Edinburgh}
+
+\begin{document}
+
+\maketitle
+
+
+\begin{abstract}
+
+  Large scale neural models show impressive performance across a wide array of linguistic tasks. Despite this they remain, largely, black-boxes - inducing vector-representations of their input that prove difficult to interpret. This limits our ability to understand what they learn, and when the learn it, or describe what kinds of representations generalise well out of distribution. To address this we introduce a novel approach to interpretability that looks at the mapping a model learns from sentences to representations as a kind of language in its own right. In doing so we introduce a set of information-theoretic measures that quantify how structured a model's representations are with respect to its input, and when during training that structure arises. Our measures are fast to compute, grounded in linguistic theory, and can predict which models will generalise best based on their representations. We use these measures to describe two distinct phases of training a transformer: an initial phase of in-distribution learning which reduces task loss, then a second stage where representations becoming robust to noise. Generalisation performance begins to increase during this second phase, drawing a link between generalisation and robustness to noise. Finally we look at how model size affects the structure of the representational space, showing that larger models ultimately compress their representations more than their smaller counterparts\footnote{Code and additional visuals at \href{https://www.github.com/hcoxec/h}{\texttt{github.com/hcoxec/h}}}.
+
+%These measures predict which representations will generalise more robustly.
+
+%we retain limited ability to determine how they do so and how they represent their training data. We introduce an information-theoretic approach to interpreting what large-scale transformer models learn, and when. Characterising the system-level structure that emerges in a model's representations over the course of training. This enables us to 1) describe 3 distinct phases of training, 2) quantify the degree of linguistic structure in a model's mappings from inputs to representations, 3) predict which models will generalise best based solely on their representations for two different datasets designed to evaluate compositional generalisation.
+
+\textbf{Keywords:} 
+deep-learning; modelling; language; transformers
+\end{abstract}
+
+\input{sections/introduction}
+\input{sections/methods}
+\input{sections/results}
+
+\section{Acknowledgements}
+We’d like to thank Ivan Titov for advice and discussion.
+H Conklin was supported in part by the UKRI Centre for Doctoral Training in Natural Language
+Processing, funded by the UKRI (grant EP/S022481/1) and the University of Edinburgh, School of
+Informatics and School of Philosophy, Psychology \& Language Sciences.
+
+\bibliographystyle{apacite}
+
+\setlength{\bibleftmargin}{.125in}
+\setlength{\bibindent}{-\bibleftmargin}
+
+\bibliography{references, additional}
+
+
+\end{document}

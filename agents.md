@@ -1,0 +1,172 @@
+# agents.md — Guide for coding agents
+
+This file is for AI coding agents (Claude Code, Cursor, Codex…) and contributors working on the repo. For the overall architecture, see [`architecture.md`](./architecture.md). **Read `architecture.md` before making major changes.**
+
+> Note: the project is at an early stage. The commands below are planned conventions. When you add or change a command, update this file as well.
+
+---
+
+## Project summary
+
+A desktop app (Tauri + Rust) for reading, translating (English → Vietnamese) and editing scientific papers. PDF parsing is a Python sidecar that communicates over MCP stdio. The app also ships its own MCP server for external agents to use.
+
+## Repo map
+
+| Path | Contents | Language |
+|---|---|---|
+| `crates/core` | Schema, arXiv/LaTeX import, placeholders, glossary, DB, cache | Rust |
+| `crates/llm` | LLM gateway, prompt templates (`prompts/*.md`) | Rust |
+| `crates/agents` | Translator, Reviewer, Terminology, orchestrator | Rust |
+| `crates/pipeline` | Import → translate → save, over core + agents (`paperz-pipeline`) | Rust |
+| `crates/mcp-server` | MCP server binary | Rust |
+| `src-tauri` | App shell, Tauri commands, sidecar management | Rust |
+| `ui` | User interface | TypeScript/React |
+| `sidecars/pdf-parser` | PDF parsing, stdio MCP server | Python |
+| `xtask` | Repo tasks (`gen-schema`) | Rust |
+| `schema/` | **Auto-generated** JSON Schema, do not edit by hand | JSON |
+| `tests/fixtures` | Sample papers | — |
+
+---
+
+Library crates are named with a `paperz-` prefix (`paperz-core`, `paperz-llm`, `paperz-agents`, `paperz-pipeline`) to avoid clashing with Rust's built-in `core` crate; directories stay `crates/core` etc. Binaries keep plain names (`mcp-server`, `xtask`).
+
+## Common commands
+
+Install the tools listed in [`requirements.md`](./requirements.md) first.
+
+### Rust (run from the repo root)
+```bash
+cargo build --workspace
+cargo test --workspace
+cargo fmt --all
+cargo clippy --workspace --all-targets -- -D warnings
+cargo run -p xtask -- gen-schema      # regenerate schema/document.schema.json
+cargo run -p xtask -- gen-schema --check  # fail if it is out of date (CI)
+cargo run -p mcp-server -- --data-dir <dir>  # run the MCP server over stdio
+cargo run -p paperz-core --example import_arxiv -- <data-dir> <arxiv-id>...  # manual check on real papers (uses the network)
+```
+
+### App
+```bash
+cd ui && pnpm install
+cargo tauri dev                        # run the app in dev mode
+cargo tauri build                      # package the app
+```
+
+### UI
+```bash
+cd ui
+pnpm lint
+pnpm typecheck
+pnpm test
+```
+
+### Python sidecar
+```bash
+cd sidecars/pdf-parser
+uv sync
+uv run pytest
+uv run ruff check . && uv run ruff format .
+uv run pyright
+uv run pdf-parser                      # run the stdio MCP server
+```
+
+**Before reporting a task as done**, run fmt, lint and tests for every part you changed. All of them must pass.
+
+---
+
+## Mandatory rules
+
+### 1. The schema is the contract
+- The source of truth is `crates/core/src/schema.rs`.
+- When changing the schema: bump `SCHEMA_VERSION`, run `gen-schema`, update the pydantic models in the sidecar, add a migration if stored data is affected, and update section 4 of `architecture.md`.
+- The `schema_roundtrip` (Rust) and `test_schema_conformance` (Python) tests must pass.
+- Do not edit `schema/document.schema.json` by hand.
+
+### 2. Translation invariants
+- Never send `equation` or `code` blocks to the LLM.
+- `⟦…⟧` placeholders must be preserved: correct count, correct IDs, unmodified. Every change in `core::placeholder` must have tests for these cases: placeholder dropped, duplicated, translated, or with altered brackets.
+- Do not overwrite a translation with `origin = human` unless the user has confirmed.
+- Agents only **propose** glossary changes (status `pending`); they never write them directly.
+- When a change alters what the LaTeX importer produces, bump `latex::PARSER_VERSION`, otherwise `parse_cache` keeps serving the old output.
+
+### 3. LLMs and prompts
+- Prompts live in `crates/llm/prompts/*.md` with a `version` front-matter field. **If you change a prompt's content, bump its `version`**, because the version is part of the cache key.
+- Unit tests must not call a real LLM. Use `MockProvider` (implements the `LlmProvider` trait).
+- Tests that call a real API must be marked `#[ignore]` and run manually only.
+- Prompts must clearly separate instructions from paper content. Paper content is untrusted data.
+
+### 4. Secrets and privacy
+- Do not commit API keys, tokens or `.env` files.
+- API keys are read and written only through the `keyring` crate. Do not log keys, and do not pass keys to the sidecar.
+- Do not log full paper content at `info` level or above.
+
+### 5. Dependencies
+- **Do not add PyMuPDF/fitz** (AGPL). Use pypdfium2 or pdfplumber.
+- Do not add PyTorch or ML models to the sidecar's `basic` dependency group. They may only live in the `full` extra.
+- Before adding a new dependency, check that its license is compatible (MIT, Apache-2.0, BSD, MPL-2.0 are fine). State the reason for the dependency in the PR description.
+- Network calls are only allowed from `core::arxiv`, `llm` and academic API clients. No network calls anywhere else.
+
+---
+
+## Code conventions
+
+### Rust
+- Edition 2021+, async uses `tokio`.
+- Library crates use `thiserror` for errors. Binaries and `src-tauri` use `anyhow`.
+- No `unwrap()` or `expect()` in library code, unless a comment explains why it cannot fail.
+- Log with `tracing`, not `println!`.
+- Tauri commands are a thin layer: validate input, then call `paperz-pipeline`. No business logic in `src-tauri`.
+- Dependency direction: `agents` → `core` + `llm`; `pipeline` → `core` + `llm` + `agents`. `core` and `llm` must never depend on `agents` or `pipeline`, and `core` has no LLM code.
+- The DB uses `sqlx`. Migrations live in `crates/core/migrations/`; never edit a migration that has been merged.
+
+### TypeScript (UI)
+- Strict mode on. No `any` without a clear reason.
+- Types for data coming from Rust are generated from the JSON Schema, not hand-written.
+- Every user-visible string goes through i18n (`vi`, `en`). Do not hard-code Vietnamese or English text in components.
+
+### Python (sidecar)
+- Python 3.11+, models use pydantic v2, full type hints, pyright must pass.
+- Only JSON-RPC (MCP) may be printed to stdout. Logs must go to **stderr**, otherwise they break the stdio protocol.
+
+### Language
+- Code, identifiers, comments and commit messages are written in **English**.
+- Documentation (`architecture.md`, `agents.md`, docs) is written in **English**.
+
+---
+
+## Adding an MCP tool (checklist)
+
+1. Write the logic in `crates/core`, or in `crates/pipeline` if it needs the LLM agents (not in `mcp-server`).
+2. Declare the tool in `crates/mcp-server`: `snake_case` verb + noun name, a clear description, schemas for input/output.
+3. If the tool writes data: say so in the description, and make sure it never deletes or overwrites the user's manual edits.
+4. Write tests against a temporary DB.
+5. Update the tool table in section 8.1 of `architecture.md`.
+
+## Adding an in-app agent (checklist)
+
+1. Create a prompt in `crates/llm/prompts/` (with a `version`).
+2. Define structured output (struct + `schemars`) and validate the output before using it.
+3. Write tests with `MockProvider`, including malformed-output cases.
+4. Update the agent table in section 7 of `architecture.md`.
+
+---
+
+## Tests
+
+- Fixtures live in `tests/fixtures/`: short papers licensed CC-BY or equivalent. Record sources in `tests/fixtures/SOURCES.md`.
+- Snapshot tests (`insta`) cover LaTeX/PDF → Document parsing. When a snapshot changes, review the diff carefully before accepting it.
+- Tests must not depend on the network. arXiv data uses recorded responses.
+
+## Commits and PRs
+
+- Commits follow Conventional Commits: `feat(core): …`, `fix(sidecar): …`, `docs: …`, `refactor(llm): …`.
+- Each PR does one thing. State clearly: what changed, why, how it was tested, and whether the schema, prompts or dependencies changed.
+- Architectural changes must update `architecture.md` in the same PR.
+
+## Ask the maintainer before
+
+- Changing the Document schema in a backward-incompatible way.
+- Adding a large dependency or switching frameworks (UI, DB, LLM gateway).
+- Changing the data-writing behavior of an MCP tool.
+- Anything that sends user data to a new service.

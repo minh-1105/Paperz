@@ -1,0 +1,205 @@
+---
+source: crates/core/tests/latex.rs
+expression: import.document
+---
+{
+  "schema_version": 1,
+  "doc_id": "sha256:test",
+  "source": {
+    "kind": "arxiv_latex",
+    "ref": "0000.00000"
+  },
+  "title": "FastAttn: Linear-Time Attention",
+  "authors": [
+    "Ada Example",
+    "Alan Sample"
+  ],
+  "sections": [
+    {
+      "id": "s1",
+      "heading": "Abstract",
+      "level": 1,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s1.b1",
+          "text": "We present FastAttn, an attention mechanism with complexity ⟦M1⟧ instead of ⟦M2⟧ ⟦C1⟧. On long documents it is 3–5 times faster."
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "heading": "Introduction",
+      "level": 1,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s2.b1",
+          "text": "Transformers ⟦C1⟧ dominate natural language processing. However, self-attention costs ⟦M2⟧ in the sequence length ⟦M3⟧, as shown in Figure ⟦R1⟧."
+        },
+        {
+          "type": "paragraph",
+          "id": "s2.b2",
+          "text": "See also ⟦U1⟧."
+        },
+        {
+          "type": "paragraph",
+          "id": "s2.b3",
+          "text": "We make the following contributions:"
+        },
+        {
+          "type": "paragraph",
+          "id": "s2.b4",
+          "text": "a kernel approximation of softmax attention;"
+        },
+        {
+          "type": "paragraph",
+          "id": "s2.b5",
+          "text": "an open-source implementation, available at our repository (⟦U2⟧)."
+        }
+      ]
+    },
+    {
+      "id": "s3",
+      "heading": "Method",
+      "level": 1,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s3.b1",
+          "text": "Let ⟦M4⟧. Softmax attention computes"
+        },
+        {
+          "type": "equation",
+          "id": "s3.b2",
+          "latex": "A = \\mathrm{softmax}\\left(\\frac{QK^\\top}{\\sqrt{d}}\\right) V ."
+        },
+        {
+          "type": "paragraph",
+          "id": "s3.b3",
+          "text": "We replace the softmax with a feature map ⟦M5⟧, so that"
+        },
+        {
+          "type": "equation",
+          "id": "s3.b4",
+          "latex": "\\begin{align*}\n  A' &= \\phi(Q)\\left(\\phi(K)^\\top V\\right) \\\\\n     &\\approx A ,\n\\end{align*}"
+        },
+        {
+          "type": "paragraph",
+          "id": "s3.b5",
+          "text": "which can be evaluated in linear time (see Eq. ⟦R2⟧)."
+        }
+      ]
+    },
+    {
+      "id": "s4",
+      "heading": "Experiments",
+      "level": 1,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s4.b1",
+          "text": "Table ⟦R3⟧ compares FastAttn with the baseline on “long” inputs."
+        },
+        {
+          "type": "table",
+          "id": "s4.b2",
+          "markdown": "| Model | Length | Speed-up |\n|---|---|---|\n| Softmax | 4k | 1.0 |\n| FastAttn | 4k | 3.2 |",
+          "caption": "Speed-up over softmax attention (higher is better)."
+        },
+        {
+          "type": "figure",
+          "id": "s4.b3",
+          "caption": "Cost as a function of ⟦M3⟧.",
+          "asset": "figures/cost.pdf"
+        }
+      ]
+    },
+    {
+      "id": "s5",
+      "heading": "Implementation",
+      "level": 2,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s5.b1",
+          "text": "The core loop is shown below; we call ⟦K1⟧ once per layer."
+        },
+        {
+          "type": "code",
+          "id": "s5.b2",
+          "lang": "python",
+          "text": "for layer in model.layers:\n    x = fast_attn(x)  # 100% vectorized"
+        }
+      ]
+    },
+    {
+      "id": "s6",
+      "heading": "Acknowledgments",
+      "level": 1,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s6.b1",
+          "text": "We thank José and Björn for comments."
+        }
+      ]
+    }
+  ],
+  "placeholders": {
+    "C1": {
+      "kind": "citation",
+      "value": "\\cite{vaswani2017}"
+    },
+    "K1": {
+      "kind": "code_inline",
+      "value": "fast\\_attn"
+    },
+    "M1": {
+      "kind": "math_inline",
+      "value": "\\mathcal{O}(n)"
+    },
+    "M2": {
+      "kind": "math_inline",
+      "value": "\\mathcal{O}(n^2)"
+    },
+    "M3": {
+      "kind": "math_inline",
+      "value": "n"
+    },
+    "M4": {
+      "kind": "math_inline",
+      "value": "Q, K, V \\in \\mathbb{R}^{n \\times d}"
+    },
+    "M5": {
+      "kind": "math_inline",
+      "value": "\\phi"
+    },
+    "R1": {
+      "kind": "ref",
+      "value": "\\ref{fig:cost}"
+    },
+    "R2": {
+      "kind": "ref",
+      "value": "\\eqref{eq:attn}"
+    },
+    "R3": {
+      "kind": "ref",
+      "value": "\\ref{tab:results}"
+    },
+    "U1": {
+      "kind": "url",
+      "value": "https://arxiv.org"
+    },
+    "U2": {
+      "kind": "url",
+      "value": "https://github.com/example/fastattn"
+    }
+  },
+  "references": [
+    {
+      "key": "vaswani2017",
+      "text": "Ashish Vaswani, Noam Shazeer, Niki Parmar, et al. Attention is all you need. In Advances in Neural Information Processing Systems, 2017."
+    }
+  ]
+}

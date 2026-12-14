@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title type="html">ArXiv Query: id_list=bad</title>
+  <id>http://arxiv.org/api/synthetic</id>
+  <entry>
+    <id>http://arxiv.org/api/errors#incorrect_id_format_for_bad</id>
+    <title>Error</title>
+    <summary>incorrect id format for bad</summary>
+  </entry>
+</feed>

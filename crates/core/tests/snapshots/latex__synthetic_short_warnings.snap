@@ -1,0 +1,10 @@
+---
+source: crates/core/tests/latex.rs
+expression: import.warnings
+---
+[
+  {
+    "kind": "missing_graphic",
+    "path": "figures/cost.pdf"
+  }
+]

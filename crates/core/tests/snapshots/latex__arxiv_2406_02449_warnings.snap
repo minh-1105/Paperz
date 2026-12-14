@@ -1,0 +1,56 @@
+---
+source: crates/core/tests/latex.rs
+expression: import.warnings
+---
+[
+  {
+    "kind": "missing_graphic",
+    "path": "visuals/cfq/information.png"
+  },
+  {
+    "kind": "missing_graphic",
+    "path": "visuals/cfq/pos_regularity.png"
+  },
+  {
+    "kind": "missing_graphic",
+    "path": "visuals/cfq/token_regularity.png"
+  },
+  {
+    "kind": "missing_graphic",
+    "path": "visuals/cfq/bigram_regularity.png"
+  },
+  {
+    "kind": "missing_graphic",
+    "path": "visuals/cfq/token_disentanglement.png"
+  },
+  {
+    "kind": "missing_graphic",
+    "path": "visuals/cfq/bigram_disentanglement.png"
+  },
+  {
+    "kind": "missing_graphic",
+    "path": "visuals/cfq/exact_acc.png"
+  },
+  {
+    "kind": "missing_graphic",
+    "path": "visuals/model_size_legend.png"
+  },
+  {
+    "kind": "missing_graphic",
+    "path": "visuals/loss_vs_measures.png"
+  },
+  {
+    "kind": "unknown_commands",
+    "names": [
+      "APACaddressPublisher",
+      "APACmonth",
+      "APACrefYearMonthDay",
+      "APACrefnote",
+      "BDBL",
+      "BIn",
+      "BOthersPeriod",
+      "BPGS",
+      "doi"
+    ]
+  }
+]

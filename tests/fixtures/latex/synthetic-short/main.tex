@@ -1,0 +1,76 @@
+% Synthetic test paper written for PaperZ (CC0). Exercises the LaTeX importer.
+\documentclass{article}
+\usepackage{amsmath,graphicx,hyperref,listings,booktabs}
+
+\newcommand{\ours}{FastAttn}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\norm}[1]{\lVert #1 \rVert}
+
+\title{\ours: Linear-Time Attention\thanks{Work done during an internship.}}
+\author{Ada Example\thanks{Equal contribution.} \\ Example University \and Alan Sample \\ \texttt{alan@example.org}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We present \ours, an attention mechanism with complexity $\mathcal{O}(n)$ instead of
+$\mathcal{O}(n^2)$~\cite{vaswani2017}. % reviewers asked for this
+On long documents it is 3--5 times faster.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+Transformers~\cite{vaswani2017} dominate natural language processing.\footnote{See also \url{https://arxiv.org}.}
+However, self-attention costs $\mathcal{O}(n^2)$ in the sequence length $n$, as shown in
+Figure~\ref{fig:cost}.
+
+We make the following contributions:
+\begin{itemize}
+  \item a kernel approximation of softmax attention;
+  \item an open-source implementation, available at \href{https://github.com/example/fastattn}{our repository}.
+\end{itemize}
+
+\iffalse
+This paragraph was cut from the paper and must not appear.
+\fi
+
+\input{sections/method}
+
+\section{Experiments}
+Table~\ref{tab:results} compares \ours{} with the baseline on ``long'' inputs.
+
+\begin{table}[t]
+  \centering
+  \caption{Speed-up over softmax attention (higher is better).}
+  \label{tab:results}
+  \begin{tabular}{lcc}
+    \toprule
+    Model & Length & Speed-up \\
+    \midrule
+    Softmax & 4k & 1.0 \\
+    \ours & 4k & 3.2 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.8\linewidth]{figures/cost.pdf}
+  \caption{Cost as a function of $n$.}
+  \label{fig:cost}
+\end{figure}
+
+\subsection{Implementation}
+The core loop is shown below; we call \texttt{fast\_attn} once per layer.
+\begin{lstlisting}[language=Python, caption=Core loop]
+for layer in model.layers:
+    x = fast_attn(x)  # 100% vectorized
+\end{lstlisting}
+
+\section*{Acknowledgments}
+We thank Jos\'e and Bj\"{o}rn for comments.
+
+\bibliographystyle{plain}
+\bibliography{refs}
+
+\end{document}

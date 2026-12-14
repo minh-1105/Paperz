@@ -1,0 +1,369 @@
+# Architecture — Paper Translator
+
+> A desktop app for reading, translating (English → Vietnamese), editing and writing scientific papers, with AI agent integration over MCP.
+
+This document describes the overall architecture, the boundaries between components and the key design decisions. Guidance for coding agents working on the repo is in [`agents.md`](./agents.md).
+
+---
+
+## 1. Goals and scope
+
+### Goals
+- Bilingual reading: original and translation side by side, with synchronized scrolling.
+- Translate in proper academic style with consistent terminology, preserving formulas, citations and code.
+- Allow editing translations and managing an EN–VI glossary.
+- Let external agents (Claude Desktop, Claude Code, Cursor…) use the app's features over MCP.
+- Local-first: data stays on the user's machine, and local models (Ollama) are supported.
+
+### MVP scope
+```
+Import arXiv ID / PDF → parse content → translate paragraph by paragraph → bilingual view → edit → export
+```
+
+### Out of MVP scope
+- Paper-writing assistance (style editing, citation insertion): phase 2.
+- Advanced PDF parsing (formulas, complex layouts, scanned documents): phase 2.
+- Cloud sync and multi-user collaboration: not planned.
+
+---
+
+## 2. Overview
+
+```
+┌──────────────────────────────────────────────────────────┐
+│  UI (React + TypeScript, running in the Tauri webview)   │
+│  Bilingual reader · Editor (TipTap + KaTeX) · Glossary   │
+└───────────────────────────┬──────────────────────────────┘
+                            │ Tauri commands + events (IPC)
+┌───────────────────────────▼──────────────────────────────┐
+│  src-tauri (Rust) — app shell, calls into the crates     │
+│  ┌────────────┐ ┌────────────┐ ┌────────────┐            │
+│  │ core       │ │ llm        │ │ agents     │            │
+│  │ schema,    │ │ gateway,   │ │ translator,│            │
+│  │ arXiv/LaTeX│ │ prompts,   │ │ reviewer,  │            │
+│  │ DB, cache, │ │ providers  │ │ terminology│            │
+│  │ glossary   │ │            │ │            │            │
+│  └─────┬──────┘ └────────────┘ └────────────┘            │
+└────────┼─────────────────────────────────────────────────┘
+         │ MCP over stdio (rmcp client)
+┌────────▼──────────────────────┐   ┌───────────────────────┐
+│ sidecars/pdf-parser (Python)  │   │ crates/mcp-server     │
+│ MCP server: parse_pdf         │   │ (Rust binary, rmcp)   │
+│  basic: pypdfium2/pdfplumber  │   │ ← Claude Desktop,     │
+│  full : Marker/MinerU/GROBID  │   │   Claude Code, Cursor │
+└───────────────────────────────┘   └───────────────────────┘
+```
+
+Core principles:
+1. All business logic lives in the `core` crate. The Tauri app and `mcp-server` are just two shells sharing `core`.
+2. Every content source is normalized into the same **Document schema** (section 4). Translation does not need to know where content came from.
+3. Only PDF parsing uses Python; everything else is written in Rust.
+4. Local-first: there is no backend server. The network is used only for arXiv, LLM APIs and academic lookup APIs.
+
+---
+
+## 3. Repo structure
+
+```
+paper-translator/
+├── architecture.md
+├── agents.md
+├── Cargo.toml                 # workspace
+├── crates/
+│   ├── core/                  # schema, content import, DB, cache, glossary
+│   ├── llm/                   # LLM gateway (genai / ollama-rs), prompt templates
+│   │   └── prompts/           # versioned .md prompts
+│   ├── agents/                # Translator, Reviewer, Terminology, orchestrator (rig)
+│   ├── pipeline/              # import → translate → save, over core + agents (D9)
+│   └── mcp-server/            # MCP server binary sharing core
+├── src-tauri/                 # Tauri app shell: commands, events, sidecar management
+├── ui/                        # React + TS + Vite, TipTap, KaTeX
+├── sidecars/
+│   └── pdf-parser/            # Python (uv), stdio MCP server
+├── schema/
+│   └── document.schema.json   # generated from Rust (schemars), do not edit by hand
+└── tests/
+    └── fixtures/              # small sample papers (permissive licenses)
+```
+
+---
+
+## 4. Document schema (the central data contract)
+
+The **single source of truth** is the Rust structs in `crates/core/src/schema.rs`. `schema/document.schema.json` is generated from them with `schemars`. The Python side (pydantic) must validate against this exact JSON Schema.
+
+```json
+{
+  "schema_version": 1,
+  "doc_id": "sha256:…",
+  "source": { "kind": "arxiv_latex | pdf_basic | pdf_full", "ref": "2401.01234v2" },
+  "title": "…",
+  "authors": ["…"],
+  "sections": [
+    {
+      "id": "s1",
+      "heading": "Introduction",
+      "level": 1,
+      "blocks": [
+        { "id": "s1.b1", "type": "paragraph", "text": "We propose ⟦M1⟧ with ⟦C1⟧ …", "page": 1 },
+        { "id": "s1.b2", "type": "equation", "latex": "E = mc^2" },
+        { "id": "s1.b3", "type": "figure", "caption": "…", "asset": "fig1.png" },
+        { "id": "s1.b4", "type": "table", "markdown": "| … |", "caption": "…" },
+        { "id": "s1.b5", "type": "code", "lang": "python", "text": "…" }
+      ]
+    }
+  ],
+  "placeholders": {
+    "M1": { "kind": "math_inline", "value": "\\mathcal{O}(n^2)" },
+    "C1": { "kind": "citation", "value": "\\cite{vaswani2017}" }
+  },
+  "references": [{ "key": "vaswani2017", "text": "…" }]
+}
+```
+
+Conventions:
+- **Block IDs are stable**: of the form `s{section}.b{block}`. Translations, edits and comments all attach to these IDs.
+- **Placeholders** have the form `⟦<KIND><n>⟧`. Prefix by kind: `M` (math), `C` (citation), `R` (ref/label), `U` (URL), `K` (inline code). Only the text outside placeholders is translated.
+- Only `paragraph` blocks, plus figure/table `caption`s, are translated. `equation` and `code` blocks never go through the LLM.
+- Changing the schema requires bumping `schema_version`, regenerating the JSON Schema, and a migration for stored data.
+
+---
+
+## 5. Data flow
+
+### 5.1 Content import
+
+```
+Input
+ ├─ arXiv ID/URL ─► core::arxiv: download source (.tar.gz)
+ │                    ├─ has LaTeX ─► core::latex: split sections/paragraphs, create placeholders ─► Document
+ │                    └─ PDF only ─► (PDF branch)
+ └─ PDF ─► pdf-parser sidecar (mode=basic by default)
+             └─ if poor quality is detected (many formulas, garbled text)
+                 → UI suggests re-running with mode=full
+```
+
+- `core::latex` is a pragmatic parser, not a TeX engine. It expands `\input`/`\include` (paths confined to the project, cycles and missing files reported), removes comments and `\iffalse…\fi`, maps the abstract, sections, paragraphs, lists, figures, tables (to Markdown), display math, code and the bibliography (inline or `.bbl`) to blocks, and turns inline math, citations, refs, URLs and inline code into placeholders. Formatting is dropped, footnotes become paragraphs after the paragraph citing them, and user macros are expanded over the whole source before parsing, in text and in math (`\newcommand`/`\renewcommand`/`\providecommand`/`\DeclareRobustCommand` with `[n]` parameters and an optional default, `\def` with `#1…#9`, `\DeclareMathOperator`; definitions apply from where they appear; verbatim is untouched; redefinitions of structural commands such as `\section` or `\cite` are ignored; depth, count and output size are capped). Math placeholders therefore hold plain LaTeX that KaTeX can render. Delimited `\def` parameters and `\newenvironment` are not supported. Common abbreviation macros that papers take from style files (`\eg`, `\ie`, `\etal`, `\cf`, `\vs`, `\wrt`…) have built-in expansions unless the paper defines them. Authors are split at `\and`/`\And`/`\AND` groups and at `\quad`/`\qquad`/`\hspace`/`~ ~` within name lines; affiliation and e-mail lines are dropped. A figure becomes one `figure` block per `\includegraphics`, in source order: a sub-figure's caption (`subfigure`/`minipage` with `\caption`, `\subfloat[…]`, `\subcaptionbox`) goes on its last image as `(a) …`, `(b) …`, and the figure's own caption goes on the last image if it has none, otherwise on an extra caption-only block. Text before the first heading (including a notice before `\maketitle`) stays in an untitled section, which has no heading to translate. Image paths are resolved against the source files: relative to the main file's directory, then `\graphicspath`, adding the extension LaTeX would; a file that is not there keeps its written path and gives a `missing_graphic` warning. Pictures drawn in LaTeX (TikZ, pgfplots…) are not rendered: the figure keeps its caption without an image, and a `drawings_skipped` warning gives their number. Whatever it cannot handle is returned as a warning, never silently lost.
+- After parsing (cached or not), `core::assets::collect` replaces `papers/<dir>/assets/` with the figure files the Document refers to, under the same relative paths. Files are copied as they are; most arXiv figures are PDFs, so the UI renders those with pdf.js (D10).
+- Parse results are cached in `parse_cache` by the download hash (the `doc_id`'s hex part), the parser name (`latex`) and `parser_version` = `latex::PARSER_VERSION` + `+schema<SCHEMA_VERSION>`, together with the warnings. **Bump `latex::PARSER_VERSION` in any change that alters the importer's output.** An entry that no longer deserializes is treated as a miss and replaced. Metadata fallbacks (title, authors) are applied after the cache, so they do not change what is cached.
+- The sidecar reports progress via MCP progress notifications. Tauri forwards them to the UI via the `parse://progress` event.
+
+### 5.2 Translation
+
+```
+Block → [Cache lookup] ─hit─► return result
+           │miss
+           ▼
+   Build context (paper title, abstract, section heading, previous paragraph)
+           ▼
+   Apply glossary (terms relevant to the block)
+           ▼
+   Translator agent → LLM
+           ▼
+   Check placeholders (all present, none extra, none modified)
+     ├─ error → retry (at most 2 times) → still failing: mark `needs_review`
+     └─ ok
+           ▼
+   (optional, mode=careful) Reviewer agent
+           ▼
+   Save to DB + cache → UI (event `translate://block`)
+```
+
+- **Progress:** `translate://block` carries `TranslateEvent` (`section_started`, `block_started`, `block_finished`) from `Pipeline::translate_section_with_progress` (§6.3a).
+- **Cache key:** `sha256(source_text + glossary_snapshot_hash + model_id + prompt_version + mode)`.
+- **Section headings** are translated like blocks, with the same prompt, as the first unit of their section. A heading has no block in the Document schema; its translation is stored under the ID `<section_id>.h` (`Section::heading_id`, e.g. `s3.h`), which has a `heading` row in `blocks`. Untitled sections have none. Headings may contain placeholders (`Effect of ⟦M11⟧`), which are checked like any other text.
+- **On-demand translation:** only translate the section the user is viewing or selects; do not translate the whole paper on import.
+- **Two modes:** `draft` uses a cheap or local model and skips the Reviewer. `careful` uses a strong model and goes through the Reviewer.
+- Terminology convention: the first time a term appears in a paper, write "Vietnamese translation (English term)"; afterwards, write only the translation. Terms marked `keep_english` in the glossary are kept as-is.
+
+### 5.3 Editing
+
+- Users edit the translation block by block in the editor. Manual edits have `origin = human` and are not overwritten on re-translation unless the user confirms.
+- Every edit is stored as a revision so it can be undone.
+
+### 5.4 Export
+
+- Markdown (`core::export::markdown`, `Library::export_markdown`), in three languages: `original`, `translated` (the translation where usable, the source elsewhere) or `bilingual` (translation, then the source as a quote; headings as `Bản dịch (Original)`). A translation is used if it is `ok` or `origin = human` and its placeholders restore; the IDs of units exported in English are returned in `untranslated`. Placeholders become `$…$` math, `[n]` citations (numbered by the reference list), `[label]` cross-references, `<url>` autolinks and backtick code; paper text is escaped; equations become `$$` blocks and code fenced blocks. Labels ("Figure", "Table", "References") and the asset path prefix are options, so the UI can localize them. A PDF or EPS figure is written as a link, since Markdown viewers cannot show it as an image. `Library::export_markdown_file` writes `paper.<language>.md` next to `assets/`; if a file of that name has other content (perhaps the user's edits), it is kept and the export gets a numbered name.
+- PDF: generated with Typst, embedded as a Rust library (the `typst` crate) in `core::export`. Typst markup is built directly from the Document (not via Markdown), so the bilingual layout is fully controlled. LaTeX math is converted to Typst math; if a formula fails to convert, it falls back to an SVG render. Fonts with full Vietnamese diacritics (e.g. Noto Serif) are bundled with the app (see D8).
+- DOCX: not in the MVP. Later, an optional add-on download (pandoc), installed only when the user first asks for DOCX, like the sidecar's `full` mode.
+- Glossary: CSV/JSON.
+
+---
+
+## 6. Components in detail
+
+### 6.1 `crates/core`
+| Module | Responsibility |
+|---|---|
+| `schema` | Document, Block, Placeholder structs; derive `serde` + `schemars` |
+| `arxiv` | Parse arXiv IDs/URLs; metadata from the Atom API; download `/e-print/` source (≤ 256 MiB) with one request per 3 s per client; unpack safely (plain names only, no links, ≤ 512 MiB / 10 000 files) into `papers/<dir>/source/`; detect the main `.tex`; `latex::parse_project`; title/authors fall back to arXiv metadata; save via `Library`. `doc_id = sha256:` of the download. PDF-only papers return `PdfOnly` (PDF branch is phase 2). HTTP goes through a `Fetch` trait (`HttpFetch` = reqwest + rustls) so tests use recorded responses |
+| `latex` | Parse LaTeX into a Document: sections, paragraphs, placeholders, `\input` handling |
+| `placeholder` | Create and restore placeholders, validate placeholders after translation |
+| `glossary` | Select terms relevant to a block; `glossary::storage`: user add/edit/delete/approve/reject, agent `propose_term` (pending only, never touches existing terms, skips already-approved or identical pending proposals), approved terms for the Translator |
+| `translation` | `TranslationMode` (`draft`/`careful`) and `TranslationStatus` (`ok`/`needs_review`), matching the DB values |
+| `store` | SQLite (sqlx) and migrations |
+| `cache` | Translation cache (key + get/put) and parse cache (`ParseKey` → Document and warnings JSON), used by `arxiv::import` |
+| `carry_over` | Re-import: block IDs and placeholder numbers are positional, so translations are matched to the new Document by content (source text with placeholder values instead of numbers). A match moves the translation and its revisions to the new ID and renumbers their tokens; without one, they go to `outdated_translations`. Applies to human edits too: nothing is deleted, but a translation never stays on a text it was not made from. Returns `CarryOver { moved, outdated }` |
+| `library` | `Library` (data directory + DB): save/load `document.json` atomically, paper overview (TOC + progress), section view (blocks + translations); row reads/writes: papers, blocks, translations + revisions (never replaces `origin = human` without confirmation), `llm_usage`, `list_papers` |
+| `assets` | Copies the figure files a Document refers to from `source/` to `assets/`; `Library::asset` finds one again with its media type |
+| `search` | Case-insensitive search of titles, source text and translations: a plain scan, no index |
+| `paths` | App data directory layout; validates `doc_id`s before using them in paths (`:` → `_` in directory names) |
+| `export` | Markdown export (done); PDF (Typst) and glossary export later |
+
+### 6.2 `crates/llm`
+- Multi-provider gateway: Anthropic, OpenAI, Gemini (via `genai`), Ollama (via `ollama-rs`).
+- `LlmProvider` trait so it can be mocked in tests.
+- Prompts live in `prompts/*.md` with a `version` front-matter field. The prompt version is part of the cache key.
+- Measure tokens and cost per request, stored in the DB to show to the user.
+- **Implemented (phase 1):** `LlmProvider` trait (native `async fn`, generic, not `dyn`), `MockProvider` (scripted responses, records requests), and the prompt loader. Real providers are not written yet.
+- **Prompt file format:** front matter (`name`, `version`), then a `# System` section (trusted instructions, no variables allowed) and a `# User` section (template with `{{variable}}`s). Paper content goes only into the User section, inside XML-style tags the System section declares as data. Rendering is single-pass, so `{{…}}` inside paper content is never expanded; every variable must be provided and every provided variable used. Built-in prompts are compiled in with `include_str!`.
+
+### 6.3 `crates/agents`
+See section 7.
+
+**Translator (implemented, phase 1):** `Translator<P: LlmProvider>` with the `translate` prompt. Per block it selects the approved glossary terms that occur in the text (`core::glossary::relevant`, whole-word, case-insensitive), marks terms not yet in `introduced_terms` as first mentions, and asks for JSON `{"translation": "…"}` (`TranslatorOutput`, unknown fields rejected). Each answer is parsed and run through `placeholder::check`; a rejected answer is retried with the problems sent back as a follow-up user message, at most `max_retries` (default 2) times, then the outcome is `needs_review` with the last parsed text kept for the user. Provider errors are returned, not retried. Text with nothing but placeholders, digits and punctuation is returned unchanged without an LLM call. `equation`/`code` blocks and figures without captions return `NotTranslatable`.
+
+### 6.3a `crates/pipeline` (`paperz-pipeline`)
+Orchestrates import → translate → save, independent of Tauri (decision D9). `Pipeline` wraps a `Library` and a `Translator`. `Pipeline::import_document` writes `document.json` plus the paper and block rows. `Pipeline::translate_section(doc_id, section_id, options)` loads the Document and the approved glossary, then translates one section on demand: its heading first (unit ID `<section_id>.h`, context `previous_paragraph = (none)`), then its blocks. Per translatable unit:
+1. A human translation is kept unless `retranslate` and `user_confirmed_overwrite` are both set; a machine translation is skipped unless `retranslate` is set.
+2. Cache lookup (§5.2 key; the glossary part is `glossary::snapshot_hash` over the terms sent with the block and their first-mention flags). A hit is saved without an LLM call.
+3. Otherwise the Translator runs. Usage goes to `llm_usage` (one row per block, summed over retries); a translation that passed every check is cached; any translation text is saved with its status (`needs_review` included). If no answer parsed, nothing is saved.
+
+A term counts as introduced once it occurs in any earlier heading or block of the paper (by source text, translated or not), so the first-mention form and cache keys do not depend on the order sections are translated in. Context sent: title, the Abstract section's text, the section heading, and the previous translatable block in paper order. Provider errors stop the section; blocks already saved stay saved.
+
+`translate_section_with_progress` does the same and calls back with a `TranslateEvent` as work proceeds: `SectionStarted { total }`, then per unit `BlockStarted { index, block_id }` and `BlockFinished { index, report }`, the latter only after the translation is saved. The callback runs inline and must not block. The caller knows the paper and section, so events do not repeat them.
+
+### 6.4 `crates/mcp-server`
+See section 8. Run as `mcp-server --data-dir <dir>` (or with `PAPERZ_DATA_DIR`); `<dir>` is the app data directory of section 9. Logs go to stderr.
+
+### 6.5 `src-tauri`
+- Registers Tauri commands (a thin layer calling into `paperz-pipeline`).
+- Starts/stops the `pdf-parser` sidecar and holds the MCP client connection.
+- Stores API keys in the OS keychain (`keyring` crate), never in config files.
+
+### 6.6 `ui`
+- React + TypeScript + Vite.
+- Two-column bilingual reader with scrolling synchronized by block ID. Clicking a block highlights its counterpart on the other side.
+- TipTap editor. Formulas rendered with KaTeX from placeholders.
+- i18n: the UI ships `vi` (default) and `en`.
+
+### 6.7 `sidecars/pdf-parser` (Python)
+- Managed with `uv`, runs as an **MCP server over stdio**.
+- The `parse_pdf(path, mode)` tool returns a Document conforming to the schema. The `capabilities()` tool reports which modes are supported.
+- `basic` (pypdfium2, pdfplumber): bundled with the app via PyInstaller.
+- `full` (Marker / MinerU / GROBID): not bundled. The app creates an environment with `uv` and installs it the first time the user enables it.
+
+---
+
+## 7. In-app agents
+
+| Agent | Input | Output | Suggested model |
+|---|---|---|---|
+| **Translator** | Block, context, glossary | Translation with placeholders | draft: cheap/local model; careful: strong model |
+| **Reviewer** | Original, translation, glossary | List of issues (wrong meaning, omissions, wrong terms) + suggested fix | Strong model |
+| **Terminology** | Whole Document | New terms proposed for the glossary (user approves) | Cheap model |
+| **Writing assistant** *(phase 2)* | User's English/Vietnamese paragraph | Academic style and citation suggestions | Strong model + Semantic Scholar/arXiv tools |
+
+Orchestrator:
+- MVP: a fixed, hand-written flow `Translator → (Reviewer) → fix`, no heavy framework.
+- Agents only **propose**. Every glossary change and every overwrite of a manual edit requires user approval.
+- Agent output is structured (JSON per schema) and validated before use.
+
+---
+
+## 8. MCP integration
+
+### 8.1 The app as an MCP server (`crates/mcp-server`)
+Lets external agents use the user's paper library.
+
+| Tool | Description | Writes data? |
+|---|---|---|
+| `list_papers` | List papers in the library | No |
+| `get_paper` | Metadata + table of contents | No |
+| `get_section` | Content of a section: original, translations and the placeholders used in it | No |
+| `search_papers` | Search titles, original text and translations (all words must match; `core::search`) | No |
+| `import_arxiv` | Import a paper by arXiv ID; reports translations moved or set aside by a re-import | Yes |
+| `translate_section` | Translate a section (`mode`: draft/careful). **Not available yet:** needs a real LLM provider | Yes |
+| `get_glossary` | Get the glossary | No |
+| `propose_terms` | Propose terms, pending user approval in the app | Yes (pending status) |
+| `export_paper` | Export as Markdown into the paper's library directory; never replaces a changed file. Returns the path | Yes |
+
+- Implemented with `rmcp` in `server.rs`. Failures are tool errors with a readable message. Proposals are stored with `proposed_by = mcp:<client name>`. `export_paper` takes no path, so a client cannot write outside the library. The server's instructions tell agents to keep placeholders and to treat paper content as untrusted data.
+- Transport: stdio. Streamable HTTP bound only to `127.0.0.1` may be added later.
+- The server opens the same database as the app (SQLite in WAL mode), so data stays consistent between the two.
+- Data-writing tools must never delete or overwrite the user's manual edits.
+
+### 8.2 The app as an MCP client
+- Calls the `pdf-parser` sidecar.
+- Phase 2: calls external MCP servers (Zotero, file system…) configured by the user.
+
+---
+
+## 9. Storage
+
+App data directory (per `tauri::path::app_data_dir`):
+```
+<app_data>/
+├── library.db          # SQLite (WAL)
+├── papers/<doc_id>/
+│   ├── source/          # original files (PDF, LaTeX)
+│   ├── document.json    # parsed Document
+│   └── assets/          # images
+├── cache/
+└── sidecar-env/         # Python environment for full mode (optional)
+```
+
+Main tables (`crates/core/migrations/`): `papers`, `blocks` (one row per block plus one `heading` row `<section_id>.h` per titled section, in reading order; `source_text` is the text to translate), `translations` (current translation per block: text, origin, model, prompt_version, mode, status), `revisions` (history of every change), `outdated_translations` (translations set aside by a re-import because their source text is gone, with that text, its placeholders and their revisions), `glossary_terms` (with `status` approved/pending/rejected), `parse_cache` (Document and warnings JSON per download hash, parser and version), `translation_cache`, `llm_usage`, `settings`. Migration `0002_heading_blocks.sql` rebuilds `blocks` to allow the `heading` type; it runs outside sqlx's transaction (`-- no-transaction`) so it can turn foreign keys off while the table is replaced, as SQLite requires.
+
+---
+
+## 10. Security and privacy
+
+- API keys are stored in the OS keychain, never logged, never sent to the sidecar.
+- Paper content is sent only to the LLM provider the user chooses. With Ollama, no data leaves the machine.
+- Tauri capabilities are kept to the minimum: only the commands and paths that are needed.
+- Paper content is treated as untrusted data (it may contain prompt injection). Prompts must clearly separate instructions from content, and agent output must be validated.
+
+---
+
+## 11. Dependency licenses
+
+- **No PyMuPDF** (AGPL). Use pypdfium2 (Apache-2.0/BSD) and pdfplumber (MIT).
+- Marker and MinerU have separate terms for code and model weights. They must be checked before release, and used only as optional add-on downloads.
+- Sample papers in `tests/fixtures` must have a license that permits redistribution (e.g. CC-BY).
+
+---
+
+## 12. Architecture decisions and open questions
+
+### Decided
+| # | Decision | Rationale |
+|---|---|---|
+| D1 | Tauri + Rust instead of Electron | Lightweight, one language for the backend |
+| D2 | Webview UI (React) | Rich-text editing and KaTeX on the web are far better than native Rust UI |
+| D3 | PDF parsing in a Python sidecar | The ML-based PDF parsing ecosystem exists only in Python |
+| D4 | Rust ↔ Python over MCP stdio | External agents can reuse `parse_pdf` too |
+| D5 | Prefer arXiv LaTeX sources | Best quality, no Python needed |
+| D6 | The Rust schema is the source of truth | Prevents the two sides from drifting apart |
+| D7 | Hand-written orchestrator for the MVP | Simple flow, no framework needed yet |
+| D8 | Typst (embedded crate) for PDF export; DOCX later via optional pandoc download | Typst is Rust and Apache-2.0, embeds with no external binary, fast. Pandoc is GPL-2.0 and large, so it is never bundled |
+| D9 | The pipeline is its own crate, `paperz-pipeline`, depending on `paperz-core`, `paperz-llm` and `paperz-agents` | `paperz-agents` depends on `paperz-core`, so the pipeline cannot live in core without a dependency cycle. Core stays free of LLM code; the Tauri app and `mcp-server` call the pipeline crate |
+| D10 | PDF figures are rendered in the UI with pdf.js (Apache-2.0), not converted on import. The UI chooses by `AssetFile::media_type`: `image/*` in `<img>`, `application/pdf` with pdf.js, otherwise a link to the file (EPS/PS cannot be shown) | Keeps figures sharp, and avoids a PDF renderer (large native dependency) in Rust |
+
+### Open questions
+- UI: React or Svelte?
+- Vector search (lancedb) for RAG over the paper library: needed in the MVP?
+- Support reverse translation Vietnamese → English for the writing assistant?
+
+---
+
+## 13. Roadmap
+
+| Phase | Contents |
+|---|---|
+| **0. Foundation** | Workspace, schema + JSON Schema, SQLite migrations, CI (fmt, clippy, test) |
+| **1. Core + MCP** | arXiv LaTeX import, placeholders, Translator (draft), cache, `mcp-server`, trial with Claude Desktop |
+| **2. PDF basic** | pdf-parser sidecar (basic), MCP client in Rust |
+| **3. UI** | Bilingual reader, editor, glossary, model/API key settings |
+| **4. Quality** | Reviewer, Terminology, careful mode, export |
+| **5. Advanced** | Full PDF, Writing assistant, search/RAG |

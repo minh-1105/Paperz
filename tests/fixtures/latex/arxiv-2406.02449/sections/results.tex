@@ -1,0 +1,65 @@
+
+\section{Results}
+
+We report results on two different datasets designed to assess compositional generalisation. Our measures allow us to characterise the trajectory of training, which we identify as having two distinct phases. We also compare models of different sizes to see how capacity changes representational space. Summary results are found in table \ref{tab:main_results}. 
+It is worth noting that some of our results may be particular to the hyperparameters used for training. We use hyperparameters recommended by the authors of the datasets we use, or that the transformer was introduced with \citeA{vaswani_attention_2017}. We believe this means that our design choices are representative of common ones for training sequence-to-sequence transformers, our code itemises all parameters used. We compute measures with respect to labels for Tokens, Parts of Speech, and Bigrams in the input and for brevity report the values with the clearest effect on model performance. We also focus discussion on results from the MCD CFQ dataset, as it's the larger of the two (100,000 training examples) and is a more realistic task --- mapping questions to SQL queries. We report results for the most challenging split of this dataset, known as MCD2. We include some discussion of SLOG, but an exhaustive listing of all results, across all datasets levels of analysis and model sizes can be found with the released code. 
+
+\subsection{Two Distinct Phases of Training}
+We see 2 distinct phases of training, similarly to \citeA{shwartz-ziv_opening_2017} who also describes two phases of training, despite using rather different methods (studying classification with a feed-forward network rather than a linguistic task with a transformer). This suggests some generality to this characterisation of deep-learning, though our results point to different analyses of each phase (particularly the second, much longer one), likely due in large part to the difference in model and domain. While overall trajectories are consistent across conditions when different model sizes move between phases differs, for clarity here we refer to specific steps in the training timeline for the mid-size model on CFQ.
+
+\subsubsection{Phase 1 | In-Distribution Learning}
+:\newline
+\emph{Alignment \& Disentanglement.}
+In Phase 1 the model achieves high in-distribution accuracy, climbing to ceiling performance on the training data by step 1,000. This increase in accuracy is driven by an increase in token and POS regularity between steps 100 and 1000 as representations become more monotonically aligned with the corresponding input token and its part of speech (fig ~\ref{fig:slog_sizes}, top left). This period also reflects an increase in POS and Token disentanglement indicating different tokens are represented in increasingly distinct regions of representational space. Conversely bigram regularity and disentanglement are reduced over the same interval as different token representations in the same bigram become more uniformly distributed over the support of $Y|token$.
+
+
+
+\paragraph{Does training select for structure?} During training the model tries to minimise a loss function, here the cross entropy between its predicted semantic representation for the input sentence and the correct one. During phase 1 we find a lower loss on the task (indicating better performance) correlates with our measures, suggesting the objective selects for certain structural properties in representation space. The timecourse of this is shown in figure ~\ref{fig:loss_corr}, with correlations between structure measures and the loss for 100 different runs of the medium model on SLOG. From steps 100 to 200 all four of our token-level measures correlate negatively with task loss ($p<0.001$), 
+This dynamic shifts slightly from steps 200-600, where higher token disentanglement ($p<0.001$) and regularity (indicative of a more monotonic alignment) ($p<0.001$) continue to correlate with lower task loss but now with less variation ($p<0.001$, steps 280-600). 
+
+\begin{figure}[t]
+    
+    \includegraphics[width=0.5\textwidth]{visuals/loss_vs_measures.png}
+
+    
+    \caption{Spearman correlation coefficients between the loss minimised during training and our measures. Negative coefficients suggest the objective increases a quantity. Results for 100 runs of the medium model on SLOG. When exactly significance fades is noted in body text.  
+    \textbf{Top:} measures conditioned on token labels. \textbf{Bottom:} measures conditioned on part of speech tags for the tokens.
+    }
+    \label{fig:loss_corr}
+\end{figure}
+\input{tables/tight_table}
+
+Past this point all measures cease correlating with the task loss, which is also the point where empirical error begins to saturate --- as the model approaches ceiling performance on the training set, the loss asymptotically approaches its floor. Figure ~\ref{fig:loss_corr} also shows the correlation between loss and our measures conditioned on part of speech tags. Similarly, greater regularity and disentanglement with respect to part of speech labels and less variation correlate strongly with a better task loss from step 100 until 600 ($p<0.001$). The peak spearman coefficient for disentanglement reaches -0.71 indicating the objective optimizes more strongly for disentanglement of parts of speech than tokens (which peaks at -0.58 and fades from significance faster).
+
+
+\subsubsection{Phase 2 | Robustness to Noise}:\newline
+\emph{Contextualisation \& Compression}
+ This is the dominant dynamic of training, taking place from step 1000 onwards. During this period the representational space slowly compresses, with dimension-wise entropy decreasing. This is coupled with an increase in bigram regularity as clusters for different contextualizations become more distinct in representational space, forcing the overall token regularity down. These shifts happen slowly taking thousands of training steps. 
+ 
+
+\citeA{shwartz-ziv_opening_2017} note that later in training, after the loss has reached its floor, the update steps the model takes begin to behave like `gaussian noise with very small means.' This aligns with what we see here, as measures of structure cease to consistently correlate with the task objective by phase 2. This suggests that a major dynamic of the latter period of training is representations becoming increasingly robust to noise. The model's mapping from sentences to representations needs to continue to encode the input, but do so robustly enough that the mapping won't be undermined by constant noisy updates, otherwise the task loss will begin to increase. Unlike previous work we note mutual information increases between inputs and representations later in training, just at higher level of granularity --- here, bigrams. 
+
+ It's also worth noting that while the model achieves ceiling performance on the training and validation data during phase 1, it only begins to succeed on the more challenging out-of-distribution generalisation task 10,000 steps later (see figure \ref{fig:slog_sizes} top right). This means robust generalisation ability begins to appear only after a sustained period of representations becoming more robust to noise. This is related to the double descent phenomenon \cite{nakkiran2021deep}, where models begin to exhibit strong generalisation performance long after the initial learning of in-distribution data. \citeA{voita_language_2021} also note that in machine translation a transformer starts by learning individual token probabilities before acquiring more complex sentential structure. Our results give a mechanistic account of how this may happen, with token alignment increasing first, then a much longer phase where representations become more contextualised. Though our task is simpler than large-scale translation, in future we aim to apply this analysis to that context.
+
+\paragraph{What kinds of representations generalise best?}
+We also look within conditions to see if representational structure correlates with generalisation across different runs of the same model. We take the middle-sized model on CFQ and correlate across 10 runs at the final step of training. This analysis shows that runs with higher bigram disentanglement ($r=0.65$, $p=0.04$), and higher bigram regularity generalise better ($r=0.61$, $p=0.06$). The generalisation set of CFQ contains tokens seen during training as part of novel contexts. In order to do well our model needs to correctly encode tokens it has seen before, in contexts it hasn't. Higher bigram regularity and disentanglement indicates different contextualisations for the same token are more tightly clustered in space and that those clusters are more pure, which may help novel contextualisations of a token to be decoded correctly.
+ 
+\subsection{Model Size Clearly Affects Representational Space}
+While the overall phases of training are remarkably consistent across datasets and model sizes, there is a clear influence of model size on representational structure. Figure \ref{fig:slog_sizes} shows trajectories for our three different model sizes over the course of training. Smaller models are less compressed, and have greater regularity and disentanglement with respect to tokens and parts of speech. They also perform worse on both tasks than their larger counterparts. Larger models are more entangled at the POS and token level, but have more disentangled bigrams --- indicating larger models learn more pure clusters for different contextualisations of the same token.
+
+
+
+
+
+
+
+\paragraph{Why Models Compress \& Larger Models Compress More}
+It's common to think of connectionist models as cognitive models, and expect them to be governed by similar constraints \cite{futrell2018rnns}. Humans may generalise robustly because constraints on our cognitive capacity force us to learn generalisable solutions rather than memorizing every possible outcome \cite{Griffiths2020UnderstandingHI, hahn_resource-rational_2022}. The fact that larger models (with greater capacity) compress more per-dimension, would seem at odds with this framing. 
+While we agree that drawing cognitive parallels can be useful, on a representational level looking at models as a language can help us to reason about the effects of scale and the phases of training.
+
+
+Specifically, our interpretation is that larger models are able to exploit their higher-dimension internal representations to develop representations more robust to noise. An obvious analogy in communication is mapping an input to a discrete signal, where the signal space is defined by an alphabet of characters and a maximal signal length. If the signal length is low, a larger alphabet is needed to encode the input unambiguously. In contrast, if longer signals are allowed a smaller alphabet is required, the limiting case being a binary alphabet (like morse code) where sentences are encoded in comparatively long signals. Signals composed from a smaller alphabet are more resilient to noise \footnote{This is implicit in Shannon's definition of entropy, as the maximum uncertainty of a binary distribution is lower than one with more outcomes ($log(2)<log(3)$)} for instance, when an operator interprets morse code, at each point in the sequence they only need to differentiate between two possibilities, dot or dash, which is easier than distinguishing between e.g. 26 different outcomes, particularly on signals transmitted over copper wire. We have shown how, during the second phase of training, transformers compress their representations in response to noisy update steps. This is directly analogous to models using a progressively smaller vocabulary for each dimension of hidden space. Larger models have more dimensions, which in our analysis is akin to having a longer maximum signal length, enabling them to learn a mapping more robust to noise, like morse code, converging to a smaller alphabet but longer signal. 
+
+\section{Conclusion}
+We have introduced a linguistically-motivated approach to interpreting transformer models. By looking for system-level structure in the model's representations, we characterise two-distinct phases of training, and show how representational structure develops during those phases and how this explains model's ability to generalise. This is enabled by an efficient approach to estimating the entropy of transformers' latent space, that allows for non-parametric analysis of representational structure. Our findings help shed light on what the learning process looks like in deep-learning models, and makes a case that intuitions from linguistics and cognitive science about what makes for a `good' representation may meaningfully transfer here. 
+

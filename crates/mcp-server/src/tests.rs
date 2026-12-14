@@ -1,0 +1,251 @@
+//! Tools called through a real MCP client over an in-memory transport, on a
+//! temporary library. No network: arXiv responses are recorded.
+
+use std::path::Path;
+use std::time::Duration;
+
+use paperz_core::arxiv::{self, ArxivClient, ArxivError, Fetch, FetchResponse};
+use paperz_core::glossary::storage::{self as glossary_storage, TermInput, TermStatus};
+use paperz_core::library::Library;
+use rmcp::model::{CallToolRequestParams, CallToolResult};
+use rmcp::service::RunningService;
+use rmcp::{RoleClient, ServiceExt};
+use serde_json::{Value, json};
+
+use crate::server::PaperzServer;
+
+const PAPER: &str = "\\documentclass{article}\\title{Tiny Paper}\\author{A. Doe}\n\\begin{document}\n\\section{Intro}\nAttention is $x$.\n\n\\section{Method}\nWe measure $y$.\n\\end{document}\n";
+
+struct Recorded;
+
+impl Fetch for Recorded {
+    async fn get(&self, url: &str, _max_bytes: u64) -> Result<FetchResponse, ArxivError> {
+        let id = |s: &str| s.parse().unwrap_or_else(|e| panic!("{e}"));
+        let (api, _) = arxiv::urls(&id("2401.00001"));
+        let (_, source) = arxiv::urls(&id("2401.00001v2"));
+        let body = if url == api {
+            let feed = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../tests/fixtures/arxiv/feed-2401.00001v2.xml");
+            std::fs::read(feed).unwrap_or_else(|e| panic!("{e}"))
+        } else if url == source {
+            tar_of("main.tex", PAPER.as_bytes())
+        } else {
+            return Err(ArxivError::NotFound);
+        };
+        Ok(FetchResponse { status: 200, body })
+    }
+}
+
+/// A one-file ustar archive.
+fn tar_of(name: &str, data: &[u8]) -> Vec<u8> {
+    let mut header = [0u8; 512];
+    header[..name.len()].copy_from_slice(name.as_bytes());
+    header[100..108].copy_from_slice(b"0000644\0");
+    header[124..136].copy_from_slice(format!("{:011o}\0", data.len()).as_bytes());
+    header[136..148].copy_from_slice(b"00000000000\0");
+    header[148..156].copy_from_slice(b"        ");
+    header[156] = b'0';
+    header[257..265].copy_from_slice(b"ustar\x0000");
+    let sum: u32 = header.iter().map(|&b| u32::from(b)).sum();
+    header[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+    let mut out = header.to_vec();
+    out.extend_from_slice(data);
+    out.resize(out.len().next_multiple_of(512) + 1024, 0);
+    out
+}
+
+struct Fixture {
+    _dir: tempfile::TempDir,
+    library: Library,
+    client: RunningService<RoleClient, ()>,
+}
+
+async fn fixture() -> Fixture {
+    let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("tempdir: {e}"));
+    let library = Library::open(dir.path())
+        .await
+        .unwrap_or_else(|e| panic!("open: {e}"));
+    let arxiv = ArxivClient::with_fetch(Recorded, Duration::ZERO);
+    let server = PaperzServer::new(library.clone(), arxiv);
+    let (ours, theirs) = tokio::io::duplex(1 << 16);
+    tokio::spawn(async move {
+        if let Ok(running) = server.serve(theirs).await {
+            let _ = running.waiting().await;
+        }
+    });
+    let client = ().serve(ours).await.unwrap_or_else(|e| panic!("{e}"));
+    Fixture {
+        _dir: dir,
+        library,
+        client,
+    }
+}
+
+impl Fixture {
+    async fn raw(&self, tool: &'static str, args: Value) -> CallToolResult {
+        let mut params = CallToolRequestParams::new(tool);
+        if let Value::Object(map) = args {
+            params = params.with_arguments(map);
+        }
+        self.client
+            .call_tool(params)
+            .await
+            .unwrap_or_else(|e| panic!("{tool}: {e}"))
+    }
+
+    async fn call(&self, tool: &'static str, args: Value) -> Value {
+        let result = self.raw(tool, args).await;
+        assert_ne!(result.is_error, Some(true), "{tool}: {result:?}");
+        result
+            .structured_content
+            .unwrap_or_else(|| panic!("{tool}: no structured content"))
+    }
+
+    /// The message of a call that must fail.
+    async fn error(&self, tool: &'static str, args: Value) -> String {
+        let result = self.raw(tool, args).await;
+        assert_eq!(result.is_error, Some(true), "{tool}: {result:?}");
+        format!("{:?}", result.content)
+    }
+
+    async fn import(&self) -> String {
+        let imported = self.call("import_arxiv", json!({"id": "2401.00001"})).await;
+        imported["doc_id"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{imported}"))
+            .to_owned()
+    }
+}
+
+#[tokio::test]
+async fn lists_the_tools_with_their_write_hints() {
+    let f = fixture().await;
+    let tools = f
+        .client
+        .list_all_tools()
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let summary: Vec<(String, bool)> = tools
+        .iter()
+        .map(|t| {
+            assert!(t.description.is_some(), "{}", t.name);
+            assert!(t.output_schema.is_some(), "{}", t.name);
+            let hints = t.annotations.as_ref();
+            assert_eq!(hints.and_then(|a| a.destructive_hint), Some(false));
+            (
+                t.name.to_string(),
+                hints.and_then(|a| a.read_only_hint) == Some(true),
+            )
+        })
+        .collect();
+    let expected = [
+        ("export_paper", false),
+        ("get_glossary", true),
+        ("get_paper", true),
+        ("get_section", true),
+        ("import_arxiv", false),
+        ("list_papers", true),
+        ("propose_terms", false),
+        ("search_papers", true),
+    ];
+    assert_eq!(summary, expected.map(|(n, r)| (n.to_owned(), r)));
+}
+
+#[tokio::test]
+async fn imports_then_reads_a_paper() {
+    let f = fixture().await;
+    assert_eq!(
+        f.call("list_papers", json!({})).await,
+        json!({"papers": []})
+    );
+    let doc_id = f.import().await;
+
+    let papers = f.call("list_papers", json!({})).await;
+    assert_eq!(papers["papers"][0]["title"], "Tiny Paper");
+    let paper = f.call("get_paper", json!({"doc_id": doc_id})).await;
+    assert_eq!(paper["sections"][1]["id"], "s2");
+    assert_eq!(paper["sections"][1]["heading"], "Method");
+
+    let section = f
+        .call("get_section", json!({"doc_id": doc_id, "section_id": "s2"}))
+        .await;
+    assert_eq!(section["blocks"][0]["block"]["text"], "We measure ⟦M2⟧.");
+    assert_eq!(
+        section["placeholders"],
+        json!({"M2": {"kind": "math_inline", "value": "y"}})
+    );
+
+    let found = f.call("search_papers", json!({"query": "ATTENTION"})).await;
+    assert_eq!(found["total"], 1);
+    assert_eq!(found["hits"][0]["block_id"], "s1.b1");
+}
+
+#[tokio::test]
+async fn export_writes_a_file_in_the_library() {
+    let f = fixture().await;
+    let doc_id = f.import().await;
+    let out = f
+        .call(
+            "export_paper",
+            json!({"doc_id": doc_id, "language": "original"}),
+        )
+        .await;
+    let path = out["path"].as_str().unwrap_or_default();
+    let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    assert!(text.starts_with("# Tiny Paper"));
+    assert!(Path::new(path).starts_with(f.library.paths().papers()));
+}
+
+#[tokio::test]
+async fn proposed_terms_wait_for_the_user() {
+    let f = fixture().await;
+    glossary_storage::add_term(
+        f.library.store(),
+        &TermInput::translated("attention", "cơ chế chú ý"),
+    )
+    .await
+    .unwrap_or_else(|e| panic!("{e}"));
+    let out = f
+        .call(
+            "propose_terms",
+            json!({"terms": [
+                {"source_term": "dropout", "target_term": "bỏ ngẫu nhiên"},
+                {"source_term": "Attention", "target_term": "sự chú ý"},
+                {"source_term": "token"},
+            ]}),
+        )
+        .await;
+    let results = &out["results"];
+    assert_eq!(results[0]["result"], "proposed");
+    assert_eq!(results[1]["result"], "already_approved");
+    assert_eq!(results[2]["result"], "invalid");
+    assert!(results[2]["message"].to_string().contains("target_term"));
+
+    // The approved term is unchanged, and the proposal names its client.
+    let approved = f.call("get_glossary", json!({"status": "approved"})).await;
+    assert_eq!(approved["terms"].as_array().map(Vec::len), Some(1));
+    assert_eq!(approved["terms"][0]["target_term"], "cơ chế chú ý");
+    let pending = glossary_storage::list_terms(f.library.store(), Some(TermStatus::Pending))
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(pending.len(), 1);
+    assert!(pending[0].proposed_by.starts_with("mcp:"), "{pending:?}");
+}
+
+#[tokio::test]
+async fn failures_are_tool_errors_the_agent_can_read() {
+    let f = fixture().await;
+    let missing = json!({"doc_id": "sha256:nope"});
+    assert!(
+        f.error("get_paper", missing)
+            .await
+            .contains("not in the library")
+    );
+    let escape = json!({"doc_id": "../../x"});
+    assert!(f.error("export_paper", escape).await.contains("doc_id"));
+    let doc_id = f.import().await;
+    let section = json!({"doc_id": doc_id, "section_id": "s9"});
+    assert!(f.error("get_section", section).await.contains("s9"));
+    f.error("import_arxiv", json!({"id": "not an id"})).await;
+    f.error("search_papers", json!({"query": " "})).await;
+}

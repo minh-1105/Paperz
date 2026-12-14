@@ -1,0 +1,348 @@
+{
+  "$defs": {
+    "Block": {
+      "description": "A unit of content. Block IDs are stable (`s{section}.b{block}`); translations,\nedits and comments attach to them.\n\nOnly `paragraph` text and figure/table captions are translated.\n`equation` and `code` blocks are never sent to an LLM.",
+      "oneOf": [
+        {
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "page": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "text": {
+              "description": "Text with placeholders (`⟦M1⟧`) in place of math, citations, refs, URLs and inline code.",
+              "type": "string"
+            },
+            "type": {
+              "const": "paragraph",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "text"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "latex": {
+              "type": "string"
+            },
+            "page": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "type": {
+              "const": "equation",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "latex"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "asset": {
+              "description": "Asset file name under `papers/<doc_id>/assets/`.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "caption": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "page": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "type": {
+              "const": "figure",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "id"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "caption": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "markdown": {
+              "type": "string"
+            },
+            "page": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "type": {
+              "const": "table",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "markdown"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "lang": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "page": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "text": {
+              "type": "string"
+            },
+            "type": {
+              "const": "code",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "text"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Placeholder": {
+      "description": "Original content hidden behind a `⟦<KIND><n>⟧` placeholder.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/PlaceholderKind"
+        },
+        "value": {
+          "description": "The original source text, e.g. `\\cite{vaswani2017}`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "value"
+      ],
+      "type": "object"
+    },
+    "PlaceholderKind": {
+      "description": "Placeholder kind. Each has a fixed ID prefix, see [`PlaceholderKind::prefix`].",
+      "oneOf": [
+        {
+          "const": "math_inline",
+          "description": "Inline math, prefix `M`.",
+          "type": "string"
+        },
+        {
+          "const": "citation",
+          "description": "Citation, prefix `C`.",
+          "type": "string"
+        },
+        {
+          "const": "ref",
+          "description": "Cross-reference or label, prefix `R`.",
+          "type": "string"
+        },
+        {
+          "const": "url",
+          "description": "URL, prefix `U`.",
+          "type": "string"
+        },
+        {
+          "const": "code_inline",
+          "description": "Inline code, prefix `K`.",
+          "type": "string"
+        }
+      ]
+    },
+    "Reference": {
+      "description": "A bibliography entry.",
+      "properties": {
+        "key": {
+          "description": "Citation key, e.g. `vaswani2017`.",
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "text"
+      ],
+      "type": "object"
+    },
+    "Section": {
+      "properties": {
+        "blocks": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Block"
+          },
+          "type": "array"
+        },
+        "heading": {
+          "type": "string"
+        },
+        "id": {
+          "description": "Stable section ID, e.g. `s1`.",
+          "type": "string"
+        },
+        "level": {
+          "description": "Heading level, 1 for top-level sections.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "heading",
+        "level"
+      ],
+      "type": "object"
+    },
+    "Source": {
+      "description": "Where the document content came from.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/SourceKind"
+        },
+        "ref": {
+          "description": "Source reference, e.g. an arXiv ID (`2401.01234v2`) or a file name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "ref"
+      ],
+      "type": "object"
+    },
+    "SourceKind": {
+      "enum": [
+        "arxiv_latex",
+        "pdf_basic",
+        "pdf_full"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A parsed paper, normalized from any source (arXiv LaTeX or PDF).",
+  "properties": {
+    "authors": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "doc_id": {
+      "description": "Content-addressed ID, e.g. `sha256:<hex>`.",
+      "type": "string"
+    },
+    "placeholders": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Placeholder"
+      },
+      "default": {},
+      "description": "Placeholder ID (e.g. `M1`, `C3`) to the original content it stands for.",
+      "type": "object"
+    },
+    "references": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Reference"
+      },
+      "type": "array"
+    },
+    "schema_version": {
+      "description": "Version of this schema the document was written with.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "sections": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Section"
+      },
+      "type": "array"
+    },
+    "source": {
+      "$ref": "#/$defs/Source"
+    },
+    "title": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema_version",
+    "doc_id",
+    "source",
+    "title"
+  ],
+  "title": "Document",
+  "type": "object"
+}

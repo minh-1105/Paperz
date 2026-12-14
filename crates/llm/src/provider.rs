@@ -1,0 +1,125 @@
+use std::future::Future;
+use std::ops::AddAssign;
+use std::sync::Arc;
+
+use serde::{Deserialize, Serialize};
+
+/// Who wrote a message in a conversation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Role {
+    User,
+    Assistant,
+}
+
+/// One turn of a conversation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Message {
+    pub role: Role,
+    pub content: String,
+}
+
+impl Message {
+    pub fn user(content: impl Into<String>) -> Self {
+        Self {
+            role: Role::User,
+            content: content.into(),
+        }
+    }
+
+    pub fn assistant(content: impl Into<String>) -> Self {
+        Self {
+            role: Role::Assistant,
+            content: content.into(),
+        }
+    }
+}
+
+/// A completion request.
+///
+/// `system` holds only trusted instructions. Paper content, which is untrusted,
+/// goes in user messages, inside the delimiters the prompt defines.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LlmRequest {
+    pub model: String,
+    pub system: String,
+    pub messages: Vec<Message>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_tokens: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub temperature: Option<f32>,
+}
+
+/// Token counts reported by the provider.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Usage {
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+}
+
+impl AddAssign for Usage {
+    fn add_assign(&mut self, rhs: Self) {
+        self.input_tokens = self.input_tokens.saturating_add(rhs.input_tokens);
+        self.output_tokens = self.output_tokens.saturating_add(rhs.output_tokens);
+    }
+}
+
+/// A completion result.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LlmResponse {
+    pub text: String,
+    /// The model that actually answered, as reported by the provider.
+    pub model: String,
+    pub usage: Usage,
+}
+
+/// Errors from an LLM backend.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum LlmError {
+    #[error("{provider}: request failed: {message}")]
+    Request { provider: String, message: String },
+    #[error("{provider}: rate limited")]
+    RateLimited { provider: String },
+    #[error("{provider}: authentication failed")]
+    Auth { provider: String },
+    #[error("mock provider has no scripted response left")]
+    MockExhausted,
+}
+
+/// An LLM backend. Implementations must be cheap to share across tasks.
+pub trait LlmProvider: Send + Sync {
+    /// Short provider name for logs and usage records, e.g. `anthropic`.
+    fn name(&self) -> &str;
+
+    /// Sends one completion request.
+    fn complete(
+        &self,
+        request: &LlmRequest,
+    ) -> impl Future<Output = Result<LlmResponse, LlmError>> + Send;
+}
+
+impl<T: LlmProvider> LlmProvider for &T {
+    fn name(&self) -> &str {
+        (**self).name()
+    }
+
+    fn complete(
+        &self,
+        request: &LlmRequest,
+    ) -> impl Future<Output = Result<LlmResponse, LlmError>> + Send {
+        (**self).complete(request)
+    }
+}
+
+impl<T: LlmProvider> LlmProvider for Arc<T> {
+    fn name(&self) -> &str {
+        (**self).name()
+    }
+
+    fn complete(
+        &self,
+        request: &LlmRequest,
+    ) -> impl Future<Output = Result<LlmResponse, LlmError>> + Send {
+        (**self).complete(request)
+    }
+}

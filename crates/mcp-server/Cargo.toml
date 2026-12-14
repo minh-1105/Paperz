@@ -1,0 +1,27 @@
+[package]
+name = "mcp-server"
+description = "MCP server exposing the PaperZ library to external agents"
+version.workspace = true
+edition.workspace = true
+# `rmcp` needs 1.88.
+rust-version = "1.88"
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+paperz-core.workspace = true
+rmcp.workspace = true
+schemars.workspace = true
+serde.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+rmcp = { workspace = true, features = ["client"] }
+serde_json.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

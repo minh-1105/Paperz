@@ -1,0 +1,760 @@
+\begin{thebibliography}{}
+
+\bibitem [\protect \citeauthoryear {%
+Bengio%
+, Courville%
+\BCBL {}\ \BBA {} Vincent%
+}{%
+Bengio%
+\ \protect \BOthers {.}}{%
+{\protect \APACyear {2013}}%
+}]{%
+bengio2013representation}
+\APACinsertmetastar {%
+bengio2013representation}%
+\begin{APACrefauthors}%
+Bengio, Y.%
+, Courville, A.%
+\BCBL {}\ \BBA {} Vincent, P.%
+\end{APACrefauthors}%
+\unskip\
+\newblock
+\APACrefYearMonthDay{2013}{}{}.
+\newblock
+{\BBOQ}\APACrefatitle {Representation learning: A review and new perspectives} {Representation learning: A review and new perspectives}.{\BBCQ}
+\newblock
+\APACjournalVolNumPages{IEEE transactions on pattern analysis and machine intelligence}{35}{8}{1798--1828}.
+\PrintBackRefs{\CurrentBib}
+
+\bibitem [\protect \citeauthoryear {%
+Chen%
+, Li%
+, Grosse%
+\BCBL {}\ \BBA {} Duvenaud%
+}{%
+Chen%
+\ \protect \BOthers {.}}{%
+{\protect \APACyear {2018}}%
+}]{%
+chen2018isolating}
+\APACinsertmetastar {%
+chen2018isolating}%
+\begin{APACrefauthors}%
+Chen, R\BPBI T.%
+, Li, X.%
+, Grosse, R\BPBI B.%
+\BCBL {}\ \BBA {} Duvenaud, D\BPBI K.%
+\end{APACrefauthors}%
+\unskip\
+\newblock
+\APACrefYearMonthDay{2018}{}{}.
+\newblock
+{\BBOQ}\APACrefatitle {Isolating sources of disentanglement in variational autoencoders} {Isolating sources of disentanglement in variational autoencoders}.{\BBCQ}
+\newblock
+\APACjournalVolNumPages{Advances in neural information processing systems}{31}{}{}.
+\PrintBackRefs{\CurrentBib}
+
+\bibitem [\protect \citeauthoryear {%
+Cho%
+\ \protect \BOthers {.}}{%
+Cho%
+\ \protect \BOthers {.}}{%
+{\protect \APACyear {2014}}%
+}]{%
+cho2014learning}
+\APACinsertmetastar {%
+cho2014learning}%
+\begin{APACrefauthors}%
+Cho, K.%
+, Van~Merri{\"e}nboer, B.%
+, Gulcehre, C.%
+, Bahdanau, D.%
+, Bougares, F.%
+, Schwenk, H.%
+\BCBL {}\ \BBA {} Bengio, Y.%
+\end{APACrefauthors}%
+\unskip\
+\newblock
+\APACrefYearMonthDay{2014}{}{}.
+\newblock
+{\BBOQ}\APACrefatitle {Learning phrase representations using RNN encoder-decoder for statistical machine translation} {Learning phrase representations using rnn encoder-decoder for statistical machine translation}.{\BBCQ}
+\newblock
+\APACjournalVolNumPages{arXiv preprint arXiv:1406.1078}{}{}{}.
+\PrintBackRefs{\CurrentBib}
+
+\bibitem [\protect \citeauthoryear {%
+Conklin%
+\ \BBA {} Smith%
+}{%
+Conklin%
+\ \BBA {} Smith%
+}{%
+{\protect \APACyear {2022}}%
+}]{%
+conklin2022compositionality}
+\APACinsertmetastar {%
+conklin2022compositionality}%
+\begin{APACrefauthors}%
+Conklin, H.%
+\BCBT {}\ \BBA {} Smith, K.%
+\end{APACrefauthors}%
+\unskip\
+\newblock
+\APACrefYearMonthDay{2022}{}{}.
+\newblock
+{\BBOQ}\APACrefatitle {Compositionality with Variation Reliably Emerges in Neural Networks} {Compositionality with variation reliably emerges in neural networks}.{\BBCQ}
+\newblock
+\BIn{} \APACrefbtitle {The Eleventh International Conference on Learning Representations.} {The eleventh international conference on learning representations.}
+\PrintBackRefs{\CurrentBib}
+
+\bibitem [\protect \citeauthoryear {%
+de Saussure%
+}{%
+de Saussure%
+}{%
+{\protect \APACyear {1916}}%
+}]{%
+saussure_course_1916}
+\APACinsertmetastar {%
+saussure_course_1916}%
+\begin{APACrefauthors}%
+de Saussure, F.%
+\end{APACrefauthors}%
+\unskip\
+\newblock
+\APACrefYearMonthDay{1916}{}{}.
+\newblock
+{\BBOQ}\APACrefatitle {Course in general linguistics} {Course in general linguistics}.{\BBCQ}
+\newblock
+\APACjournalVolNumPages{}{}{}{264}.
+\PrintBackRefs{\CurrentBib}
+
+\bibitem [\protect \citeauthoryear {%
+Elhage%
+\ \protect \BOthers {.}}{%
+Elhage%
+\ \protect \BOthers {.}}{%
+{\protect \APACyear {2021}}%
+}]{%
+elhage2021mathematical}
+\APACinsertmetastar {%
+elhage2021mathematical}%
+\begin{APACrefauthors}%
+Elhage, N.%
+, Nanda, N.%
+, Olsson, C.%
+, Henighan, T.%
+, Joseph, N.%
+, Mann, B.%
+\BDBL {}others%
+\end{APACrefauthors}%
+\unskip\
+\newblock
+\APACrefYearMonthDay{2021}{}{}.
+\newblock
+{\BBOQ}\APACrefatitle {A mathematical framework for transformer circuits} {A mathematical framework for transformer circuits}.{\BBCQ}
+\newblock
+\APACjournalVolNumPages{Transformer Circuits Thread}{1}{}{1}.
+\PrintBackRefs{\CurrentBib}
+
+\bibitem [\protect \citeauthoryear {%
+Futrell%
+, Wilcox%
+, Morita%
+\BCBL {}\ \BBA {} Levy%
+}{%
+Futrell%
+\ \protect \BOthers {.}}{%
+{\protect \APACyear {2018}}%
+}]{%
+futrell2018rnns}
+\APACinsertmetastar {%
+futrell2018rnns}%
+\begin{APACrefauthors}%
+Futrell, R.%
+, Wilcox, E.%
+, Morita, T.%
+\BCBL {}\ \BBA {} Levy, R.%
+\end{APACrefauthors}%
+\unskip\
+\newblock
+\APACrefYearMonthDay{2018}{}{}.
+\newblock
+{\BBOQ}\APACrefatitle {RNNs as psycholinguistic subjects: Syntactic state and grammatical dependency} {Rnns as psycholinguistic subjects: Syntactic state and grammatical dependency}.{\BBCQ}
+\newblock
+\APACjournalVolNumPages{arXiv preprint arXiv:1809.01329}{}{}{}.
+\PrintBackRefs{\CurrentBib}
+
+\bibitem [\protect \citeauthoryear {%
+Goldfeld%
+\ \protect \BOthers {.}}{%
+Goldfeld%
+\ \protect \BOthers {.}}{%
+{\protect \APACyear {2018}}%
+}]{%
+goldfeld2018estimating}
+\APACinsertmetastar {%
+goldfeld2018estimating}%
+\begin{APACrefauthors}%
+Goldfeld, Z.%
+, Berg, E\BPBI v\BPBI d.%
+, Greenewald, K.%
+, Melnyk, I.%
+, Nguyen, N.%
+, Kingsbury, B.%
+\BCBL {}\ \BBA {} Polyanskiy, Y.%
+\end{APACrefauthors}%
+\unskip\
+\newblock
+\APACrefYearMonthDay{2018}{}{}.
+\newblock
+{\BBOQ}\APACrefatitle {Estimating information flow in deep neural networks} {Estimating information flow in deep neural networks}.{\BBCQ}
+\newblock
+\APACjournalVolNumPages{arXiv preprint arXiv:1810.05728}{}{}{}.
+\PrintBackRefs{\CurrentBib}
+
+\bibitem [\protect \citeauthoryear {%
+Griffiths%
+}{%
+Griffiths%
+}{%
+{\protect \APACyear {2020}}%
+}]{%
+Griffiths2020UnderstandingHI}
+\APACinsertmetastar {%
+Griffiths2020UnderstandingHI}%
+\begin{APACrefauthors}%
+Griffiths, T\BPBI L.%
+\end{APACrefauthors}%
+\unskip\
+\newblock
+\APACrefYearMonthDay{2020}{}{}.
+\newblock
+{\BBOQ}\APACrefatitle {Understanding Human Intelligence through Human Limitations} {Understanding human intelligence through human limitations}.{\BBCQ}
+\newblock
+\APACjournalVolNumPages{Trends in Cognitive Sciences}{24}{}{873-883}.
+\newblock
+\begin{APACrefURL} \url{https://api.semanticscholar.org/CorpusID:221996148} \end{APACrefURL}
+\PrintBackRefs{\CurrentBib}
+
+\bibitem [\protect \citeauthoryear {%
+Hahn%
+, Futrell%
+, Levy%
+\BCBL {}\ \BBA {} Gibson%
+}{%
+Hahn%
+\ \protect \BOthers {.}}{%
+{\protect \APACyear {2022}}%
+}]{%
+hahn_resource-rational_2022}
+\APACinsertmetastar {%
+hahn_resource-rational_2022}%
+\begin{APACrefauthors}%
+Hahn, M.%
+, Futrell, R.%
+, Levy, R.%
+\BCBL {}\ \BBA {} Gibson, E.%
+\end{APACrefauthors}%
+\unskip\
+\newblock
+\APACrefYearMonthDay{2022}{{\APACmonth{10}}}{}.
+\newblock
+{\BBOQ}\APACrefatitle {A resource-rational model of human processing of recursive linguistic structure} {A resource-rational model of human processing of recursive linguistic structure}.{\BBCQ}
+\newblock
+\APACjournalVolNumPages{Proceedings of the National Academy of Sciences}{119}{43}{e2122602119}.
+\newblock
+\begin{APACrefURL} [{2022-11-02}]\url{https://pnas.org/doi/10.1073/pnas.2122602119} \end{APACrefURL}
+\newblock
+\begin{APACrefDOI} \doi{10.1073/pnas.2122602119} \end{APACrefDOI}
+\PrintBackRefs{\CurrentBib}
+
+\bibitem [\protect \citeauthoryear {%
+Hurford%
+}{%
+Hurford%
+}{%
+{\protect \APACyear {2003}}%
+}]{%
+hurford2003synonymy}
+\APACinsertmetastar {%
+hurford2003synonymy}%
+\begin{APACrefauthors}%
+Hurford, J\BPBI R.%
+\end{APACrefauthors}%
+\unskip\
+\newblock
+\APACrefYearMonthDay{2003}{}{}.
+\newblock
+{\BBOQ}\APACrefatitle {Why synonymy is rare: Fitness is in the speaker} {Why synonymy is rare: Fitness is in the speaker}.{\BBCQ}
+\newblock
+\BIn{} \APACrefbtitle {European conference on artificial life} {European conference on artificial life}\ (\BPGS\ 442--451).
+\PrintBackRefs{\CurrentBib}
+
+\bibitem [\protect \citeauthoryear {%
+Jaynes%
+}{%
+Jaynes%
+}{%
+{\protect \APACyear {1957}}%
+}]{%
+Jaynes1957InformationTA}
+\APACinsertmetastar {%
+Jaynes1957InformationTA}%
+\begin{APACrefauthors}%
+Jaynes, E\BPBI T.%
+\end{APACrefauthors}%
+\unskip\
+\newblock
+\APACrefYearMonthDay{1957}{}{}.
+\newblock
+{\BBOQ}\APACrefatitle {Information Theory and Statistical Mechanics} {Information theory and statistical mechanics}.{\BBCQ}
+\newblock
+\APACjournalVolNumPages{Physical Review}{106}{}{620-630}.
+\newblock
+\begin{APACrefURL} \url{https://api.semanticscholar.org/CorpusID:17870175} \end{APACrefURL}
+\PrintBackRefs{\CurrentBib}
+
+\bibitem [\protect \citeauthoryear {%
+Keysers%
+\ \protect \BOthers {.}}{%
+Keysers%
+\ \protect \BOthers {.}}{%
+{\protect \APACyear {2020}}%
+}]{%
+keysers_measuring_2020}
+\APACinsertmetastar {%
+keysers_measuring_2020}%
+\begin{APACrefauthors}%
+Keysers, D.%
+, Schärli, N.%
+, Scales, N.%
+, Buisman, H.%
+, Furrer, D.%
+, Kashubin, S.%
+\BDBL {}Bousquet, O.%
+\end{APACrefauthors}%
+\unskip\
+\newblock
+\APACrefYearMonthDay{2020}{}{}.
+\newblock
+{\BBOQ}\APACrefatitle {Measuring {Compositional} {Generalization}: {A} {Comprehensive} {Method} on {Realistic} {Data}} {Measuring {Compositional} {Generalization}: {A} {Comprehensive} {Method} on {Realistic} {Data}}.{\BBCQ}
+\newblock
+\APACjournalVolNumPages{}{}{}{38}.
+\PrintBackRefs{\CurrentBib}
+
+\bibitem [\protect \citeauthoryear {%
+Li%
+\ \protect \BOthers {.}}{%
+Li%
+\ \protect \BOthers {.}}{%
+{\protect \APACyear {2023}}%
+}]{%
+li_slog_2023}
+\APACinsertmetastar {%
+li_slog_2023}%
+\begin{APACrefauthors}%
+Li, B.%
+, Donatelli, L.%
+, Koller, A.%
+, Linzen, T.%
+, Yao, Y.%
+\BCBL {}\ \BBA {} Kim, N.%
+\end{APACrefauthors}%
+\unskip\
+\newblock
+\APACrefYearMonthDay{2023}{{\APACmonth{10}}}{}.
+\newblock
+\APACrefbtitle {{SLOG}: {A} {Structural} {Generalization} {Benchmark} for {Semantic} {Parsing}.} {{SLOG}: {A} {Structural} {Generalization} {Benchmark} for {Semantic} {Parsing}.}
+\newblock
+\APACaddressPublisher{}{arXiv}.
+\newblock
+\begin{APACrefURL} [{2024-01-28}]\url{http://arxiv.org/abs/2310.15040} \end{APACrefURL}
+\newblock
+\APACrefnote{arXiv:2310.15040 [cs]}
+\PrintBackRefs{\CurrentBib}
+
+\bibitem [\protect \citeauthoryear {%
+Locatello%
+\ \protect \BOthers {.}}{%
+Locatello%
+\ \protect \BOthers {.}}{%
+{\protect \APACyear {2019}}%
+}]{%
+locatello2019challenging}
+\APACinsertmetastar {%
+locatello2019challenging}%
+\begin{APACrefauthors}%
+Locatello, F.%
+, Bauer, S.%
+, Lucic, M.%
+, Raetsch, G.%
+, Gelly, S.%
+, Sch{\"o}lkopf, B.%
+\BCBL {}\ \BBA {} Bachem, O.%
+\end{APACrefauthors}%
+\unskip\
+\newblock
+\APACrefYearMonthDay{2019}{}{}.
+\newblock
+{\BBOQ}\APACrefatitle {Challenging common assumptions in the unsupervised learning of disentangled representations} {Challenging common assumptions in the unsupervised learning of disentangled representations}.{\BBCQ}
+\newblock
+\BIn{} \APACrefbtitle {international conference on machine learning} {international conference on machine learning}\ (\BPGS\ 4114--4124).
+\PrintBackRefs{\CurrentBib}
+
+\bibitem [\protect \citeauthoryear {%
+Miller%
+\ \BBA {} Miller%
+}{%
+Miller%
+\ \BBA {} Miller%
+}{%
+{\protect \APACyear {1955}}%
+}]{%
+Miller1955NoteOT}
+\APACinsertmetastar {%
+Miller1955NoteOT}%
+\begin{APACrefauthors}%
+Miller, G.%
+\BCBT {}\ \BBA {} Miller, G.%
+\end{APACrefauthors}%
+\unskip\
+\newblock
+\APACrefYearMonthDay{1955}{}{}.
+\newblock
+{\BBOQ}\APACrefatitle {Note on the bias of information estimates} {Note on the bias of information estimates}.{\BBCQ}.
+\newblock
+\begin{APACrefURL} \url{https://api.semanticscholar.org/CorpusID:125662170} \end{APACrefURL}
+\PrintBackRefs{\CurrentBib}
+
+\bibitem [\protect \citeauthoryear {%
+Nakkiran%
+\ \protect \BOthers {.}}{%
+Nakkiran%
+\ \protect \BOthers {.}}{%
+{\protect \APACyear {2021}}%
+}]{%
+nakkiran2021deep}
+\APACinsertmetastar {%
+nakkiran2021deep}%
+\begin{APACrefauthors}%
+Nakkiran, P.%
+, Kaplun, G.%
+, Bansal, Y.%
+, Yang, T.%
+, Barak, B.%
+\BCBL {}\ \BBA {} Sutskever, I.%
+\end{APACrefauthors}%
+\unskip\
+\newblock
+\APACrefYearMonthDay{2021}{}{}.
+\newblock
+{\BBOQ}\APACrefatitle {Deep double descent: Where bigger models and more data hurt} {Deep double descent: Where bigger models and more data hurt}.{\BBCQ}
+\newblock
+\APACjournalVolNumPages{Journal of Statistical Mechanics: Theory and Experiment}{2021}{12}{124003}.
+\PrintBackRefs{\CurrentBib}
+
+\bibitem [\protect \citeauthoryear {%
+Paninski%
+}{%
+Paninski%
+}{%
+{\protect \APACyear {2003}}%
+}]{%
+paninski_estimation_2003}
+\APACinsertmetastar {%
+paninski_estimation_2003}%
+\begin{APACrefauthors}%
+Paninski, L.%
+\end{APACrefauthors}%
+\unskip\
+\newblock
+\APACrefYearMonthDay{2003}{{\APACmonth{06}}}{}.
+\newblock
+{\BBOQ}\APACrefatitle {Estimation of {Entropy} and {Mutual} {Information}} {Estimation of {Entropy} and {Mutual} {Information}}.{\BBCQ}
+\newblock
+\APACjournalVolNumPages{Neural Computation}{15}{6}{1191--1253}.
+\newblock
+\begin{APACrefURL} [{2024-01-23}]\url{https://direct.mit.edu/neco/article/15/6/1191-1253/6731} \end{APACrefURL}
+\newblock
+\begin{APACrefDOI} \doi{10.1162/089976603321780272} \end{APACrefDOI}
+\PrintBackRefs{\CurrentBib}
+
+\bibitem [\protect \citeauthoryear {%
+Partee%
+\ \protect \BOthers {.}}{%
+Partee%
+\ \protect \BOthers {.}}{%
+{\protect \APACyear {1995}}%
+}]{%
+partee1995lexical}
+\APACinsertmetastar {%
+partee1995lexical}%
+\begin{APACrefauthors}%
+Partee, B.%
+\BCBT {}\ \BOthersPeriod {.}
+\end{APACrefauthors}%
+\unskip\
+\newblock
+\APACrefYearMonthDay{1995}{}{}.
+\newblock
+{\BBOQ}\APACrefatitle {Lexical semantics and compositionality} {Lexical semantics and compositionality}.{\BBCQ}
+\newblock
+\APACjournalVolNumPages{An invitation to cognitive science: Language}{1}{}{311--360}.
+\PrintBackRefs{\CurrentBib}
+
+\bibitem [\protect \citeauthoryear {%
+Piantadosi%
+, Tily%
+\BCBL {}\ \BBA {} Gibson%
+}{%
+Piantadosi%
+\ \protect \BOthers {.}}{%
+{\protect \APACyear {2012}}%
+}]{%
+piantadosi_communicative_2012}
+\APACinsertmetastar {%
+piantadosi_communicative_2012}%
+\begin{APACrefauthors}%
+Piantadosi, S\BPBI T.%
+, Tily, H.%
+\BCBL {}\ \BBA {} Gibson, E.%
+\end{APACrefauthors}%
+\unskip\
+\newblock
+\APACrefYearMonthDay{2012}{{\APACmonth{03}}}{}.
+\newblock
+{\BBOQ}\APACrefatitle {The communicative function of ambiguity in language} {The communicative function of ambiguity in language}.{\BBCQ}
+\newblock
+\APACjournalVolNumPages{Cognition}{122}{3}{280--291}.
+\newblock
+\begin{APACrefURL} [{2023-01-29}]\url{https://linkinghub.elsevier.com/retrieve/pii/S0010027711002496} \end{APACrefURL}
+\newblock
+\begin{APACrefDOI} \doi{10.1016/j.cognition.2011.10.004} \end{APACrefDOI}
+\PrintBackRefs{\CurrentBib}
+
+\bibitem [\protect \citeauthoryear {%
+Pimentel%
+\ \protect \BOthers {.}}{%
+Pimentel%
+\ \protect \BOthers {.}}{%
+{\protect \APACyear {2020}}%
+}]{%
+pimentel2020information}
+\APACinsertmetastar {%
+pimentel2020information}%
+\begin{APACrefauthors}%
+Pimentel, T.%
+, Valvoda, J.%
+, Maudslay, R\BPBI H.%
+, Zmigrod, R.%
+, Williams, A.%
+\BCBL {}\ \BBA {} Cotterell, R.%
+\end{APACrefauthors}%
+\unskip\
+\newblock
+\APACrefYearMonthDay{2020}{}{}.
+\newblock
+{\BBOQ}\APACrefatitle {Information-theoretic probing for linguistic structure} {Information-theoretic probing for linguistic structure}.{\BBCQ}
+\newblock
+\APACjournalVolNumPages{arXiv preprint arXiv:2004.03061}{}{}{}.
+\PrintBackRefs{\CurrentBib}
+
+\bibitem [\protect \citeauthoryear {%
+Saxe%
+\ \protect \BOthers {.}}{%
+Saxe%
+\ \protect \BOthers {.}}{%
+{\protect \APACyear {2019}}%
+}]{%
+saxe2019information}
+\APACinsertmetastar {%
+saxe2019information}%
+\begin{APACrefauthors}%
+Saxe, A\BPBI M.%
+, Bansal, Y.%
+, Dapello, J.%
+, Advani, M.%
+, Kolchinsky, A.%
+, Tracey, B\BPBI D.%
+\BCBL {}\ \BBA {} Cox, D\BPBI D.%
+\end{APACrefauthors}%
+\unskip\
+\newblock
+\APACrefYearMonthDay{2019}{}{}.
+\newblock
+{\BBOQ}\APACrefatitle {On the information bottleneck theory of deep learning} {On the information bottleneck theory of deep learning}.{\BBCQ}
+\newblock
+\APACjournalVolNumPages{Journal of Statistical Mechanics: Theory and Experiment}{2019}{12}{124020}.
+\PrintBackRefs{\CurrentBib}
+
+\bibitem [\protect \citeauthoryear {%
+Shannon%
+}{%
+Shannon%
+}{%
+{\protect \APACyear {1948}}%
+}]{%
+Shannon1948AMT}
+\APACinsertmetastar {%
+Shannon1948AMT}%
+\begin{APACrefauthors}%
+Shannon, C\BPBI E.%
+\end{APACrefauthors}%
+\unskip\
+\newblock
+\APACrefYearMonthDay{1948}{}{}.
+\newblock
+{\BBOQ}\APACrefatitle {A mathematical theory of communication} {A mathematical theory of communication}.{\BBCQ}
+\newblock
+\APACjournalVolNumPages{Bell Syst. Tech. J.}{27}{}{623-656}.
+\newblock
+\begin{APACrefURL} \url{https://api.semanticscholar.org/CorpusID:55379485} \end{APACrefURL}
+\PrintBackRefs{\CurrentBib}
+
+\bibitem [\protect \citeauthoryear {%
+Shwartz-Ziv%
+\ \BBA {} Tishby%
+}{%
+Shwartz-Ziv%
+\ \BBA {} Tishby%
+}{%
+{\protect \APACyear {2017}}%
+}]{%
+shwartz-ziv_opening_2017}
+\APACinsertmetastar {%
+shwartz-ziv_opening_2017}%
+\begin{APACrefauthors}%
+Shwartz-Ziv, R.%
+\BCBT {}\ \BBA {} Tishby, N.%
+\end{APACrefauthors}%
+\unskip\
+\newblock
+\APACrefYearMonthDay{2017}{{\APACmonth{04}}}{}.
+\newblock
+\APACrefbtitle {Opening the {Black} {Box} of {Deep} {Neural} {Networks} via {Information}.} {Opening the {Black} {Box} of {Deep} {Neural} {Networks} via {Information}.}
+\newblock
+\APACaddressPublisher{}{arXiv}.
+\newblock
+\begin{APACrefURL} [{2023-01-29}]\url{http://arxiv.org/abs/1703.00810} \end{APACrefURL}
+\newblock
+\APACrefnote{arXiv:1703.00810 [cs]}
+\PrintBackRefs{\CurrentBib}
+
+\bibitem [\protect \citeauthoryear {%
+Tishby%
+\ \BBA {} Zaslavsky%
+}{%
+Tishby%
+\ \BBA {} Zaslavsky%
+}{%
+{\protect \APACyear {2015}}%
+}]{%
+tishby_deep_2015}
+\APACinsertmetastar {%
+tishby_deep_2015}%
+\begin{APACrefauthors}%
+Tishby, N.%
+\BCBT {}\ \BBA {} Zaslavsky, N.%
+\end{APACrefauthors}%
+\unskip\
+\newblock
+\APACrefYearMonthDay{2015}{{\APACmonth{03}}}{}.
+\newblock
+\APACrefbtitle {Deep {Learning} and the {Information} {Bottleneck} {Principle}.} {Deep {Learning} and the {Information} {Bottleneck} {Principle}.}
+\newblock
+\APACaddressPublisher{}{arXiv}.
+\newblock
+\begin{APACrefURL} [{2023-01-29}]\url{http://arxiv.org/abs/1503.02406} \end{APACrefURL}
+\newblock
+\APACrefnote{arXiv:1503.02406 [cs]}
+\PrintBackRefs{\CurrentBib}
+
+\bibitem [\protect \citeauthoryear {%
+Vaswani%
+\ \protect \BOthers {.}}{%
+Vaswani%
+\ \protect \BOthers {.}}{%
+{\protect \APACyear {2017}}%
+}]{%
+vaswani_attention_2017}
+\APACinsertmetastar {%
+vaswani_attention_2017}%
+\begin{APACrefauthors}%
+Vaswani, A.%
+, Shazeer, N.%
+, Parmar, N.%
+, Uszkoreit, J.%
+, Jones, L.%
+, Gomez, A\BPBI N.%
+\BDBL {}Polosukhin, I.%
+\end{APACrefauthors}%
+\unskip\
+\newblock
+\APACrefYearMonthDay{2017}{}{}.
+\newblock
+{\BBOQ}\APACrefatitle {Attention is {All} you {Need}} {Attention is {All} you {Need}}.{\BBCQ}
+\newblock
+\APACjournalVolNumPages{}{}{}{11}.
+\PrintBackRefs{\CurrentBib}
+
+\bibitem [\protect \citeauthoryear {%
+Voita%
+, Sennrich%
+\BCBL {}\ \BBA {} Titov%
+}{%
+Voita%
+\ \protect \BOthers {.}}{%
+{\protect \APACyear {2021}}%
+}]{%
+voita_language_2021}
+\APACinsertmetastar {%
+voita_language_2021}%
+\begin{APACrefauthors}%
+Voita, E.%
+, Sennrich, R.%
+\BCBL {}\ \BBA {} Titov, I.%
+\end{APACrefauthors}%
+\unskip\
+\newblock
+\APACrefYearMonthDay{2021}{{\APACmonth{09}}}{}.
+\newblock
+\APACrefbtitle {Language {Modeling}, {Lexical} {Translation}, {Reordering}: {The} {Training} {Process} of {NMT} through the {Lens} of {Classical} {SMT}.} {Language {Modeling}, {Lexical} {Translation}, {Reordering}: {The} {Training} {Process} of {NMT} through the {Lens} of {Classical} {SMT}.}
+\newblock
+\APACaddressPublisher{}{arXiv}.
+\newblock
+\begin{APACrefURL} [{2023-10-30}]\url{http://arxiv.org/abs/2109.01396} \end{APACrefURL}
+\newblock
+\APACrefnote{arXiv:2109.01396 [cs]}
+\PrintBackRefs{\CurrentBib}
+
+\bibitem [\protect \citeauthoryear {%
+Voita%
+\ \BBA {} Titov%
+}{%
+Voita%
+\ \BBA {} Titov%
+}{%
+{\protect \APACyear {2020}}%
+}]{%
+voita_information-theoretic_2020}
+\APACinsertmetastar {%
+voita_information-theoretic_2020}%
+\begin{APACrefauthors}%
+Voita, E.%
+\BCBT {}\ \BBA {} Titov, I.%
+\end{APACrefauthors}%
+\unskip\
+\newblock
+\APACrefYearMonthDay{2020}{{\APACmonth{03}}}{}.
+\newblock
+\APACrefbtitle {Information-{Theoretic} {Probing} with {Minimum} {Description} {Length}.} {Information-{Theoretic} {Probing} with {Minimum} {Description} {Length}.}
+\newblock
+\APACaddressPublisher{}{arXiv}.
+\newblock
+\begin{APACrefURL} [{2023-11-21}]\url{http://arxiv.org/abs/2003.12298} \end{APACrefURL}
+\newblock
+\APACrefnote{arXiv:2003.12298 [cs]}
+\PrintBackRefs{\CurrentBib}
+
+\end{thebibliography}

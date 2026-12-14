@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "doc_id": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "source": { "kind": "arxiv_latex", "ref": "2401.01234v2" },
+  "title": "A Sample Paper",
+  "authors": ["Ada Example", "Alan Sample"],
+  "sections": [
+    {
+      "id": "s1",
+      "heading": "Introduction",
+      "level": 1,
+      "blocks": [
+        { "id": "s1.b1", "type": "paragraph", "text": "We propose ⟦M1⟧ with ⟦C1⟧ for this task.", "page": 1 },
+        { "id": "s1.b2", "type": "equation", "latex": "E = mc^2" },
+        { "id": "s1.b3", "type": "figure", "caption": "Overview of the method.", "asset": "fig1.png" },
+        { "id": "s1.b4", "type": "table", "markdown": "| a | b |\n|---|---|\n| 1 | 2 |" },
+        { "id": "s1.b5", "type": "code", "lang": "python", "text": "print('hi')" }
+      ]
+    }
+  ],
+  "placeholders": {
+    "C1": { "kind": "citation", "value": "\\cite{vaswani2017}" },
+    "M1": { "kind": "math_inline", "value": "\\mathcal{O}(n^2)" }
+  },
+  "references": [{ "key": "vaswani2017", "text": "Vaswani et al. Attention Is All You Need. 2017." }]
+}

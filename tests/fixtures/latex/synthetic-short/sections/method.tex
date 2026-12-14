@@ -1,0 +1,13 @@
+\section{Method}
+\label{sec:method}
+Let $Q, K, V \in \R^{n \times d}$. Softmax attention computes
+\begin{equation}
+  \label{eq:attn}
+  A = \mathrm{softmax}\left(\frac{QK^\top}{\sqrt{d}}\right) V .
+\end{equation}
+We replace the softmax with a feature map $\phi$, so that
+\begin{align*}
+  A' &= \phi(Q)\left(\phi(K)^\top V\right) \\
+     &\approx A ,
+\end{align*}
+which can be evaluated in linear time (see Eq.~\eqref{eq:attn}).

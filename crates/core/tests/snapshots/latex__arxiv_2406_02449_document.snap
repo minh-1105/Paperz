@@ -1,0 +1,783 @@
+---
+source: crates/core/tests/latex.rs
+expression: import.document
+---
+{
+  "schema_version": 1,
+  "doc_id": "sha256:test",
+  "source": {
+    "kind": "arxiv_latex",
+    "ref": "0000.00000"
+  },
+  "title": "Representations as Language: An Information-Theoretic Framework for Interpretability",
+  "authors": [
+    "Henry Conklin, Kenny Smith"
+  ],
+  "sections": [
+    {
+      "id": "s1",
+      "heading": "Abstract",
+      "level": 1,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s1.b1",
+          "text": "Large scale neural models show impressive performance across a wide array of linguistic tasks. Despite this they remain, largely, black-boxes - inducing vector-representations of their input that prove difficult to interpret. This limits our ability to understand what they learn, and when the learn it, or describe what kinds of representations generalise well out of distribution. To address this we introduce a novel approach to interpretability that looks at the mapping a model learns from sentences to representations as a kind of language in its own right. In doing so we introduce a set of information-theoretic measures that quantify how structured a model's representations are with respect to its input, and when during training that structure arises. Our measures are fast to compute, grounded in linguistic theory, and can predict which models will generalise best based on their representations. We use these measures to describe two distinct phases of training a transformer: an initial phase of in-distribution learning which reduces task loss, then a second stage where representations becoming robust to noise. Generalisation performance begins to increase during this second phase, drawing a link between generalisation and robustness to noise. Finally we look at how model size affects the structure of the representational space, showing that larger models ultimately compress their representations more than their smaller counterparts."
+        },
+        {
+          "type": "paragraph",
+          "id": "s1.b2",
+          "text": "Code and additional visuals at ⟦K1⟧ (⟦U1⟧)"
+        },
+        {
+          "type": "paragraph",
+          "id": "s1.b3",
+          "text": "Keywords: deep-learning; modelling; language; transformers"
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "heading": "Introduction",
+      "level": 1,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s2.b1",
+          "text": "Deep-Learning models achieve remarkable performance across a broad range of natural-language tasks ⟦C1⟧, but we still have a limited understanding of the learning process they undertake, and how they come to represent information so effectively. This is in part because these models are black-boxes ⟦C2⟧. They learn representations of their training data that are high-dimensional vectors, gigantic lists of numbers that are hard to interpret. While there is a growing body of work on interpretability, offering techniques for predicting what is encoded in a model's representations ⟦C3⟧, there's still lack of clarity about how representations themselves are structured, how that structure emerges, and what kinds of structures are desirable."
+        },
+        {
+          "type": "figure",
+          "id": "s2.b2",
+          "caption": "a depiction of basic quantities we measure and how they relate to each other. We measure structure in the mapping between labels for the dataset, and latent representations inside of a transformer. Here some example labels are given for the sentence \"the fine print.\"",
+          "asset": "visuals/cover_fig.png"
+        },
+        {
+          "type": "paragraph",
+          "id": "s2.b3",
+          "text": "Central to language's ability to generalise is its regularity, exemplified by syntactic structure ⟦C4⟧, which allows predictable & regular encoding of meanings across the entire system. Languages are also rich with variation which can make them more expressive ⟦C5⟧ and structured ambiguities that can make them more compressible ⟦C6⟧. Do the representations learned by a transformer model ⟦C1⟧ exhibit similar system level-structures? To answer this we look at the representations that emerge over the course of training as a kind of language in their own right. At a high-level we can think of language as a mapping between spaces, like between meaning and form ⟦C7⟧. A multi-layered neural model needs to learn to map a sentence to a vector representation that later layers can successfully map to the output; encoder-decoder models ⟦C8⟧ even more explicitly use separate parts of a model to map in and out of vector space. We draw an analogy between these two mappings, quantifying different kinds of regularity and variation in a model's mapping between inputs and representations. While there has long been interest in the kinds of representations learned by deep-models ⟦C9⟧, there has been little work quantifying systematic structure in the representations learned by transformers or relating them to the kinds of structures that characterise natural language. It's worth noting our approach is in contrast to some existing work that draws parallels between model weights and formal languages ⟦C10⟧ — we think an approach grounded in natural language is more scalable and better suited to characterising the kinds of systematic structure & variation that emerge in deep-learning models, especially those trained on data from natural languages."
+        },
+        {
+          "type": "paragraph",
+          "id": "s2.b4",
+          "text": "We introduce a novel information-theoretic framework for assessing whether the representations learned by a model are systematic. In order to do this we first discretise vector representations into a sequence of symbols, then quantify 4 properties of the learned mapping from sentences to symbols: the degree of compression, regularity, variation and disentanglement. By doing this at different levels of abstraction we show when lexical and syntactic information are learned. We can identify two clear phases of training, the first characterised by the model rapidly learning to disentangle and align representations with token and part of speech information, the second (far longer) phase of training characterised by representations becoming more robust to noise. During this second phase models compress their representations, with larger models compressing considerably more; at the same time, generalisation performance begins to slowly improve, showing a link between robustness to noise and generalisation. Finally we discuss what kinds of representational structure are desirable, using our measures to predict which models will perform best on a generalisation set."
+        }
+      ]
+    },
+    {
+      "id": "s3",
+      "heading": "Methods",
+      "level": 1,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s3.b1",
+          "text": "Our experiments use a Transformer ⟦C1⟧ encoder-decoder model, with a two layer encoder, and single layer decoder. The model's encoder maps each input sentence to a vector representation, then the decoder uses this representation to generate the corresponding output, in our case a formal semantic representation of the input sentence. We look at the encoder's mapping between sentences and representations, and quantify the degree to which it exhibits systematic structure. We train each model (from scratch) on two different semantic parsing datasets, designed to evaluate a model's ability to systematically generalise: SLOG ⟦C11⟧ where the task is to generate lambda expressions for a sentence, and CFQ-MCD ⟦C12⟧ where questions about movies need to be mapped to SQL queries that answer them. Both of these datasets come with an out-of-distribution generalisation set containing examples generated by the same grammar as the training data, but purposefully designed to be challenging. We also look at whether the capacity of a model affects the kinds of structure that emerges, training three different model sizes (with either 64, 128, or 256 hidden dimensions)."
+        }
+      ]
+    },
+    {
+      "id": "s4",
+      "heading": "Estimating Entropy in Vector space",
+      "level": 2,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s4.b1",
+          "text": "Shannon Entropy describes the amount of information contained in a random variable ⟦C13⟧. While methods exist for estimating entropy of continuous variables, these approaches are difficult to compare across representational spaces and often require strong assumptions about the underlying probability distribution ⟦C14⟧. Instead we discretise the hidden representations into a sequence of random variables, enabling us to directly estimate the Shannon entropy of our latent space. Our method is analogous to converting each vector into a sequence of discrete symbols, with a symbol for each dimension of vector space. Previous information theoretic analyses of deep learning have performed a similar estimation (e.g. ⟦C15⟧), although it's been noted this approach is more reflective of non-uniformity, like clustering behaviour, than it is of the true entropy of the space ⟦C16⟧. For our purposes identifying the degree to which a variable is uniformly distributed, or tightly clustered is sufficient to draw substantive conclusions."
+        },
+        {
+          "type": "paragraph",
+          "id": "s4.b2",
+          "text": "For a given vector in a set of vectors ⟦M1⟧ with dimensions ⟦M2⟧ we cut each dimension ⟦M3⟧, into ⟦M4⟧ equal-width bins between the attested maximum and minimum values of that ⟦M3⟧. This enables a straightforward maximum-likelihood estimate of the entropy of ⟦M5⟧ by counting the frequency of each bin and normalising by number of representations in ⟦M5⟧. Resulting bin probabilities ⟦M6⟧ are used to estimate the entropy of each dimension, then averaged across dimensions to give us an overall estimate of the dimension-wise entropy of ⟦M5⟧."
+        },
+        {
+          "type": "equation",
+          "id": "s4.b3",
+          "latex": "H_{dw}(V) = \\frac{1}{|D|}\\sum_{d}^{D}\\sum_{n}^{N} -p(V_{dn})\\log(p(V_{dn}))"
+        },
+        {
+          "type": "paragraph",
+          "id": "s4.b4",
+          "text": "On the right in ⟦R1⟧ is the equation for shannon entropy ⟦C13⟧. As this estimate is an approximation we also use the Miller-Meadow correction in order to smooth the estimate based on sample size and improve its accuracy ⟦C17⟧. No method of estimating discrete entropy in continuous spaces is perfect (see ⟦C18⟧ for extensive discussion), but our estimator is invariant to linear transformations while making minimal assumptions about the underlying distribution. Note that while in the results presented here we estimate entropy per dimension we can just as easily estimate entropy per pair or set of dimensions (akin to modelling at the unigram vs n-gram level); our use of a dimension-wise estimate simplifies our analysis but limits its ability to track cross-dimensional dependencies. Additionally it allows us some insight into the role of different subspaces of the representational space, by letting us break the estimate down dimension by dimension."
+        }
+      ]
+    },
+    {
+      "id": "s5",
+      "heading": "Measuring Structure",
+      "level": 2,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s5.b1",
+          "text": "We are interested in whether a model's representations become systematically structured during training, reflecting the system-level structure of the data they're trained on. Using our entropy estimator we can assess 4 different quantities at different levels of abstraction, which allow us to describe the degree to which the representations a model learns are structured with respect to structure in the dataset it's trained on. Here we walk through our measures for describing the representational system that emerges over the course of training, quantifying the amount of Information, Variation, Regularity, and Disentanglement."
+        }
+      ]
+    },
+    {
+      "id": "s6",
+      "heading": "Information:",
+      "level": 4,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s6.b1",
+          "text": "We have a model ⟦M7⟧ that maps a set of sentences ⟦M8⟧ to representational space ⟦M9⟧. For each sentence ⟦M10⟧, the model takes as input a sequence of tokens — usually words — ⟦M11⟧ and returns a sequence of vectors ⟦M12⟧ where ⟦M13⟧ is the vector corresponding to token ⟦M14⟧ when it occurs in sentence ⟦M15⟧. While each sequence ⟦M16⟧ is of variable length, the individual vectors are the same size. We can therefore create a list ⟦M9⟧ of all token representations from all sentences in the dataset"
+        },
+        {
+          "type": "equation",
+          "id": "s6.b2",
+          "latex": "Y = [v_a^k : \\forall v_a^k \\in f(S^k) : \\forall S^k \\in X]"
+        },
+        {
+          "type": "paragraph",
+          "id": "s6.b3",
+          "text": "and calculate its dimension-wise entropy. The result gives us a measure of the average amount of information encoded in each dimension of the representation, ⟦M17⟧. Given that the amount of information the model needs to encode is constant (the dataset doesn't change during training) this also tells us how compressed the model's representations are. As the dimension-wise entropy goes down, the model uses less of its available representational space. Information is minimised (i.e. compression is maximised) as all tokens are mapped to the same vector regardless of the token and sentence they correspond to, and information is maximised when token representations are spread out uniformly across representational space. To aid interpretation we normalise this measure, as well as Variation and Regularity, so that 1.0 indicates a uniform distribution and 0.0 is one-hot. Our estimator is invariant to linear transformations, which means it ignores how numerically large a representational space is used. That is, this score is maximised if representations are spread out uniformly between the interval -2, 2 or -10,10 — what matters is representations' dispersion, not their magnitude."
+        }
+      ]
+    },
+    {
+      "id": "s7",
+      "heading": "Variation",
+      "level": 4,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s7.b1",
+          "text": "captures how much a property varies in representation space. Given a class of labels, like tokens, or parts of speech, it reflects whether the model learns a single global representation of each label invariant to context, or if each representation is completely unique to the sentence it occurs in. We quantify this in terms of the conditional entropy of representations, given a label, creating a list of all instances of that label ⟦M18⟧, across all contexts where it occurs"
+        },
+        {
+          "type": "equation",
+          "id": "s7.b2",
+          "latex": "Y|label = [v_a^k \\text{ \\emph{if} } a=label : \\forall v_a^k \\in Y]"
+        },
+        {
+          "type": "paragraph",
+          "id": "s7.b3",
+          "text": "Labels for the tokens fed into a model are virtually always known, so we can easily estimate the conditional dimension-wise entropy of ⟦M9⟧ given a specific token ⟦M19⟧. This is minimised when all instances of a token map to the same vector regardless of the sentence they occur in, and maximised when ⟦M20⟧ indicating instances of the same token are no more likely to be similar than two tokens chosen at random. The mean variation across the set ⟦M21⟧ of all tokens gives us a general sense of how much the model encodes context in its internal representations."
+        },
+        {
+          "type": "equation",
+          "id": "s7.b4",
+          "latex": "variation(Y|Set) = \\frac{1}{|S|}\\sum_{label}^{S}H_{dw}(Y|label)"
+        },
+        {
+          "type": "paragraph",
+          "id": "s7.b5",
+          "text": "We can also calculate variation with respect to any features we have a set of labels for. For example, if we know the part of speech for each of the input tokens ⟦M22⟧ could tell us if members of the same syntactic class share more information with each other than expected by chance. In the general case we just need a set of labels to condition on (e.g. part of speech, morphological case, tense etc.) when estimating ⟦M23⟧."
+        }
+      ]
+    },
+    {
+      "id": "s8",
+      "heading": "Regularity",
+      "level": 4,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s8.b1",
+          "text": "measures how structured a model's representations are with respect to a feature in the input — in particular, whether the mapping between a label and its representation is monotonic (one-to-one). The inverse of variation, Regularity quantifies how much knowing something about a token is going to tell us about its representation; quantifiable as the dimension-wise mutual information between a label and its representations."
+        },
+        {
+          "type": "equation",
+          "id": "s8.b2",
+          "latex": "regularity(Y, Set) = \\frac{1}{|S|}\\sum^{S}_{label} H_{dw}(Y) - H_{dw}(Y|label)"
+        },
+        {
+          "type": "paragraph",
+          "id": "s8.b3",
+          "text": "This is maximised when a label and its representations are monotonically aligned — knowing the label tells us everything there is to know about the representation. As with variation we can quantify regularity with respect to individual labels in a set and mean across them to get a general notion of how aligned representations are with e.g. tokens, POS tags, or the bigrams a token is part of."
+        },
+        {
+          "type": "figure",
+          "id": "s8.b4",
+          "asset": "visuals/cfq/information.png"
+        },
+        {
+          "type": "figure",
+          "id": "s8.b5",
+          "asset": "visuals/cfq/pos_regularity.png"
+        },
+        {
+          "type": "figure",
+          "id": "s8.b6",
+          "asset": "visuals/cfq/token_regularity.png"
+        },
+        {
+          "type": "figure",
+          "id": "s8.b7",
+          "asset": "visuals/cfq/bigram_regularity.png"
+        },
+        {
+          "type": "figure",
+          "id": "s8.b8",
+          "asset": "visuals/cfq/token_disentanglement.png"
+        },
+        {
+          "type": "figure",
+          "id": "s8.b9",
+          "caption": "Each facet shows a different measure (along the y axis) against training steps (log scaled). Lines and shading give means and 95% CIs; line colours give results for 3 different model sizes. Values are calculated across the entire training set for 10 different random seeds. Efficiency (normalised entropy) is bounded such that 1.0 indicates a uniform distribution and 0.0 one-hot.",
+          "asset": "visuals/cfq/bigram_disentanglement.png"
+        },
+        {
+          "type": "figure",
+          "id": "s8.b10",
+          "asset": "visuals/cfq/exact_acc.png"
+        },
+        {
+          "type": "figure",
+          "id": "s8.b11",
+          "asset": "visuals/model_size_legend.png"
+        }
+      ]
+    },
+    {
+      "id": "s9",
+      "heading": "Disentanglement",
+      "level": 4,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s9.b1",
+          "text": "measures how separable different labels within a set are from one another, e.g. whether separate tokens are represented in distinct regions of representational space, rather than overlapping. We measure this by assessing the Jensen-Shannon divergence between ⟦M24⟧ and all other labels in the set ⟦M25⟧; if tokens are distributed uniformly across a space their disentanglement will be 0, while if they are entirely separable it approaches 1."
+        },
+        {
+          "type": "equation",
+          "id": "s9.b2",
+          "latex": "dis(Y, Set) = JSD(P(Y|label) ; P(Y|Set \\neg label))"
+        },
+        {
+          "type": "paragraph",
+          "id": "s9.b3",
+          "text": "As with previous measures we aggregate this to get an assessment of how disentangled the class of labels is. This measure is related to previous assessments of entanglement ⟦C19⟧ but is implemented quite differently, and requires no pair-wise comparison of different labels."
+        }
+      ]
+    },
+    {
+      "id": "s10",
+      "heading": "Results",
+      "level": 1,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s10.b1",
+          "text": "We report results on two different datasets designed to assess compositional generalisation. Our measures allow us to characterise the trajectory of training, which we identify as having two distinct phases. We also compare models of different sizes to see how capacity changes representational space. Summary results are found in table ⟦R2⟧. It is worth noting that some of our results may be particular to the hyperparameters used for training. We use hyperparameters recommended by the authors of the datasets we use, or that the transformer was introduced with ⟦C20⟧. We believe this means that our design choices are representative of common ones for training sequence-to-sequence transformers, our code itemises all parameters used. We compute measures with respect to labels for Tokens, Parts of Speech, and Bigrams in the input and for brevity report the values with the clearest effect on model performance. We also focus discussion on results from the MCD CFQ dataset, as it's the larger of the two (100,000 training examples) and is a more realistic task — mapping questions to SQL queries. We report results for the most challenging split of this dataset, known as MCD2. We include some discussion of SLOG, but an exhaustive listing of all results, across all datasets levels of analysis and model sizes can be found with the released code."
+        }
+      ]
+    },
+    {
+      "id": "s11",
+      "heading": "Two Distinct Phases of Training",
+      "level": 2,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s11.b1",
+          "text": "We see 2 distinct phases of training, similarly to ⟦C21⟧ who also describes two phases of training, despite using rather different methods (studying classification with a feed-forward network rather than a linguistic task with a transformer). This suggests some generality to this characterisation of deep-learning, though our results point to different analyses of each phase (particularly the second, much longer one), likely due in large part to the difference in model and domain. While overall trajectories are consistent across conditions when different model sizes move between phases differs, for clarity here we refer to specific steps in the training timeline for the mid-size model on CFQ."
+        }
+      ]
+    },
+    {
+      "id": "s12",
+      "heading": "Phase 1 | In-Distribution Learning",
+      "level": 3,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s12.b1",
+          "text": ": Alignment & Disentanglement. In Phase 1 the model achieves high in-distribution accuracy, climbing to ceiling performance on the training data by step 1,000. This increase in accuracy is driven by an increase in token and POS regularity between steps 100 and 1000 as representations become more monotonically aligned with the corresponding input token and its part of speech (fig ⟦R3⟧, top left). This period also reflects an increase in POS and Token disentanglement indicating different tokens are represented in increasingly distinct regions of representational space. Conversely bigram regularity and disentanglement are reduced over the same interval as different token representations in the same bigram become more uniformly distributed over the support of ⟦M26⟧."
+        }
+      ]
+    },
+    {
+      "id": "s13",
+      "heading": "Does training select for structure?",
+      "level": 4,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s13.b1",
+          "text": "During training the model tries to minimise a loss function, here the cross entropy between its predicted semantic representation for the input sentence and the correct one. During phase 1 we find a lower loss on the task (indicating better performance) correlates with our measures, suggesting the objective selects for certain structural properties in representation space. The timecourse of this is shown in figure ⟦R4⟧, with correlations between structure measures and the loss for 100 different runs of the medium model on SLOG. From steps 100 to 200 all four of our token-level measures correlate negatively with task loss (⟦M27⟧), This dynamic shifts slightly from steps 200-600, where higher token disentanglement (⟦M27⟧) and regularity (indicative of a more monotonic alignment) (⟦M27⟧) continue to correlate with lower task loss but now with less variation (⟦M27⟧, steps 280-600)."
+        },
+        {
+          "type": "figure",
+          "id": "s13.b2",
+          "caption": "Spearman correlation coefficients between the loss minimised during training and our measures. Negative coefficients suggest the objective increases a quantity. Results for 100 runs of the medium model on SLOG. When exactly significance fades is noted in body text. Top: measures conditioned on token labels. Bottom: measures conditioned on part of speech tags for the tokens.",
+          "asset": "visuals/loss_vs_measures.png"
+        },
+        {
+          "type": "table",
+          "id": "s13.b3",
+          "markdown": "| SLOG | POS | Token | Bigram |\n|---|---|---|---|\n| Information | 0.956647 ${\\scriptstyle \\pm}$0.000303 | 0.956647 ${\\scriptstyle \\pm}$0.000303 | 0.956647 ${\\scriptstyle \\pm}$0.000303 |\n| Variation | 0.920196 ${\\scriptstyle \\pm}$0.000784 | 0.849814 ${\\scriptstyle \\pm}$0.000624 | 0.754133 ${\\scriptstyle \\pm}$0.000448 |\n| Regularity | 0.036451 ${\\scriptstyle \\pm}$0.000624 | 0.106833 ${\\scriptstyle \\pm}$0.000762 | 0.096951 ${\\scriptstyle \\pm}$0.000757 |\n| Disentanglement | 0.147554 ${\\scriptstyle \\pm}$0.002214 | 0.353022 ${\\scriptstyle \\pm}$0.001694 | 0.373025 ${\\scriptstyle \\pm}$0.001775 |\n| Accuracy: 27.8432 ${\\scriptstyle \\pm}$0.7613 |  |  |  |\n| CFQ |  |  |  |\n| Information | 0.952721 ${\\scriptstyle \\pm}$0.000240 | 0.952721 ${\\scriptstyle \\pm}$0.000240 | 0.952721 ${\\scriptstyle \\pm}$0.000240 |\n| Variation | 0.936019 ${\\scriptstyle \\pm}$0.000327 | 0.899654 ${\\scriptstyle \\pm}$0.000468 | 0.836738 ${\\scriptstyle \\pm}$0.001703 |\n| Regularity | 0.016702 ${\\scriptstyle \\pm}$0.000292 | 0.053066 ${\\scriptstyle \\pm}$0.000540 | 0.063160 ${\\scriptstyle \\pm}$0.001236 |\n| Disentanglement | 0.070673 ${\\scriptstyle \\pm}$0.001215 | 0.196321 ${\\scriptstyle \\pm}$0.001453 | 0.241247 ${\\scriptstyle \\pm}$0.004246 |\n| Accuracy: 7.5936 ${\\scriptstyle \\pm}$0.4130 |  |  |  |",
+          "caption": "Summary results for measures at the POS, Token, and Bigram level, across 10 runs of the medium model on both datasets, with 95%CIs. Measures are computed at the last step of training across the entire training set. Models' accuracy % reported on the held out generalisation set."
+        },
+        {
+          "type": "paragraph",
+          "id": "s13.b4",
+          "text": "Past this point all measures cease correlating with the task loss, which is also the point where empirical error begins to saturate — as the model approaches ceiling performance on the training set, the loss asymptotically approaches its floor. Figure ⟦R4⟧ also shows the correlation between loss and our measures conditioned on part of speech tags. Similarly, greater regularity and disentanglement with respect to part of speech labels and less variation correlate strongly with a better task loss from step 100 until 600 (⟦M27⟧). The peak spearman coefficient for disentanglement reaches -0.71 indicating the objective optimizes more strongly for disentanglement of parts of speech than tokens (which peaks at -0.58 and fades from significance faster)."
+        }
+      ]
+    },
+    {
+      "id": "s14",
+      "heading": "Phase 2 | Robustness to Noise",
+      "level": 3,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s14.b1",
+          "text": ": Contextualisation & Compression This is the dominant dynamic of training, taking place from step 1000 onwards. During this period the representational space slowly compresses, with dimension-wise entropy decreasing. This is coupled with an increase in bigram regularity as clusters for different contextualizations become more distinct in representational space, forcing the overall token regularity down. These shifts happen slowly taking thousands of training steps."
+        },
+        {
+          "type": "paragraph",
+          "id": "s14.b2",
+          "text": "⟦C21⟧ note that later in training, after the loss has reached its floor, the update steps the model takes begin to behave like ‘gaussian noise with very small means.' This aligns with what we see here, as measures of structure cease to consistently correlate with the task objective by phase 2. This suggests that a major dynamic of the latter period of training is representations becoming increasingly robust to noise. The model's mapping from sentences to representations needs to continue to encode the input, but do so robustly enough that the mapping won't be undermined by constant noisy updates, otherwise the task loss will begin to increase. Unlike previous work we note mutual information increases between inputs and representations later in training, just at higher level of granularity — here, bigrams."
+        },
+        {
+          "type": "paragraph",
+          "id": "s14.b3",
+          "text": "It's also worth noting that while the model achieves ceiling performance on the training and validation data during phase 1, it only begins to succeed on the more challenging out-of-distribution generalisation task 10,000 steps later (see figure ⟦R3⟧ top right). This means robust generalisation ability begins to appear only after a sustained period of representations becoming more robust to noise. This is related to the double descent phenomenon ⟦C22⟧, where models begin to exhibit strong generalisation performance long after the initial learning of in-distribution data. ⟦C23⟧ also note that in machine translation a transformer starts by learning individual token probabilities before acquiring more complex sentential structure. Our results give a mechanistic account of how this may happen, with token alignment increasing first, then a much longer phase where representations become more contextualised. Though our task is simpler than large-scale translation, in future we aim to apply this analysis to that context."
+        }
+      ]
+    },
+    {
+      "id": "s15",
+      "heading": "What kinds of representations generalise best?",
+      "level": 4,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s15.b1",
+          "text": "We also look within conditions to see if representational structure correlates with generalisation across different runs of the same model. We take the middle-sized model on CFQ and correlate across 10 runs at the final step of training. This analysis shows that runs with higher bigram disentanglement (⟦M28⟧, ⟦M29⟧), and higher bigram regularity generalise better (⟦M30⟧, ⟦M31⟧). The generalisation set of CFQ contains tokens seen during training as part of novel contexts. In order to do well our model needs to correctly encode tokens it has seen before, in contexts it hasn't. Higher bigram regularity and disentanglement indicates different contextualisations for the same token are more tightly clustered in space and that those clusters are more pure, which may help novel contextualisations of a token to be decoded correctly."
+        }
+      ]
+    },
+    {
+      "id": "s16",
+      "heading": "Model Size Clearly Affects Representational Space",
+      "level": 2,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s16.b1",
+          "text": "While the overall phases of training are remarkably consistent across datasets and model sizes, there is a clear influence of model size on representational structure. Figure ⟦R3⟧ shows trajectories for our three different model sizes over the course of training. Smaller models are less compressed, and have greater regularity and disentanglement with respect to tokens and parts of speech. They also perform worse on both tasks than their larger counterparts. Larger models are more entangled at the POS and token level, but have more disentangled bigrams — indicating larger models learn more pure clusters for different contextualisations of the same token."
+        }
+      ]
+    },
+    {
+      "id": "s17",
+      "heading": "Why Models Compress & Larger Models Compress More",
+      "level": 4,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s17.b1",
+          "text": "It's common to think of connectionist models as cognitive models, and expect them to be governed by similar constraints ⟦C24⟧. Humans may generalise robustly because constraints on our cognitive capacity force us to learn generalisable solutions rather than memorizing every possible outcome ⟦C25⟧. The fact that larger models (with greater capacity) compress more per-dimension, would seem at odds with this framing. While we agree that drawing cognitive parallels can be useful, on a representational level looking at models as a language can help us to reason about the effects of scale and the phases of training."
+        },
+        {
+          "type": "paragraph",
+          "id": "s17.b2",
+          "text": "Specifically, our interpretation is that larger models are able to exploit their higher-dimension internal representations to develop representations more robust to noise. An obvious analogy in communication is mapping an input to a discrete signal, where the signal space is defined by an alphabet of characters and a maximal signal length. If the signal length is low, a larger alphabet is needed to encode the input unambiguously. In contrast, if longer signals are allowed a smaller alphabet is required, the limiting case being a binary alphabet (like morse code) where sentences are encoded in comparatively long signals. Signals composed from a smaller alphabet are more resilient to noise for instance, when an operator interprets morse code, at each point in the sequence they only need to differentiate between two possibilities, dot or dash, which is easier than distinguishing between e.g. 26 different outcomes, particularly on signals transmitted over copper wire. We have shown how, during the second phase of training, transformers compress their representations in response to noisy update steps. This is directly analogous to models using a progressively smaller vocabulary for each dimension of hidden space. Larger models have more dimensions, which in our analysis is akin to having a longer maximum signal length, enabling them to learn a mapping more robust to noise, like morse code, converging to a smaller alphabet but longer signal."
+        },
+        {
+          "type": "paragraph",
+          "id": "s17.b3",
+          "text": "This is implicit in Shannon's definition of entropy, as the maximum uncertainty of a binary distribution is lower than one with more outcomes (⟦M32⟧)"
+        }
+      ]
+    },
+    {
+      "id": "s18",
+      "heading": "Conclusion",
+      "level": 1,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s18.b1",
+          "text": "We have introduced a linguistically-motivated approach to interpreting transformer models. By looking for system-level structure in the model's representations, we characterise two-distinct phases of training, and show how representational structure develops during those phases and how this explains model's ability to generalise. This is enabled by an efficient approach to estimating the entropy of transformers' latent space, that allows for non-parametric analysis of representational structure. Our findings help shed light on what the learning process looks like in deep-learning models, and makes a case that intuitions from linguistics and cognitive science about what makes for a ‘good' representation may meaningfully transfer here."
+        }
+      ]
+    },
+    {
+      "id": "s19",
+      "heading": "Acknowledgements",
+      "level": 1,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s19.b1",
+          "text": "We’d like to thank Ivan Titov for advice and discussion. H Conklin was supported in part by the UKRI Centre for Doctoral Training in Natural Language Processing, funded by the UKRI (grant EP/S022481/1) and the University of Edinburgh, School of Informatics and School of Philosophy, Psychology & Language Sciences."
+        }
+      ]
+    }
+  ],
+  "placeholders": {
+    "C1": {
+      "kind": "citation",
+      "value": "\\cite{vaswani_attention_2017}"
+    },
+    "C10": {
+      "kind": "citation",
+      "value": "\\cite<trying to infer functions or 'source code' from model weights; >{elhage2021mathematical}"
+    },
+    "C11": {
+      "kind": "citation",
+      "value": "\\cite{li_slog_2023}"
+    },
+    "C12": {
+      "kind": "citation",
+      "value": "\\cite{keysers_measuring_2020}"
+    },
+    "C13": {
+      "kind": "citation",
+      "value": "\\cite{Shannon1948AMT}"
+    },
+    "C14": {
+      "kind": "citation",
+      "value": "\\cite{Jaynes1957InformationTA}"
+    },
+    "C15": {
+      "kind": "citation",
+      "value": "\\citeNP{saxe2019information}"
+    },
+    "C16": {
+      "kind": "citation",
+      "value": "\\cite{goldfeld2018estimating}"
+    },
+    "C17": {
+      "kind": "citation",
+      "value": "\\cite{Miller1955NoteOT}"
+    },
+    "C18": {
+      "kind": "citation",
+      "value": "\\citeNP{paninski_estimation_2003}"
+    },
+    "C19": {
+      "kind": "citation",
+      "value": "\\cite{chen2018isolating, conklin2022compositionality}"
+    },
+    "C2": {
+      "kind": "citation",
+      "value": "\\cite{tishby_deep_2015, shwartz-ziv_opening_2017}"
+    },
+    "C20": {
+      "kind": "citation",
+      "value": "\\citeA{vaswani_attention_2017}"
+    },
+    "C21": {
+      "kind": "citation",
+      "value": "\\citeA{shwartz-ziv_opening_2017}"
+    },
+    "C22": {
+      "kind": "citation",
+      "value": "\\cite{nakkiran2021deep}"
+    },
+    "C23": {
+      "kind": "citation",
+      "value": "\\citeA{voita_language_2021}"
+    },
+    "C24": {
+      "kind": "citation",
+      "value": "\\cite{futrell2018rnns}"
+    },
+    "C25": {
+      "kind": "citation",
+      "value": "\\cite{Griffiths2020UnderstandingHI, hahn_resource-rational_2022}"
+    },
+    "C3": {
+      "kind": "citation",
+      "value": "\\cite{voita_information-theoretic_2020, pimentel2020information}"
+    },
+    "C4": {
+      "kind": "citation",
+      "value": "\\cite{partee1995lexical}"
+    },
+    "C5": {
+      "kind": "citation",
+      "value": "\\cite{hurford2003synonymy}"
+    },
+    "C6": {
+      "kind": "citation",
+      "value": "\\cite{piantadosi_communicative_2012}"
+    },
+    "C7": {
+      "kind": "citation",
+      "value": "\\cite{saussure_course_1916}"
+    },
+    "C8": {
+      "kind": "citation",
+      "value": "\\cite{cho2014learning}"
+    },
+    "C9": {
+      "kind": "citation",
+      "value": "\\cite{bengio2013representation, locatello2019challenging}"
+    },
+    "K1": {
+      "kind": "code_inline",
+      "value": "github.com/hcoxec/h"
+    },
+    "M1": {
+      "kind": "math_inline",
+      "value": "v_i \\in V"
+    },
+    "M10": {
+      "kind": "math_inline",
+      "value": "S^k \\in X"
+    },
+    "M11": {
+      "kind": "math_inline",
+      "value": "t_a^k, t_b^k, t_c^k ... \\in S^k"
+    },
+    "M12": {
+      "kind": "math_inline",
+      "value": "v_a^k, v_b^k, v_c^k ... \\in V^k"
+    },
+    "M13": {
+      "kind": "math_inline",
+      "value": "v_a^k"
+    },
+    "M14": {
+      "kind": "math_inline",
+      "value": "a"
+    },
+    "M15": {
+      "kind": "math_inline",
+      "value": "k"
+    },
+    "M16": {
+      "kind": "math_inline",
+      "value": "V^k"
+    },
+    "M17": {
+      "kind": "math_inline",
+      "value": "H_{dw}(Y)"
+    },
+    "M18": {
+      "kind": "math_inline",
+      "value": "Y|label"
+    },
+    "M19": {
+      "kind": "math_inline",
+      "value": "H_{dw}(Y|token)"
+    },
+    "M2": {
+      "kind": "math_inline",
+      "value": "d \\in D"
+    },
+    "M20": {
+      "kind": "math_inline",
+      "value": "H_{dw}(Y|token) = H_{dw}(Y)"
+    },
+    "M21": {
+      "kind": "math_inline",
+      "value": "S"
+    },
+    "M22": {
+      "kind": "math_inline",
+      "value": "variation(Y|POS)"
+    },
+    "M23": {
+      "kind": "math_inline",
+      "value": "H_{dw}(Y|Set)"
+    },
+    "M24": {
+      "kind": "math_inline",
+      "value": "P(Y|label)"
+    },
+    "M25": {
+      "kind": "math_inline",
+      "value": "P(Y|Set \\neg label)"
+    },
+    "M26": {
+      "kind": "math_inline",
+      "value": "Y|token"
+    },
+    "M27": {
+      "kind": "math_inline",
+      "value": "p<0.001"
+    },
+    "M28": {
+      "kind": "math_inline",
+      "value": "r=0.65"
+    },
+    "M29": {
+      "kind": "math_inline",
+      "value": "p=0.04"
+    },
+    "M3": {
+      "kind": "math_inline",
+      "value": "V_d"
+    },
+    "M30": {
+      "kind": "math_inline",
+      "value": "r=0.61"
+    },
+    "M31": {
+      "kind": "math_inline",
+      "value": "p=0.06"
+    },
+    "M32": {
+      "kind": "math_inline",
+      "value": "log(2)<log(3)"
+    },
+    "M4": {
+      "kind": "math_inline",
+      "value": "N"
+    },
+    "M5": {
+      "kind": "math_inline",
+      "value": "V"
+    },
+    "M6": {
+      "kind": "math_inline",
+      "value": "p(V_{dn})"
+    },
+    "M7": {
+      "kind": "math_inline",
+      "value": "f"
+    },
+    "M8": {
+      "kind": "math_inline",
+      "value": "X"
+    },
+    "M9": {
+      "kind": "math_inline",
+      "value": "Y"
+    },
+    "R1": {
+      "kind": "ref",
+      "value": "\\ref{eq:H}"
+    },
+    "R2": {
+      "kind": "ref",
+      "value": "\\ref{tab:main_results}"
+    },
+    "R3": {
+      "kind": "ref",
+      "value": "\\ref{fig:slog_sizes}"
+    },
+    "R4": {
+      "kind": "ref",
+      "value": "\\ref{fig:loss_corr}"
+    },
+    "U1": {
+      "kind": "url",
+      "value": "https://www.github.com/hcoxec/h"
+    }
+  },
+  "references": [
+    {
+      "key": "bengio2013representation",
+      "text": "Bengio, Y., Courville, A. & Vincent, P. 2013. “Representation learning: A review and new perspectives.” IEEE transactions on pattern analysis and machine intelligence, 35, 8, 1798–1828."
+    },
+    {
+      "key": "chen2018isolating",
+      "text": "Chen, R. T., Li, X., Grosse, R. B. & Duvenaud, D. K. 2018. “Isolating sources of disentanglement in variational autoencoders.” Advances in neural information processing systems, 31."
+    },
+    {
+      "key": "cho2014learning",
+      "text": "Cho, K., Van Merriënboer, B., Gulcehre, C., Bahdanau, D., Bougares, F., Schwenk, H. & Bengio, Y. 2014. “Learning phrase representations using RNN encoder-decoder for statistical machine translation.” arXiv preprint arXiv:1406.1078."
+    },
+    {
+      "key": "conklin2022compositionality",
+      "text": "Conklin, H. & Smith, K. 2022. “Compositionality with Variation Reliably Emerges in Neural Networks.” The Eleventh International Conference on Learning Representations."
+    },
+    {
+      "key": "saussure_course_1916",
+      "text": "de Saussure, F. 1916. “Course in general linguistics.” 264."
+    },
+    {
+      "key": "elhage2021mathematical",
+      "text": "Elhage, N., Nanda, N., Olsson, C., Henighan, T., Joseph, N., Mann, B. others 2021. “A mathematical framework for transformer circuits.” Transformer Circuits Thread, 1, 1."
+    },
+    {
+      "key": "futrell2018rnns",
+      "text": "Futrell, R., Wilcox, E., Morita, T. & Levy, R. 2018. “RNNs as psycholinguistic subjects: Syntactic state and grammatical dependency.” arXiv preprint arXiv:1809.01329."
+    },
+    {
+      "key": "goldfeld2018estimating",
+      "text": "Goldfeld, Z., Berg, E. v. d., Greenewald, K., Melnyk, I., Nguyen, N., Kingsbury, B. & Polyanskiy, Y. 2018. “Estimating information flow in deep neural networks.” arXiv preprint arXiv:1810.05728."
+    },
+    {
+      "key": "Griffiths2020UnderstandingHI",
+      "text": "Griffiths, T. L. 2020. “Understanding Human Intelligence through Human Limitations.” Trends in Cognitive Sciences, 24, 873-883. https://api.semanticscholar.org/CorpusID:221996148"
+    },
+    {
+      "key": "hahn_resource-rational_2022",
+      "text": "Hahn, M., Futrell, R., Levy, R. & Gibson, E. 202210. “A resource-rational model of human processing of recursive linguistic structure.” Proceedings of the National Academy of Sciences, 119, 43, e2122602119. [2022-11-02]https://pnas.org/doi/10.1073/pnas.2122602119 10.1073/pnas.2122602119"
+    },
+    {
+      "key": "hurford2003synonymy",
+      "text": "Hurford, J. R. 2003. “Why synonymy is rare: Fitness is in the speaker.” European conference on artificial life (442–451)."
+    },
+    {
+      "key": "Jaynes1957InformationTA",
+      "text": "Jaynes, E. T. 1957. “Information Theory and Statistical Mechanics.” Physical Review, 106, 620-630. https://api.semanticscholar.org/CorpusID:17870175"
+    },
+    {
+      "key": "keysers_measuring_2020",
+      "text": "Keysers, D., Schärli, N., Scales, N., Buisman, H., Furrer, D., Kashubin, S. Bousquet, O. 2020. “Measuring Compositional Generalization: A Comprehensive Method on Realistic Data.” 38."
+    },
+    {
+      "key": "li_slog_2023",
+      "text": "Li, B., Donatelli, L., Koller, A., Linzen, T., Yao, Y. & Kim, N. 202310. SLOG: A Structural Generalization Benchmark for Semantic Parsing. arXiv. [2024-01-28]http://arxiv.org/abs/2310.15040 arXiv:2310.15040 [cs]"
+    },
+    {
+      "key": "locatello2019challenging",
+      "text": "Locatello, F., Bauer, S., Lucic, M., Raetsch, G., Gelly, S., Schölkopf, B. & Bachem, O. 2019. “Challenging common assumptions in the unsupervised learning of disentangled representations.” international conference on machine learning (4114–4124)."
+    },
+    {
+      "key": "Miller1955NoteOT",
+      "text": "Miller, G. & Miller, G. 1955. “Note on the bias of information estimates.”. https://api.semanticscholar.org/CorpusID:125662170"
+    },
+    {
+      "key": "nakkiran2021deep",
+      "text": "Nakkiran, P., Kaplun, G., Bansal, Y., Yang, T., Barak, B. & Sutskever, I. 2021. “Deep double descent: Where bigger models and more data hurt.” Journal of Statistical Mechanics: Theory and Experiment, 2021, 12, 124003."
+    },
+    {
+      "key": "paninski_estimation_2003",
+      "text": "Paninski, L. 200306. “Estimation of Entropy and Mutual Information.” Neural Computation, 15, 6, 1191–1253. [2024-01-23]https://direct.mit.edu/neco/article/15/6/1191-1253/6731 10.1162/089976603321780272"
+    },
+    {
+      "key": "partee1995lexical",
+      "text": "Partee, B.. 1995. “Lexical semantics and compositionality.” An invitation to cognitive science: Language, 1, 311–360."
+    },
+    {
+      "key": "piantadosi_communicative_2012",
+      "text": "Piantadosi, S. T., Tily, H. & Gibson, E. 201203. “The communicative function of ambiguity in language.” Cognition, 122, 3, 280–291. [2023-01-29]https://linkinghub.elsevier.com/retrieve/pii/S0010027711002496 10.1016/j.cognition.2011.10.004"
+    },
+    {
+      "key": "pimentel2020information",
+      "text": "Pimentel, T., Valvoda, J., Maudslay, R. H., Zmigrod, R., Williams, A. & Cotterell, R. 2020. “Information-theoretic probing for linguistic structure.” arXiv preprint arXiv:2004.03061."
+    },
+    {
+      "key": "saxe2019information",
+      "text": "Saxe, A. M., Bansal, Y., Dapello, J., Advani, M., Kolchinsky, A., Tracey, B. D. & Cox, D. D. 2019. “On the information bottleneck theory of deep learning.” Journal of Statistical Mechanics: Theory and Experiment, 2019, 12, 124020."
+    },
+    {
+      "key": "Shannon1948AMT",
+      "text": "Shannon, C. E. 1948. “A mathematical theory of communication.” Bell Syst. Tech. J., 27, 623-656. https://api.semanticscholar.org/CorpusID:55379485"
+    },
+    {
+      "key": "shwartz-ziv_opening_2017",
+      "text": "Shwartz-Ziv, R. & Tishby, N. 201704. Opening the Black Box of Deep Neural Networks via Information. arXiv. [2023-01-29]http://arxiv.org/abs/1703.00810 arXiv:1703.00810 [cs]"
+    },
+    {
+      "key": "tishby_deep_2015",
+      "text": "Tishby, N. & Zaslavsky, N. 201503. Deep Learning and the Information Bottleneck Principle. arXiv. [2023-01-29]http://arxiv.org/abs/1503.02406 arXiv:1503.02406 [cs]"
+    },
+    {
+      "key": "vaswani_attention_2017",
+      "text": "Vaswani, A., Shazeer, N., Parmar, N., Uszkoreit, J., Jones, L., Gomez, A. N. Polosukhin, I. 2017. “Attention is All you Need.” 11."
+    },
+    {
+      "key": "voita_language_2021",
+      "text": "Voita, E., Sennrich, R. & Titov, I. 202109. Language Modeling, Lexical Translation, Reordering: The Training Process of NMT through the Lens of Classical SMT. arXiv. [2023-10-30]http://arxiv.org/abs/2109.01396 arXiv:2109.01396 [cs]"
+    },
+    {
+      "key": "voita_information-theoretic_2020",
+      "text": "Voita, E. & Titov, I. 202003. Information-Theoretic Probing with Minimum Description Length. arXiv. [2023-11-21]http://arxiv.org/abs/2003.12298 arXiv:2003.12298 [cs]"
+    }
+  ]
+}

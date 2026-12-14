@@ -1,0 +1,41 @@
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/llm", "crates/agents", "crates/pipeline", "crates/mcp-server", "xtask"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+paperz-core = { path = "crates/core" }
+paperz-llm = { path = "crates/llm" }
+paperz-agents = { path = "crates/agents" }
+anyhow = "1.0.105"
+flate2 = "1.1.11"
+quick-xml = "0.41.0"
+# Without `chrono` (not needed; see rmcp's README on RUSTSEC-2026-0543).
+rmcp = { version = "3.13.0", default-features = false, features = ["base64", "macros", "server", "transport-io"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
+tar = "0.4.46"
+schemars = "1.2.3"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+sha2 = "0.11.0"
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
+thiserror = "2.0.21"
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+tempfile = "3.27.0"
+insta = { version = "1.49.0", features = ["json"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+print_stdout = "warn"

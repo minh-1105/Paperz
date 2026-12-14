@@ -1,0 +1,423 @@
+//! The translation pipeline (architecture.md, section 5.2): import → translate → save.
+//!
+//! It lives in its own crate because it needs both `paperz-core` (storage, cache,
+//! glossary) and `paperz-agents` (Translator), and `paperz-agents` already depends
+//! on `paperz-core` (decision D9). The Tauri app and `mcp-server` call into this
+//! crate; they hold no business logic.
+//!
+//! A section's heading is translated first, as its own unit with ID
+//! [`Section::heading_id`](paperz_core::schema::Section::heading_id) (`s3.h`); then each block. Per unit:
+//! 1. A block with a human translation is kept unless the user confirmed the overwrite.
+//!    A block with a machine translation is skipped unless `retranslate` is set.
+//! 2. Cache lookup by [`TranslationKeyParts`]; a hit is saved without calling the LLM.
+//! 3. Otherwise the Translator runs; its usage is recorded, a translation that passed
+//!    every check is cached, and any translation text is saved with its status.
+
+use std::collections::BTreeSet;
+
+use paperz_agents::{TranslationContext, Translator, TranslatorError};
+use paperz_core::cache::{self, TranslationKeyParts};
+use paperz_core::carry_over::CarryOver;
+use paperz_core::glossary::storage::{self as glossary_storage, GlossaryError};
+use paperz_core::glossary::{self, GlossaryTerm};
+use paperz_core::library::{
+    self, Library, LibraryError, MachineTranslation, SaveOutcome, UsageRecord,
+};
+use paperz_core::schema::{Block, Document, Section};
+use paperz_core::store::Store;
+use paperz_core::translation::{TranslationOrigin, TranslationStatus};
+use paperz_llm::LlmProvider;
+use serde::Serialize;
+
+/// Heading of the section the LaTeX importer creates for `\begin{abstract}`.
+const ABSTRACT_HEADING: &str = "Abstract";
+
+/// Errors that stop the pipeline. Blocks already saved stay saved.
+#[derive(Debug, thiserror::Error)]
+pub enum PipelineError {
+    #[error("section {0:?} is not in the document")]
+    SectionNotFound(String),
+    #[error(transparent)]
+    Library(#[from] LibraryError),
+    #[error(transparent)]
+    Glossary(#[from] GlossaryError),
+    #[error("database error: {0}")]
+    Database(#[from] sqlx::Error),
+    #[error(transparent)]
+    Translator(#[from] TranslatorError),
+}
+
+/// Options for [`Pipeline::translate_section`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct TranslateOptions {
+    /// Translate blocks that already have a machine translation again.
+    pub retranslate: bool,
+    /// The user confirmed replacing human translations. Only has effect with `retranslate`.
+    pub user_confirmed_overwrite: bool,
+}
+
+/// What happened to one block.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "result", rename_all = "snake_case")]
+pub enum BlockResult {
+    /// A translation was saved.
+    Translated {
+        status: TranslationStatus,
+        from_cache: bool,
+        /// LLM calls made; `0` for cache hits and text with nothing to translate.
+        attempts: u32,
+    },
+    /// The block already has a machine translation and `retranslate` was not set.
+    AlreadyTranslated,
+    /// The block has a human translation, which was left untouched.
+    KeptHuman,
+    /// No answer could be used; nothing was saved.
+    Failed { problems: Vec<String> },
+}
+
+/// The result for one translatable unit, in document order: the heading
+/// (`block_id` = [`Section::heading_id`](paperz_core::schema::Section::heading_id)), then the blocks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct BlockReport {
+    pub block_id: String,
+    pub result: BlockResult,
+}
+
+/// Progress of [`Pipeline::translate_section_with_progress`].
+///
+/// `index` counts from 0 over the section's translatable units, in document order.
+/// The end of the section is the method returning; after an error, the unit that
+/// was started last has no `BlockFinished`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "event", rename_all = "snake_case")]
+pub enum TranslateEvent {
+    /// Sent once, before the first unit.
+    SectionStarted {
+        total: usize,
+    },
+    BlockStarted {
+        index: usize,
+        block_id: String,
+    },
+    /// The unit is done and its translation, if any, is already saved.
+    BlockFinished {
+        index: usize,
+        report: BlockReport,
+    },
+}
+
+/// The reports so far, and the caller's progress callback.
+struct Progress<F> {
+    reports: Vec<BlockReport>,
+    on_event: F,
+}
+
+impl<F: FnMut(TranslateEvent)> Progress<F> {
+    fn started(&mut self, block_id: &str) {
+        (self.on_event)(TranslateEvent::BlockStarted {
+            index: self.reports.len(),
+            block_id: block_id.to_owned(),
+        });
+    }
+
+    fn finished(&mut self, report: BlockReport) {
+        (self.on_event)(TranslateEvent::BlockFinished {
+            index: self.reports.len(),
+            report: report.clone(),
+        });
+        self.reports.push(report);
+    }
+}
+
+/// The pipeline over one library and one Translator.
+#[derive(Debug)]
+pub struct Pipeline<P> {
+    library: Library,
+    translator: Translator<P>,
+}
+
+impl<P: LlmProvider> Pipeline<P> {
+    pub fn new(library: Library, translator: Translator<P>) -> Self {
+        Self {
+            library,
+            translator,
+        }
+    }
+
+    pub fn library(&self) -> &Library {
+        &self.library
+    }
+
+    fn store(&self) -> &Store {
+        self.library.store()
+    }
+
+    pub fn translator(&self) -> &Translator<P> {
+        &self.translator
+    }
+
+    /// Saves a parsed Document (`document.json` plus paper and block rows).
+    /// Re-importing keeps the translations of texts that are still there.
+    pub async fn import_document(&self, doc: &Document) -> Result<CarryOver, PipelineError> {
+        let carried = self.library.save_document(doc).await?;
+        tracing::info!(doc_id = %doc.doc_id, "document imported");
+        Ok(carried)
+    }
+
+    /// Translates the translatable blocks of one section of a stored paper
+    /// (on-demand translation), using the approved glossary terms.
+    ///
+    /// A term counts as introduced once it occurs in any earlier block of the paper,
+    /// whether or not that block has been translated, so the first-mention form and
+    /// the cache key do not depend on the order in which sections are translated.
+    pub async fn translate_section(
+        &self,
+        doc_id: &str,
+        section_id: &str,
+        options: TranslateOptions,
+    ) -> Result<Vec<BlockReport>, PipelineError> {
+        self.translate_section_with_progress(doc_id, section_id, options, |_| {})
+            .await
+    }
+
+    /// [`Self::translate_section`], calling `on_event` as each unit starts and finishes.
+    ///
+    /// `on_event` runs inline between LLM calls, so it must not block; send the
+    /// event on (e.g. to the UI) and return.
+    pub async fn translate_section_with_progress(
+        &self,
+        doc_id: &str,
+        section_id: &str,
+        options: TranslateOptions,
+        on_event: impl FnMut(TranslateEvent),
+    ) -> Result<Vec<BlockReport>, PipelineError> {
+        let doc = self.library.load_document(doc_id).await?;
+        let glossary = glossary_storage::approved_terms(self.store()).await?;
+        self.translate_document_section(&doc, section_id, &glossary, options, on_event)
+            .await
+    }
+
+    async fn translate_document_section(
+        &self,
+        doc: &Document,
+        section_id: &str,
+        glossary: &[GlossaryTerm],
+        options: TranslateOptions,
+        on_event: impl FnMut(TranslateEvent),
+    ) -> Result<Vec<BlockReport>, PipelineError> {
+        let target = doc
+            .sections
+            .iter()
+            .position(|s| s.id == section_id)
+            .ok_or_else(|| PipelineError::SectionNotFound(section_id.to_owned()))?;
+        let abstract_text = abstract_text(doc);
+
+        let mut introduced = BTreeSet::new();
+        let mut previous: Option<&str> = None;
+        let mut progress = Progress {
+            reports: Vec::new(),
+            on_event,
+        };
+        (progress.on_event)(TranslateEvent::SectionStarted {
+            total: unit_count(&doc.sections[target]),
+        });
+
+        for (index, section) in doc.sections.iter().enumerate().take(target + 1) {
+            if let Some(heading) = section.translatable_heading() {
+                let terms = glossary::relevant(glossary, heading);
+                if index == target {
+                    let ctx = TranslationContext {
+                        paper_title: &doc.title,
+                        abstract_text: abstract_text.as_deref(),
+                        section_heading: heading,
+                        previous_paragraph: None,
+                        glossary,
+                        introduced_terms: &introduced,
+                    };
+                    let id = section.heading_id();
+                    progress.started(&id);
+                    let result = self
+                        .translate_one(doc, &id, heading, &terms, &ctx, options)
+                        .await?;
+                    progress.finished(BlockReport {
+                        block_id: id,
+                        result,
+                    });
+                }
+                introduced.extend(terms.iter().map(|t| t.key()));
+            }
+            for block in &section.blocks {
+                let Some(text) = block.translatable_text() else {
+                    continue;
+                };
+                let terms = glossary::relevant(glossary, text);
+                if index == target {
+                    let ctx = TranslationContext {
+                        paper_title: &doc.title,
+                        abstract_text: abstract_text.as_deref(),
+                        section_heading: &section.heading,
+                        previous_paragraph: previous,
+                        glossary,
+                        introduced_terms: &introduced,
+                    };
+                    progress.started(block.id());
+                    let result = self
+                        .translate_one(doc, block.id(), text, &terms, &ctx, options)
+                        .await?;
+                    progress.finished(BlockReport {
+                        block_id: block.id().to_owned(),
+                        result,
+                    });
+                }
+                introduced.extend(terms.iter().map(|t| t.key()));
+                previous = Some(text);
+            }
+        }
+        Ok(progress.reports)
+    }
+
+    async fn translate_one(
+        &self,
+        doc: &Document,
+        block_id: &str,
+        text: &str,
+        terms: &[&GlossaryTerm],
+        ctx: &TranslationContext<'_>,
+        options: TranslateOptions,
+    ) -> Result<BlockResult, PipelineError> {
+        if let Some(existing) =
+            library::get_translation(self.store(), &doc.doc_id, block_id).await?
+        {
+            let human = existing.origin == TranslationOrigin::Human;
+            if human && !(options.retranslate && options.user_confirmed_overwrite) {
+                return Ok(BlockResult::KeptHuman);
+            }
+            if !options.retranslate {
+                return Ok(BlockResult::AlreadyTranslated);
+            }
+        }
+
+        let config = self.translator.config();
+        let prompt_version = self.translator.prompt_version();
+        let snapshot = glossary::snapshot_hash(terms, ctx.introduced_terms);
+        let key = TranslationKeyParts {
+            source_text: text,
+            glossary_snapshot_hash: &snapshot,
+            model_id: &config.model,
+            prompt_version,
+            mode: config.mode,
+        }
+        .key();
+
+        if let Some(cached) = cache::get_translation(self.store(), &key).await? {
+            tracing::debug!(block_id, "translation cache hit");
+            let saved = self
+                .save(
+                    &MachineTranslation {
+                        doc_id: &doc.doc_id,
+                        block_id,
+                        text: &cached,
+                        model: &config.model,
+                        prompt_version,
+                        mode: config.mode,
+                        status: TranslationStatus::Ok,
+                    },
+                    options,
+                )
+                .await?;
+            return Ok(match saved {
+                SaveOutcome::Saved => BlockResult::Translated {
+                    status: TranslationStatus::Ok,
+                    from_cache: true,
+                    attempts: 0,
+                },
+                SaveOutcome::KeptHuman => BlockResult::KeptHuman,
+            });
+        }
+
+        let outcome = self.translator.translate_text(text, ctx).await?;
+        tracing::info!(
+            block_id,
+            attempts = outcome.attempts,
+            status = outcome.status.as_str(),
+            "translated"
+        );
+        if outcome.attempts > 0 {
+            library::record_usage(
+                self.store(),
+                &UsageRecord {
+                    provider: self.translator.provider_name(),
+                    model: &outcome.model,
+                    input_tokens: outcome.usage.input_tokens,
+                    output_tokens: outcome.usage.output_tokens,
+                    cost_usd: None,
+                    doc_id: Some(&doc.doc_id),
+                },
+            )
+            .await?;
+        }
+        let Some(translated) = outcome.text.as_deref() else {
+            return Ok(BlockResult::Failed {
+                problems: outcome.problems,
+            });
+        };
+        if outcome.status == TranslationStatus::Ok && outcome.attempts > 0 {
+            cache::put_translation(self.store(), &key, translated).await?;
+        }
+        let saved = self
+            .save(
+                &MachineTranslation {
+                    doc_id: &doc.doc_id,
+                    block_id,
+                    text: translated,
+                    model: &outcome.model,
+                    prompt_version,
+                    mode: outcome.mode,
+                    status: outcome.status,
+                },
+                options,
+            )
+            .await?;
+        Ok(match saved {
+            SaveOutcome::Saved => BlockResult::Translated {
+                status: outcome.status,
+                from_cache: false,
+                attempts: outcome.attempts,
+            },
+            SaveOutcome::KeptHuman => BlockResult::KeptHuman,
+        })
+    }
+
+    async fn save(
+        &self,
+        translation: &MachineTranslation<'_>,
+        options: TranslateOptions,
+    ) -> Result<SaveOutcome, PipelineError> {
+        let confirmed = options.retranslate && options.user_confirmed_overwrite;
+        Ok(library::save_machine_translation(self.store(), translation, confirmed).await?)
+    }
+}
+
+/// How many units of `section` are translated: its heading, if any, and its blocks.
+fn unit_count(section: &Section) -> usize {
+    let blocks = section
+        .blocks
+        .iter()
+        .filter(|b| b.translatable_text().is_some())
+        .count();
+    usize::from(section.translatable_heading().is_some()) + blocks
+}
+
+/// The text of the abstract section, if the paper has one.
+fn abstract_text(doc: &Document) -> Option<String> {
+    let section = doc
+        .sections
+        .iter()
+        .find(|s| s.heading.trim().eq_ignore_ascii_case(ABSTRACT_HEADING))?;
+    let parts: Vec<&str> = section
+        .blocks
+        .iter()
+        .filter_map(Block::translatable_text)
+        .collect();
+    (!parts.is_empty()).then(|| parts.join("\n\n"))
+}
