@@ -49,7 +49,7 @@ Import arXiv ID / PDF → parse content → translate paragraph by paragraph →
 ┌────────▼──────────────────────┐   ┌───────────────────────┐
 │ sidecars/pdf-parser (Python)  │   │ crates/mcp-server     │
 │ MCP server: parse_pdf         │   │ (Rust binary, rmcp)   │
-│  basic: pypdfium2/pdfplumber  │   │ ← Claude Desktop,     │
+│  basic: pypdfium2             │   │ ← Claude Desktop,     │
 │  full : Marker/MinerU/GROBID  │   │   Claude Code, Cursor │
 └───────────────────────────────┘   └───────────────────────┘
 ```
@@ -146,7 +146,8 @@ Input
 - `core::latex` is a pragmatic parser, not a TeX engine. It expands `\input`/`\include` (paths confined to the project, cycles and missing files reported), removes comments and `\iffalse…\fi`, maps the abstract, sections, paragraphs, lists, figures, tables (to Markdown), display math, code and the bibliography (inline or `.bbl`) to blocks, and turns inline math, citations, refs, URLs and inline code into placeholders. Formatting is dropped, footnotes become paragraphs after the paragraph citing them, and user macros are expanded over the whole source before parsing, in text and in math (`\newcommand`/`\renewcommand`/`\providecommand`/`\DeclareRobustCommand` with `[n]` parameters and an optional default, `\def` with `#1…#9`, `\DeclareMathOperator`; definitions apply from where they appear; verbatim is untouched; redefinitions of structural commands such as `\section` or `\cite` are ignored; depth, count and output size are capped). Math placeholders therefore hold plain LaTeX that KaTeX can render. Delimited `\def` parameters and `\newenvironment` are not supported. Common abbreviation macros that papers take from style files (`\eg`, `\ie`, `\etal`, `\cf`, `\vs`, `\wrt`…) have built-in expansions unless the paper defines them. Authors are split at `\and`/`\And`/`\AND` groups and at `\quad`/`\qquad`/`\hspace`/`~ ~` within name lines; affiliation and e-mail lines are dropped. A figure becomes one `figure` block per `\includegraphics`, in source order: a sub-figure's caption (`subfigure`/`minipage` with `\caption`, `\subfloat[…]`, `\subcaptionbox`) goes on its last image as `(a) …`, `(b) …`, and the figure's own caption goes on the last image if it has none, otherwise on an extra caption-only block. Text before the first heading (including a notice before `\maketitle`) stays in an untitled section, which has no heading to translate. Image paths are resolved against the source files: relative to the main file's directory, then `\graphicspath`, adding the extension LaTeX would; a file that is not there keeps its written path and gives a `missing_graphic` warning. Pictures drawn in LaTeX (TikZ, pgfplots…) are not rendered: the figure keeps its caption without an image, and a `drawings_skipped` warning gives their number. Whatever it cannot handle is returned as a warning, never silently lost.
 - After parsing (cached or not), `core::assets::collect` replaces `papers/<dir>/assets/` with the figure files the Document refers to, under the same relative paths. Files are copied as they are; most arXiv figures are PDFs, so the UI renders those with pdf.js (D10).
 - Parse results are cached in `parse_cache` by the download hash (the `doc_id`'s hex part), the parser name (`latex`) and `parser_version` = `latex::PARSER_VERSION` + `+schema<SCHEMA_VERSION>`, together with the warnings. **Bump `latex::PARSER_VERSION` in any change that alters the importer's output.** An entry that no longer deserializes is treated as a miss and replaced. Metadata fallbacks (title, authors) are applied after the cache, so they do not change what is cached.
-- The sidecar reports progress via MCP progress notifications. Tauri forwards them to the UI via the `parse://progress` event.
+- A PDF (`paperz_pipeline::pdf::import_pdf`) is parsed by the sidecar from where the user has it; the library then keeps a copy as `source/source.pdf` and the pictures the sidecar cut out in `assets/`. Its `doc_id` is `sha256:` of the file, computed on both sides and compared. The result is cached in `parse_cache` with the parser name and version the sidecar reports; a cached parse whose pictures are gone is made again. A failed import leaves the library as it was. The arXiv branch "PDF only" is not connected yet: `core::arxiv` reports `PdfOnly`.
+- The sidecar reports progress via MCP progress notifications, one per page. Tauri forwards them to the UI via the `parse://progress` event.
 
 ### 5.2 Translation
 
@@ -255,7 +256,7 @@ Until the app has a settings screen, the binary also has commands for the user: 
 
 ### 6.5 `src-tauri`
 - Registers Tauri commands (a thin layer calling into `paperz-pipeline`).
-- Starts/stops the `pdf-parser` sidecar and holds the MCP client connection.
+- Starts/stops the `pdf-parser` sidecar and holds the MCP client connection (`paperz_pipeline::pdf::Sidecar`).
 - Stores API keys in the OS keychain (`paperz_llm::Keychain`), never in config files.
 
 ### 6.6 `ui`
@@ -266,8 +267,11 @@ Until the app has a settings screen, the binary also has commands for the user: 
 
 ### 6.7 `sidecars/pdf-parser` (Python)
 - Managed with `uv`, runs as an **MCP server over stdio**.
-- The `parse_pdf(path, mode)` tool returns a Document conforming to the schema. The `capabilities()` tool reports which modes are supported.
-- `basic` (pypdfium2, pdfplumber): bundled with the app via PyInstaller.
+- `parse_pdf(path, mode, assets_dir)` returns `{ document, warnings }`: a Document conforming to the schema, and what could not be read well (`garbled_text`, `many_formulas`, `missing_pictures`, `empty_tables`, `too_many_pages`), from which the UI can suggest another mode. Pictures go into `assets_dir`. `capabilities()` reports the parser name, its version, the schema version and the modes. A file that cannot be parsed (damaged, password, scan without text) is a tool error with a message for the user.
+- `basic` (pypdfium2): rules, no ML models. To be bundled with the app via PyInstaller. Stages: characters and drawings of a page (`chars`) → lines in reading order, one or two columns (`layout`) → figures, tables, footnotes and display equations taken out (`floats`) → sections and paragraphs, joined over columns and pages (`document`, `headings`) → placeholders (`inline`).
+- What `basic` does with mathematics: a display equation becomes a `figure` block with a picture of it (`equation-N.png`) and no caption, because its LaTeX cannot be recovered; inline formulas are found by font and script position and become approximate LaTeX in `⟦M…⟧`. `[1, 2]` becomes a citation only if the references are numbered.
+- Known limits of `basic`: figures with text flowing around them, tables without rules or with cells over several lines, pages with three columns, rotated text, scans.
+- `paperz_pipeline::pdf::Sidecar` is the MCP client: it starts the program, checks the schema version, handles one file at a time and gives up after 3 minutes without progress.
 - `full` (Marker / MinerU / GROBID): not bundled. The app creates an environment with `uv` and installs it the first time the user enables it.
 
 ---
@@ -346,7 +350,7 @@ Main tables (`crates/core/migrations/`): `papers`, `blocks` (one row per block p
 
 ## 11. Dependency licenses
 
-- **No PyMuPDF** (AGPL). Use pypdfium2 (Apache-2.0/BSD) and pdfplumber (MIT).
+- **No PyMuPDF** (AGPL). Use pypdfium2 (Apache-2.0/BSD).
 - Marker and MinerU have separate terms for code and model weights. They must be checked before release, and used only as optional add-on downloads.
 - Sample papers in `tests/fixtures` must have a license that permits redistribution (e.g. CC-BY).
 

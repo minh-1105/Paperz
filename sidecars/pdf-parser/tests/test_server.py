@@ -1,0 +1,93 @@
+"""The MCP server: in process, and as the program the app starts."""
+
+import asyncio
+import sys
+from pathlib import Path
+
+import pytest
+from mcp import Client
+from mcp.client.stdio import StdioServerParameters, stdio_client
+from mcp.types import CallToolResult, TextContent
+
+from pdf_parser import PARSER_VERSION, schema
+from pdf_parser.server import server
+
+from .conftest import TWO_COLUMN
+
+
+def call(name: str, arguments: dict[str, object]) -> CallToolResult:
+    async def run() -> CallToolResult:
+        async with Client(server) as client:
+            return await client.call_tool(name, arguments)
+
+    return asyncio.run(run())
+
+
+def error(result: CallToolResult) -> str:
+    assert result.is_error
+    assert isinstance(result.content[0], TextContent)
+    return result.content[0].text
+
+
+def test_capabilities_name_the_parser_and_its_modes() -> None:
+    assert call("capabilities", {}).structured_content == {
+        "parser": "pdf_basic",
+        "version": PARSER_VERSION,
+        "schema_version": schema.SCHEMA_VERSION,
+        "modes": ["basic"],
+    }
+
+
+def test_parse_pdf_returns_the_document_and_writes_pictures(tmp_path: Path) -> None:
+    result = call("parse_pdf", {"path": str(TWO_COLUMN), "assets_dir": str(tmp_path)})
+    assert not result.is_error
+    assert result.structured_content is not None
+    document = schema.Document.model_validate(result.structured_content["document"])
+    assert document.title == "Linear-Time Attention for Long Documents"
+    assert result.structured_content["warnings"] == []
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["equation-1.png", "figure-1.png"]
+
+
+def test_progress_is_sent_for_each_page() -> None:
+    seen: list[tuple[float, float | None]] = []
+
+    async def on_progress(progress: float, total: float | None, message: str | None) -> None:
+        seen.append((progress, total))
+
+    async def run() -> None:
+        async with Client(server) as client:
+            await client.call_tool(
+                "parse_pdf", {"path": str(TWO_COLUMN)}, progress_callback=on_progress
+            )
+
+    asyncio.run(run())
+    assert seen == [(1, 2), (2, 2)]
+
+
+def test_an_unreadable_file_is_a_tool_error(tmp_path: Path) -> None:
+    broken = tmp_path / "broken.pdf"
+    broken.write_bytes(b"no pdf")
+    assert "broken.pdf is not a readable PDF" in error(call("parse_pdf", {"path": str(broken)}))
+
+
+@pytest.mark.parametrize("field", ["path", "assets_dir"])
+def test_paths_must_be_absolute(field: str) -> None:
+    """The server's working directory is not the caller's."""
+    arguments: dict[str, object] = {"path": str(TWO_COLUMN), field: "relative"}
+    assert f"{field} must be an absolute path" in error(call("parse_pdf", arguments))
+
+
+def test_only_the_basic_mode_is_available() -> None:
+    assert call("parse_pdf", {"path": str(TWO_COLUMN), "mode": "full"}).is_error
+
+
+def test_the_program_speaks_mcp_over_stdio() -> None:
+    async def run() -> CallToolResult:
+        parameters = StdioServerParameters(command=sys.executable, args=["-m", "pdf_parser.server"])
+        async with Client(stdio_client(parameters)) as client:
+            return await client.call_tool("parse_pdf", {"path": str(TWO_COLUMN)})
+
+    result = asyncio.run(run())
+    assert not result.is_error
+    assert result.structured_content is not None
+    assert result.structured_content["document"]["source"]["ref"] == "main.pdf"

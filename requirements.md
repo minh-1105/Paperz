@@ -31,7 +31,7 @@ On Linux, Tauri also needs the WebKitGTK system packages; see https://tauri.app/
 
 These are installed per project by the package managers, not globally:
 
-- Python: `pytest`, `ruff`, `pyright` — dev dependencies of `sidecars/pdf-parser`, installed by `uv sync`.
+- Python: `pytest`, `ruff`, `pyright` — dev dependencies of `sidecars/pdf-parser`, installed by `uv sync`. The manual end-to-end check from Rust also starts the sidecar with `uv`.
 - UI: ESLint, TypeScript, Vitest — dev dependencies in `ui/package.json`, installed by `pnpm install`.
 
 ## Optional

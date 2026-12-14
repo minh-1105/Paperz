@@ -1,0 +1,342 @@
+//! Importing PDFs through a fake `pdf-parser` sidecar, over a real MCP connection in memory.
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+use paperz_core::cache::hash_fields;
+use paperz_core::library::Library;
+use paperz_core::schema::{SCHEMA_VERSION, SourceKind};
+use paperz_pipeline::pdf::{PageProgress, PdfError, PdfImport, Sidecar, SidecarError, import_pdf};
+use rmcp::model::{
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock,
+    ProgressNotificationParam, ServerCapabilities, ServerConfig,
+};
+use rmcp::service::RequestContext;
+use rmcp::{ErrorData, RoleServer, ServerHandler, ServiceExt};
+use serde_json::{Value, json};
+
+const PDF: &[u8] = b"%PDF-1.5 a paper";
+
+/// How the fake sidecar behaves.
+#[derive(Clone)]
+struct Fake {
+    version: &'static str,
+    schema_version: u32,
+    /// Fails with this message.
+    failure: Option<&'static str>,
+    /// Reports this `doc_id` instead of the right one.
+    doc_id: Option<&'static str>,
+    parses: Arc<AtomicUsize>,
+    /// The file the sidecar was asked to parse last.
+    path: Arc<Mutex<PathBuf>>,
+}
+
+impl Default for Fake {
+    fn default() -> Self {
+        Self {
+            version: "1",
+            schema_version: SCHEMA_VERSION,
+            failure: None,
+            doc_id: None,
+            parses: Arc::default(),
+            path: Arc::default(),
+        }
+    }
+}
+
+impl Fake {
+    async fn connect(&self) -> Result<Sidecar, SidecarError> {
+        let (ours, theirs) = tokio::io::duplex(1 << 16);
+        let server = self.clone();
+        tokio::spawn(async move {
+            if let Ok(running) = server.serve(theirs).await {
+                let _ = running.waiting().await;
+            }
+        });
+        Sidecar::connect(ours).await
+    }
+
+    fn parse(&self, arguments: &Value) -> Value {
+        let path = Path::new(arguments["path"].as_str().unwrap_or_default());
+        *self.path.lock().unwrap_or_else(|e| panic!("{e}")) = path.to_owned();
+        let bytes = std::fs::read(path).unwrap_or_else(|e| panic!("{e}"));
+        let assets = Path::new(arguments["assets_dir"].as_str().unwrap_or_default());
+        std::fs::create_dir_all(assets).unwrap_or_else(|e| panic!("{e}"));
+        std::fs::write(assets.join("figure-1.png"), b"png").unwrap_or_else(|e| panic!("{e}"));
+        let doc_id = self.doc_id.map_or_else(
+            || format!("sha256:{}", hash_fields(&[&bytes])),
+            str::to_owned,
+        );
+        json!({
+            "document": {
+                "schema_version": SCHEMA_VERSION,
+                "doc_id": doc_id,
+                "source": { "kind": "pdf_basic", "ref": "source.pdf" },
+                "title": "A Paper",
+                "authors": ["Ada Example"],
+                "sections": [{
+                    "id": "s1", "heading": "Introduction", "level": 1,
+                    "blocks": [
+                        { "type": "paragraph", "id": "s1.b1", "text": "Some text.", "page": 1 },
+                        { "type": "figure", "id": "s1.b2", "asset": "figure-1.png",
+                          "caption": null, "page": 1 }
+                    ]
+                }],
+                "placeholders": {},
+                "references": []
+            },
+            "warnings": [{ "code": "empty_tables", "message": "1 table" }]
+        })
+    }
+}
+
+impl ServerHandler for Fake {
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+    }
+
+    async fn call_tool(
+        &self,
+        request: CallToolRequestParams,
+        context: RequestContext<RoleServer>,
+    ) -> Result<CallToolResponse, ErrorData> {
+        if request.name == "capabilities" {
+            return Ok(CallToolResult::structured(json!({
+                "parser": "pdf_basic",
+                "version": self.version,
+                "schema_version": self.schema_version,
+                "modes": ["basic"],
+            }))
+            .into());
+        }
+        self.parses.fetch_add(1, Ordering::SeqCst);
+        if let Some(message) = self.failure {
+            return Ok(CallToolResult::error(vec![ContentBlock::text(message)]).into());
+        }
+        if let Some(token) = context.meta.get_progress_token() {
+            for page in 1..=3 {
+                let progress =
+                    ProgressNotificationParam::new(token.clone(), f64::from(page)).with_total(3.0);
+                let _ = context.peer.notify_progress(progress).await;
+            }
+        }
+        let arguments = Value::Object(request.arguments.unwrap_or_default());
+        Ok(CallToolResult::structured(self.parse(&arguments)).into())
+    }
+}
+
+struct Setup {
+    dir: tempfile::TempDir,
+    library: Library,
+}
+
+impl Setup {
+    async fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        let library = Library::open(dir.path().join("library"))
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+        Self { dir, library }
+    }
+
+    fn file(&self, name: &str, bytes: &[u8]) -> PathBuf {
+        let path = self.dir.path().join(name);
+        std::fs::write(&path, bytes).unwrap_or_else(|e| panic!("{e}"));
+        path
+    }
+
+    async fn import(&self, fake: &Fake, path: &Path) -> Result<PdfImport, PdfError> {
+        let sidecar = fake.connect().await?;
+        import_pdf(&self.library, &sidecar, path, |_| {}).await
+    }
+
+    fn papers(&self) -> usize {
+        std::fs::read_dir(self.library.paths().papers()).map_or(0, Iterator::count)
+    }
+}
+
+#[tokio::test]
+async fn a_pdf_is_parsed_and_saved_with_its_pictures() {
+    let setup = Setup::new().await;
+    let fake = Fake::default();
+    let sidecar = fake.connect().await.unwrap_or_else(|e| panic!("{e}"));
+    let path = setup.file("My paper.pdf", PDF);
+    let mut seen = Vec::new();
+    let import = import_pdf(&setup.library, &sidecar, &path, |p| seen.push(p))
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+
+    let doc = &import.document;
+    assert_eq!(doc.doc_id, format!("sha256:{}", hash_fields(&[PDF])));
+    assert_eq!(doc.source.kind, SourceKind::PdfBasic);
+    assert_eq!(doc.source.reference, "My paper.pdf");
+    assert_eq!(import.warnings[0].code, "empty_tables");
+    assert!(!import.from_parse_cache);
+    let page = |done| PageProgress { done, total: 3 };
+    assert_eq!(seen, [page(1), page(2), page(3)]);
+
+    let stored = setup.library.load_document(&doc.doc_id).await;
+    assert_eq!(&stored.unwrap_or_else(|e| panic!("{e}")), doc);
+    let asset = setup.library.asset(&doc.doc_id, "figure-1.png");
+    assert_eq!(asset.map(|a| a.media_type).ok(), Some("image/png"));
+    // The library keeps its own copy, and nothing else.
+    let source = setup.library.paths().source_dir(&doc.doc_id);
+    let source = source.unwrap_or_else(|e| panic!("{e}")).join("source.pdf");
+    assert_eq!(std::fs::read(&source).ok().as_deref(), Some(PDF));
+    // The sidecar reads the user's file, so that its messages name that file.
+    assert_eq!(*fake.path.lock().unwrap_or_else(|e| panic!("{e}")), path);
+    let paper = source.ancestors().nth(2).unwrap_or(Path::new(""));
+    let mut names: Vec<_> = std::fs::read_dir(paper)
+        .unwrap_or_else(|e| panic!("{e}"))
+        .filter_map(|e| Some(e.ok()?.file_name().to_string_lossy().into_owned()))
+        .collect();
+    names.sort();
+    assert_eq!(names, ["assets", "document.json", "source"]);
+}
+
+#[tokio::test]
+async fn the_same_file_is_parsed_once_per_parser_version() {
+    let setup = Setup::new().await;
+    let fake = Fake::default();
+    let first = setup.file("a.pdf", PDF);
+    let again = setup.file("b.pdf", PDF);
+    assert!(setup.import(&fake, &first).await.is_ok());
+    let second = setup.import(&fake, &again).await;
+    let second = second.unwrap_or_else(|e| panic!("{e}"));
+    assert!(second.from_parse_cache);
+    assert_eq!(second.document.source.reference, "b.pdf");
+    assert_eq!(second.warnings[0].code, "empty_tables");
+    assert_eq!(fake.parses.load(Ordering::SeqCst), 1);
+    assert_eq!(setup.papers(), 1);
+
+    let newer = Fake {
+        version: "2",
+        ..fake.clone()
+    };
+    let third = setup.import(&newer, &first).await;
+    assert_eq!(third.map(|i| i.from_parse_cache).ok(), Some(false));
+    assert_eq!(fake.parses.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn a_cached_parse_without_its_pictures_is_made_again() {
+    let setup = Setup::new().await;
+    let fake = Fake::default();
+    let path = setup.file("a.pdf", PDF);
+    let first = setup.import(&fake, &path).await;
+    let doc_id = first.unwrap_or_else(|e| panic!("{e}")).document.doc_id;
+    let assets = setup.library.paths().assets_dir(&doc_id);
+    std::fs::remove_dir_all(assets.unwrap_or_else(|e| panic!("{e}")))
+        .unwrap_or_else(|e| panic!("{e}"));
+    let second = setup.import(&fake, &path).await;
+    assert_eq!(second.map(|i| i.from_parse_cache).ok(), Some(false));
+    assert!(setup.library.asset(&doc_id, "figure-1.png").is_ok());
+}
+
+#[tokio::test]
+async fn files_that_are_not_pdfs_do_not_reach_the_sidecar() {
+    let setup = Setup::new().await;
+    let fake = Fake::default();
+    let text = setup.file("notes.pdf", b"plain text");
+    let result = setup.import(&fake, &text).await;
+    assert!(
+        matches!(result, Err(PdfError::NotAPdf { .. })),
+        "{result:?}"
+    );
+    let result = setup
+        .import(&fake, &setup.dir.path().join("none.pdf"))
+        .await;
+    assert!(matches!(result, Err(PdfError::Io { .. })), "{result:?}");
+    assert_eq!(fake.parses.load(Ordering::SeqCst), 0);
+    assert_eq!(setup.papers(), 0);
+}
+
+#[tokio::test]
+async fn the_sidecars_message_is_reported_and_nothing_is_saved() {
+    let setup = Setup::new().await;
+    let fake = Fake {
+        failure: Some("a.pdf has no text"),
+        ..Fake::default()
+    };
+    let result = setup.import(&fake, &setup.file("a.pdf", PDF)).await;
+    let error = result.err().map(|e| e.to_string());
+    assert_eq!(error.as_deref(), Some("a.pdf has no text"));
+    assert_eq!(setup.papers(), 0);
+}
+
+#[tokio::test]
+async fn a_failed_import_keeps_the_paper_already_there() {
+    let setup = Setup::new().await;
+    let path = setup.file("a.pdf", PDF);
+    let first = setup.import(&Fake::default(), &path).await;
+    let doc_id = first.unwrap_or_else(|e| panic!("{e}")).document.doc_id;
+    let broken = Fake {
+        version: "2",
+        failure: Some("no"),
+        ..Fake::default()
+    };
+    assert!(setup.import(&broken, &path).await.is_err());
+    assert!(setup.library.load_document(&doc_id).await.is_ok());
+    assert!(setup.library.asset(&doc_id, "figure-1.png").is_ok());
+}
+
+#[tokio::test]
+async fn a_sidecar_for_another_schema_is_refused() {
+    let fake = Fake {
+        schema_version: SCHEMA_VERSION + 1,
+        ..Fake::default()
+    };
+    let result = fake.connect().await.map(|_| ());
+    assert!(
+        matches!(result, Err(SidecarError::SchemaVersion { .. })),
+        "{result:?}"
+    );
+}
+
+#[tokio::test]
+async fn an_answer_about_another_file_is_refused() {
+    let setup = Setup::new().await;
+    let fake = Fake {
+        doc_id: Some("sha256:00"),
+        ..Fake::default()
+    };
+    let result = setup.import(&fake, &setup.file("a.pdf", PDF)).await;
+    assert!(
+        matches!(result, Err(PdfError::Sidecar(SidecarError::Answer(_)))),
+        "{result:?}"
+    );
+    assert_eq!(setup.papers(), 0);
+}
+
+#[tokio::test]
+async fn a_missing_program_is_an_error() {
+    let command = tokio::process::Command::new("no-such-pdf-parser");
+    let result = Sidecar::spawn(command).await.map(|_| ());
+    assert!(matches!(result, Err(SidecarError::Start(_))), "{result:?}");
+}
+
+/// The real sidecar on the fixture. Needs `uv`; CI runs it with `-- --ignored`.
+#[tokio::test]
+#[ignore = "starts the Python sidecar with uv"]
+async fn the_real_sidecar_parses_the_fixture() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut command = tokio::process::Command::new("uv");
+    command
+        .args(["run", "--project"])
+        .arg(root.join("sidecars/pdf-parser"))
+        .arg("pdf-parser");
+    let setup = Setup::new().await;
+    let sidecar = Sidecar::spawn(command)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let pdf = root.join("tests/fixtures/pdf/synthetic-two-column/main.pdf");
+    let mut seen = Vec::new();
+    let import = import_pdf(&setup.library, &sidecar, &pdf, |p| seen.push(p)).await;
+    let doc = import.unwrap_or_else(|e| panic!("{e}")).document;
+    assert_eq!(doc.title, "Linear-Time Attention for Long Documents");
+    assert_eq!(doc.sections.len(), 7);
+    assert_eq!(seen.last(), Some(&PageProgress { done: 2, total: 2 }));
+    assert!(setup.library.asset(&doc.doc_id, "figure-1.png").is_ok());
+    sidecar.close().await;
+}

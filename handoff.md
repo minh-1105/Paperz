@@ -1,4 +1,4 @@
-# Handoff — PaperZ (2026-12-14, session 11)
+# Handoff — PaperZ (2026-12-14, session 12)
 
 ## 1. Goal
 
@@ -7,7 +7,7 @@ Build PaperZ, a local-first desktop app for reading scientific papers and transl
 - The rules for agents are in `agents.md`.
 - The tool prerequisites are in `requirements.md`.
 
-The work follows the roadmap in `architecture.md` §13. Phase 0 (foundation) is done. Phase 1 (Core + MCP) is in progress.
+The work follows the roadmap in `architecture.md` §13. Phase 0 (foundation) is done. Phase 1 (Core + MCP) and the backend of phase 2 (PDF basic) are built; only the trials with real connections are open.
 
 **Standing instructions from the user:**
 - Real LLM providers are allowed since session 10. Tests still never call one.
@@ -18,11 +18,11 @@ The work follows the roadmap in `architecture.md` §13. Phase 0 (foundation) is 
 
 ## 2. Where I left off
 
-Session 11 fixed two importer limitations and added the Reviewer (careful mode) and the Terminology agent, see §4. Session 10 connected the real LLMs: Claude, OpenAI, Gemini and Ollama, per translation mode, plus `translate_section` over MCP. Design and plan are in `docs/superpowers/`.
-- **Last full run, all green:** 288 tests pass; fmt, clippy (`-D warnings`) and `gen-schema --check` are clean.
+Session 12 built the PDF sidecar (`sidecars/pdf-parser`) and its Rust client with `import_pdf` (`crates/pipeline/src/pdf.rs`), see §4. Session 11 fixed two importer limitations and added the Reviewer (careful mode) and the Terminology agent, see §4. Session 10 connected the real LLMs: Claude, OpenAI, Gemini and Ollama, per translation mode, plus `translate_section` over MCP. Design and plan are in `docs/superpowers/`.
+- **Last full run, all green:** 297 Rust tests pass, plus 1 ignored test that starts the real sidecar (also passes); 41 Python tests pass, ruff and pyright are clean; fmt, clippy (`-D warnings`) and `gen-schema --check` are clean.
 - **Not tested yet: any real LLM.** Everything ran against a fake local server. Only the Windows keychain was tried for real, with a fake key.
-- **Committed and pushed** to `main`: session 10 and the importer fixes (`f991312`, `5fa94e1`). The Reviewer is committed too (`7d0be04`). The Terminology agent is committed as `feat(agents): add the Terminology agent`.
-- **CI is green** on Ubuntu and Windows for `5fa94e1`. The real keychain on Linux is still untested.
+- **Committed and pushed** to `main`: session 10 and the importer fixes (`f991312`, `5fa94e1`). The Reviewer is committed too (`7d0be04`). So is the Terminology agent (`68ea3a1`). The PDF work of session 12 is committed as `feat: import PDFs through a Python sidecar`.
+- **CI is green** on Ubuntu and Windows up to `68ea3a1`. The new CI steps (job `sidecar`, and the ignored PDF test in job `rust`) first run with that commit; check them with `gh run list`. The real keychain on Linux is still untested.
 - **Phase 1 remaining, postponed by the user until everything is built:** one section translated with a real model, and the trial with Claude Desktop (§6, "After the build").
 
 ## 3. Files
@@ -53,13 +53,24 @@ Session 11 fixed two importer limitations and added the Reviewer (careful mode) 
 | `crates/agents/src/reviewer.rs`, `tests/reviewer.rs`, `crates/pipeline/tests/careful.rs` | Reviewer: issues plus corrected translation; careful mode |
 | `crates/agents/src/translator.rs`, `tests/translator.rs` | Translator: JSON output, placeholder check, retry, `needs_review` |
 | `crates/pipeline/src/lib.rs`, `tests/pipeline.rs` | `Pipeline::import_document`, `translate_section`, `translate_section_with_progress` (`TranslateEvent`) |
+| `sidecars/pdf-parser/` | Python PDF parser, stdio MCP server; modules in `architecture.md` §6.7. `tests/test_rules.py` has the rules learned from real papers |
+| `crates/pipeline/src/pdf.rs`, `tests/pdf.rs`, `examples/import_pdf.rs` | `Sidecar` (MCP client) and `import_pdf`; tests with a fake sidecar; manual check on real PDFs |
 | `crates/mcp-server/src/{main,server,tests}.rs`, `tests/stdio.rs` | MCP server over `rmcp`: tools, tests through an in-memory client, smoke test of the real binary |
 | `crates/core/src/search.rs` | Library search (plain scan) |
 | `tests/fixtures/` | Synthetic CC0 LaTeX paper and arXiv feeds; real CC-BY paper `latex/arxiv-2406.02449/`; licenses in `SOURCES.md` |
 | `schema/document.schema.json` | Generated. Never edit by hand |
 | `.github/workflows/ci.yml` | fmt, clippy, test and schema check on Ubuntu and Windows |
 
-## 4. What changed (session 11)
+## 4. What changed (session 12)
+
+- **PDF sidecar, `basic` mode.** New Python dependencies: `mcp`, `pypdfium2`, `pydantic`, `pillow` (PNG writing), `anyio` (already part of `mcp`); dev: `pytest`, `ruff`, `pyright`, `jsonschema`. All permissive. **`pdfplumber` was dropped**: PDFium alone was faster and read the text better.
+- **Rust:** `rmcp` features `client` and `transport-child-process` in `paperz-pipeline` (pulls in `process-wrap`, Apache-2.0 OR MIT). No schema, prompt or migration change.
+- Decisions: display equations are kept as pictures; the sidecar reads the user's file, and the library keeps its own copy; the sidecar's version is part of the parse cache key, so **bump `PARSER_VERSION` in `src/pdf_parser/__init__.py` when its output changes**; `import_pdf` is not an MCP tool, because an external agent could then read any local PDF.
+- Checked on 7 real arXiv PDFs (1.3–4.2 s each): titles, authors, sections, references, math spans and most pictures are right. Seen and left: text beside a wrapped figure ends up in its picture or caption, some figures are cut at the top (rotated labels), tables with cells over several lines get extra rows, tables without rules have no rows, a footnote lands after the last paragraph of its column.
+- The fixture `tests/fixtures/pdf/synthetic-two-column/main.pdf` was built with MiKTeX pdfLaTeX and `SOURCE_DATE_EPOCH=1765670400`.
+
+### Session 11
+
 
 - **Terminology agent:** `crates/agents/src/terminology.rs`, prompt `terminology.md` (version 1), `paperz_pipeline::terminology::propose_terms`, `config::terminology_for` (draft model). Terms are stored as `pending`; a term in the glossary with any status, also rejected, is not proposed again. Terms must occur in the text exactly as written, because the Translator matches them that way, so singular and plural are separate terms. Not an MCP tool: only the future UI calls it, and the user can approve terms only there.
 - **Reviewer, careful mode:** `crates/agents/src/reviewer.rs`, prompt `review.md` (version 1), `Pipeline::with_reviewer`; `config::pipeline_for` adds it in careful mode with the same model. Decisions: review and correction are one LLM call; a correction that fails the placeholder check after 2 retries leaves the translation as `needs_review`, uncached; a provider error during the review stops the section and saves nothing for that block, but its usage is recorded.
@@ -130,7 +141,7 @@ Session 11 fixed two importer limitations and added the Reviewer (careful mode) 
 
 ## 6. The next step
 
-1. Backend, remaining part: the PDF parser sidecar with its MCP client (phase 2), agreed with the user. The prompts of the Reviewer and Terminology will need tuning after the first real runs.
+1. Backend leftovers: send arXiv papers that only have a PDF (`ArxivError::PdfOnly`, the file is already in `source/source.pdf`) to `import_pdf`, with the arXiv metadata; bundle the sidecar with PyInstaller when the app is packaged. The prompts of the Reviewer and Terminology will need tuning after the first real runs.
 2. UI (phase 3): also show the set-aside translations.
 
 **After the build: try the real connections, with the user**
@@ -150,4 +161,4 @@ Session 11 fixed two importer limitations and added the Reviewer (careful mode) 
 - The cache key leaves out the previous paragraph and the abstract, as specified.
 - `save_document` deletes block rows that disappear on re-import, after their translations were moved or set aside.
 
-**Before reporting done:** run `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` and `cargo run -p xtask -- gen-schema --check`.
+**Before reporting done:** run `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` and `cargo run -p xtask -- gen-schema --check`; in `sidecars/pdf-parser`: `uv run ruff check .`, `uv run ruff format .`, `uv run pyright` and `uv run pytest`.

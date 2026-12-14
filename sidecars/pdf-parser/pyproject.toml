@@ -1,0 +1,37 @@
+[project]
+name = "pdf-parser"
+version = "0.1.0"
+description = "PDF parsing for PaperZ, as a stdio MCP server"
+requires-python = ">=3.11"
+license = "MIT OR Apache-2.0"
+dependencies = [
+    "anyio>=4.9,<5",
+    "mcp>=2.3,<3",
+    "pillow>=12",
+    "pydantic>=2.12,<3",
+    "pypdfium2>=5.10,<6",
+]
+
+[project.scripts]
+pdf-parser = "pdf_parser.server:main"
+
+[dependency-groups]
+dev = ["jsonschema>=4.25", "pyright>=1.1.400", "pytest>=9", "ruff>=0.15"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "T20", "SIM"]
+
+[tool.pyright]
+include = ["src", "tests"]
+pythonVersion = "3.11"
+typeCheckingMode = "standard"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -47,6 +47,8 @@ cargo run -p mcp-server -- set-key <provider>  # store an API key (from stdin) i
 cargo run -p mcp-server -- set-model <draft|careful> <provider>::<model> --data-dir <dir>
 cargo run -p mcp-server -- show-config --data-dir <dir>  # models in use, and which keys are set
 PAPERZ_TEST_MODEL=<provider>::<model> cargo test -p paperz-llm --test gateway -- --ignored  # manual check of a real LLM
+cargo test -p paperz-pipeline --test pdf -- --ignored  # import a PDF with the real Python sidecar (needs uv)
+cargo run -p paperz-pipeline --example import_pdf -- <data-dir> <file.pdf>...  # manual check on real PDFs
 cargo run -p paperz-core --example import_arxiv -- <data-dir> <arxiv-id>...  # manual check on real papers (uses the network)
 ```
 
@@ -92,7 +94,7 @@ uv run pdf-parser                      # run the stdio MCP server
 - `⟦…⟧` placeholders must be preserved: correct count, correct IDs, unmodified. Every change in `core::placeholder` must have tests for these cases: placeholder dropped, duplicated, translated, or with altered brackets.
 - Do not overwrite a translation with `origin = human` unless the user has confirmed.
 - Agents only **propose** glossary changes (status `pending`); they never write them directly.
-- When a change alters what the LaTeX importer produces, bump `latex::PARSER_VERSION`, otherwise `parse_cache` keeps serving the old output.
+- When a change alters what the LaTeX importer produces, bump `latex::PARSER_VERSION`, otherwise `parse_cache` keeps serving the old output. The same goes for the PDF sidecar and `PARSER_VERSION` in `src/pdf_parser/__init__.py`.
 
 ### 3. LLMs and prompts
 - Prompts live in `crates/llm/prompts/*.md` with a `version` front-matter field. **If you change a prompt's content, bump its `version`**, because the version is part of the cache key.
@@ -106,7 +108,7 @@ uv run pdf-parser                      # run the stdio MCP server
 - Do not log full paper content at `info` level or above.
 
 ### 5. Dependencies
-- **Do not add PyMuPDF/fitz** (AGPL). Use pypdfium2 or pdfplumber.
+- **Do not add PyMuPDF/fitz** (AGPL). Use pypdfium2.
 - Do not add PyTorch or ML models to the sidecar's `basic` dependency group. They may only live in the `full` extra.
 - Before adding a new dependency, check that its license is compatible (MIT, Apache-2.0, BSD, MPL-2.0 are fine). State the reason for the dependency in the PR description.
 - Network calls are only allowed from `core::arxiv`, `llm` and academic API clients. No network calls anywhere else.

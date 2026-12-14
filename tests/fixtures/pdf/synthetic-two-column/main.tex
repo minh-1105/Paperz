@@ -1,0 +1,82 @@
+% Synthetic test paper written for PaperZ (CC0). Exercises the PDF parser.
+% Build: pdflatex main.tex (twice). Uses only base LaTeX.
+\documentclass[twocolumn]{article}
+\pagestyle{plain}
+\title{Linear-Time Attention for Long Documents}
+\author{Ada Example$^1$, Alan van Sample$^2$ \\ $^1$Example University, $^2$Sample Institute \\ \texttt{ada@example.org}}
+\date{}
+\newcommand{\filler}{The kernel approximation replaces the quadratic product by two linear ones, so that the memory grows with the length of the document and not with its square. }
+\begin{document}
+\maketitle
+\begin{abstract}
+We present a self-attention mechanism whose cost is linear in the length of the input. On long documents it is three times faster than the baseline.
+\end{abstract}
+
+\section{Introduction}
+Transformers dominate natural language processing [1, 2]. However, the cost of self-attention grows with $n^2$ in the sequence length $n$, as shown in Figure~1.\footnote{The code is available at https://example.org/code for everyone.} \filler
+
+\filler This second paragraph is long enough to be broken over several lines, and every hyphenated word must be joined again when the paragraph is put together from its lines. \filler\filler
+
+\subsection{Contributions}
+We make the following contributions:
+\begin{itemize}
+\item a kernel approximation of softmax attention that needs only linear memory for long inputs;
+\item an open implementation.
+\end{itemize}
+
+\begin{figure}[t]
+\centering
+\setlength{\unitlength}{1mm}
+\begin{picture}(60,30)
+\put(5,5){\vector(1,0){50}}
+\put(5,5){\vector(0,1){22}}
+\put(5,5){\line(2,1){40}}
+\put(30,10){\circle{6}}
+\put(20,0){\small hidden axis label}
+\end{picture}
+\caption{Cost as a function of the sequence length, for the baseline and for our method.}
+\end{figure}
+
+\section{Method}
+Let $x_i$ be the input at position $i$. Softmax attention computes
+\begin{equation}
+A = \phi(Q) \left( \phi(K)^{T} V \right) + \frac{1}{\lambda} \sum_{i=1}^{n} x_i
+\end{equation}
+where $\phi$ is the feature map. \filler\filler
+
+\filler\filler\filler
+
+\begin{table}[t]
+\centering
+\caption{Speed-up over softmax attention.}
+\begin{tabular}{lcc}
+\hline
+Model & Length & Speed-up \\
+\hline
+Softmax & 4k & 1.0 \\
+Linear attention & 4k & 3.2 \\
+\hline
+\end{tabular}
+\end{table}
+
+\section{Experiments}
+Table~1 compares both methods. \filler\filler\filler\filler
+
+\filler\filler\filler\filler
+
+\filler\filler\filler\filler
+
+\filler\filler\filler\filler
+
+\section*{Acknowledgments}
+We thank Jos\'e and Bj\"orn for comments.
+
+\begin{thebibliography}{9}
+\bibitem{a} Carl Writer and Dana Author. All you need is a linear kernel. In \emph{Proceedings of the Example Conference}, 2017.
+\bibitem{b} Eve Reader. Reading long documents. \emph{Journal of Examples}, 3(1):1--10, 2019.
+\end{thebibliography}
+
+\appendix
+\section{Proofs}
+The proof follows from the definition.
+\end{document}

@@ -1,0 +1,194 @@
+"""Reading characters and drawings from a PDF page with PDFium.
+
+Coordinates are in points with the origin at the top left of the visible page.
+"""
+
+import ctypes
+import math
+import re
+from dataclasses import dataclass
+
+import pypdfium2 as pdfium
+import pypdfium2.raw as raw
+
+# Fonts that hold only mathematics. CMR (roman) is left out: it is also a text font.
+MATH_FONT = re.compile(
+    r"^(CMMI|CMSY|CMEX|CMBSY|CMMIB|LMMath|LMMI|LMSY|LMEX|MSAM|MSBM|EUFM|EUSM|EURM|LASY|RSFS|WASY"
+    r"|STMARY|BBM|DSROM|TXSY|TXMI|TXEX|PXSY|PXMI|PXEX|NEWTXMI|NTXMI|NTXSY|RMTMI|MTMI|MTSY|MTEX"
+    r"|MT2MI|MT2SY|Symbol|FdSymbol)|Math",
+    re.IGNORECASE,
+)
+MONO_FONT = re.compile(r"CMTT|SFTT|LMMono|Mono|Courier|Typewriter|NimbusMonL|Consol|txtt", re.I)
+BOLD_FONT = re.compile(r"Bold|-Medi|CMBX|SFBX|LMRoman\d+-Bold|Heavy|Black|Semibold|\.B$", re.I)
+
+# PDFium's text for a hyphen at the end of a line.
+LINE_HYPHENS = {0x02, 0xFFFE}
+LIGATURES = {
+    "ﬀ": "ff",
+    "ﬁ": "fi",
+    "ﬂ": "fl",
+    "ﬃ": "ffi",
+    "ﬄ": "ffl",
+    "ﬅ": "ft",
+    "ﬆ": "st",
+}
+BAD = "�"
+
+
+@dataclass(frozen=True, slots=True)
+class Box:
+    x0: float
+    top: float
+    x1: float
+    bottom: float
+
+    @property
+    def width(self) -> float:
+        return self.x1 - self.x0
+
+    @property
+    def height(self) -> float:
+        return self.bottom - self.top
+
+    def union(self, other: "Box") -> "Box":
+        return Box(
+            min(self.x0, other.x0),
+            min(self.top, other.top),
+            max(self.x1, other.x1),
+            max(self.bottom, other.bottom),
+        )
+
+    def holds_center_of(self, other: "Box") -> bool:
+        x = (other.x0 + other.x1) / 2
+        y = (other.top + other.bottom) / 2
+        return self.x0 <= x <= self.x1 and self.top <= y <= self.bottom
+
+
+@dataclass(frozen=True, slots=True)
+class Char:
+    text: str
+    x0: float
+    x1: float
+    base: float
+    """The baseline."""
+    size: float
+    font: str
+
+    @property
+    def math(self) -> bool:
+        return MATH_FONT.search(self.font) is not None
+
+    @property
+    def bold(self) -> bool:
+        return BOLD_FONT.search(self.font) is not None
+
+    @property
+    def mono(self) -> bool:
+        return MONO_FONT.search(self.font) is not None
+
+
+SPACE = Char(" ", 0, 0, 0, 0, "")
+
+
+@dataclass(slots=True)
+class Page:
+    number: int
+    """Counted from 1."""
+    width: float
+    height: float
+    chars: list[Char]
+    """In content order, with `SPACE` between words where PDFium sees one."""
+    rules: list[Box]
+    """Thin horizontal lines."""
+    graphics: list[Box]
+    """Images and drawings."""
+
+
+def _clean(code: int) -> str:
+    if code in LINE_HYPHENS:
+        return "-"
+    if code == 0x88:  # LaTeX's \textbullet, in a font without a Unicode table.
+        return "•"
+    if (
+        code < 32
+        or 0x7F <= code < 0xA0
+        or 0xE000 <= code < 0xF900
+        or code >= 0xFFFD
+        or 0xD800 <= code < 0xE000
+    ):
+        return BAD
+    text = chr(code)
+    # These brackets mark placeholders; the paper must not be able to write one.
+    return {"⟦": "[", "⟧": "]"}.get(text) or LIGATURES.get(text, text)
+
+
+def read_page(page: pdfium.PdfPage, number: int) -> Page:
+    # Falls back to the media box, and that to ANSI A.
+    left, low, right, high = page.get_cropbox() or page.get_mediabox() or (0, 0, 612, 792)
+    result = Page(number, right - left, high - low, [], [], [])
+    _read_chars(page, left, high, result)
+    _read_objects(page, left, high, result)
+    return result
+
+
+def _read_chars(page: pdfium.PdfPage, left: float, high: float, result: Page) -> None:
+    textpage = page.get_textpage()
+    fonts = ctypes.create_string_buffer(256)
+    flags = ctypes.c_int()
+    x0, x1, y0, y1, x, y = (ctypes.c_double() for _ in range(6))
+    matrix = raw.FS_MATRIX()
+    chars = result.chars
+    for i in range(textpage.count_chars()):
+        code = raw.FPDFText_GetUnicode(textpage, i)
+        if code in (9, 10, 13, 32, 0xA0):
+            if chars and chars[-1] is not SPACE:
+                chars.append(SPACE)
+            continue
+        raw.FPDFText_GetMatrix(textpage, i, matrix)
+        # Rotated text: axis labels, the arXiv stamp.
+        if abs(matrix.b) > 0.1 * abs(matrix.a):
+            continue
+        raw.FPDFText_GetCharBox(textpage, i, x0, x1, y0, y1)
+        raw.FPDFText_GetCharOrigin(textpage, i, x, y)
+        size = raw.FPDFText_GetFontSize(textpage, i) * math.hypot(matrix.c, matrix.d)
+        length = raw.FPDFText_GetFontInfo(textpage, i, fonts, len(fonts), flags)
+        font = fonts.raw[: max(0, min(length, len(fonts)) - 1)].decode("utf-8", "replace")
+        for letter in _clean(code):
+            chars.append(
+                Char(
+                    letter,
+                    x0.value - left,
+                    x1.value - left,
+                    high - y.value,
+                    size,
+                    font.split("+")[-1],
+                )
+            )
+    textpage.close()
+
+
+def _read_objects(page: pdfium.PdfPage, left: float, high: float, result: Page) -> None:
+    kinds = [
+        raw.FPDF_PAGEOBJ_PATH,
+        raw.FPDF_PAGEOBJ_IMAGE,
+        raw.FPDF_PAGEOBJ_SHADING,
+        raw.FPDF_PAGEOBJ_FORM,
+    ]
+    # Objects inside a form have coordinates of their own; the form counts as one.
+    for obj in page.get_objects(filter=kinds, max_depth=1):
+        x0, y0, x1, y1 = obj.get_bounds()
+        box = Box(x0 - left, high - y1, x1 - left, high - y0)
+        box = Box(
+            max(box.x0, 0),
+            max(box.top, 0),
+            min(box.x1, result.width),
+            min(box.bottom, result.height),
+        )
+        if box.width < 0 or box.height < 0 or (box.width < 1 and box.height < 1):
+            continue
+        if box.width > 0.95 * result.width and box.height > 0.95 * result.height:
+            continue  # A page background.
+        if box.height < 2.5 and box.width > 15:
+            result.rules.append(box)
+        else:
+            result.graphics.append(box)

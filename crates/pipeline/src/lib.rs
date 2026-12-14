@@ -15,6 +15,7 @@
 //!    With a Reviewer (careful mode), it corrects the translation before that.
 
 pub mod config;
+pub mod pdf;
 pub mod terminology;
 
 use std::collections::BTreeSet;
