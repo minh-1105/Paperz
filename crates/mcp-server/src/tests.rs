@@ -1,7 +1,7 @@
 //! Tools called through a real MCP client over an in-memory transport, on a
 //! temporary library. No network: arXiv responses are recorded.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -34,6 +34,10 @@ impl Fetch for Recorded {
             std::fs::read(feed).unwrap_or_else(|e| panic!("{e}"))
         } else if url == source {
             tar_of("main.tex", PAPER.as_bytes())
+        } else if url == arxiv::urls(&id("2401.00001v7")).0 {
+            b"<feed><entry><id>http://arxiv.org/abs/2401.00001v7</id><title>Only a PDF</title></entry></feed>".to_vec()
+        } else if url == arxiv::urls(&id("2401.00001v7")).1 {
+            b"%PDF-1.5 a paper".to_vec()
         } else {
             return Err(ArxivError::NotFound);
         };
@@ -66,12 +70,21 @@ struct Fixture {
 }
 
 async fn fixture() -> Fixture {
+    fixture_with(None).await
+}
+
+async fn fixture_with(pdf_parser: Option<PathBuf>) -> Fixture {
     let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("tempdir: {e}"));
     let library = Library::open(dir.path())
         .await
         .unwrap_or_else(|e| panic!("open: {e}"));
     let arxiv = ArxivClient::with_fetch(Recorded, Duration::ZERO);
-    let server = PaperzServer::new(library.clone(), arxiv, Arc::new(MemoryKeys::default()));
+    let server = PaperzServer::new(
+        library.clone(),
+        arxiv,
+        Arc::new(MemoryKeys::default()),
+        pdf_parser,
+    );
     let (ours, theirs) = tokio::io::duplex(1 << 16);
     tokio::spawn(async move {
         if let Ok(running) = server.serve(theirs).await {
@@ -254,6 +267,18 @@ async fn failures_are_tool_errors_the_agent_can_read() {
     assert!(f.error("get_section", section).await.contains("s9"));
     f.error("import_arxiv", json!({"id": "not an id"})).await;
     f.error("search_papers", json!({"query": " "})).await;
+}
+
+#[tokio::test]
+async fn pdf_only_papers_need_the_pdf_parser() {
+    let paper = json!({"id": "2401.00001v7"});
+    let error = fixture().await.error("import_arxiv", paper.clone()).await;
+    assert!(error.contains("--pdf-parser"), "{error}");
+    let f = fixture_with(Some("no-such-pdf-parser".into())).await;
+    let error = f.error("import_arxiv", paper).await;
+    assert!(error.contains("could not start the PDF parser"), "{error}");
+    // Papers with LaTeX do not need it.
+    f.import().await;
 }
 
 /// Makes both modes use `responses` from a fake Ollama.

@@ -13,18 +13,20 @@ use paperz_llm::{KeyStore, ModelRef, ProviderKind};
 use paperz_pipeline::config;
 
 pub const USAGE: &str = "\
-usage: mcp-server --data-dir <dir>                          run the MCP server
+usage: mcp-server --data-dir <dir> [--pdf-parser <program>]  run the MCP server
        mcp-server show-config --data-dir <dir>
        mcp-server set-model <draft|careful> <provider>::<model> --data-dir <dir>
        mcp-server set-ollama-url <url> --data-dir <dir>
        mcp-server set-key <provider>                        reads the key from stdin
        mcp-server delete-key <provider>
 PAPERZ_DATA_DIR can be set instead of --data-dir.
+--pdf-parser is the PDF sidecar, needed for arXiv papers without LaTeX source.
 Providers: anthropic, openai, gemini, ollama (ollama needs no key).";
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Command {
-    Serve(PathBuf),
+    /// The library, and the PDF sidecar if there is one.
+    Serve(PathBuf, Option<PathBuf>),
     Configure(PathBuf, Setting),
     SetKey(ProviderKind),
     DeleteKey(ProviderKind),
@@ -46,14 +48,21 @@ pub fn parse(
     let mut args = args.into_iter();
     let mut words = Vec::new();
     let mut dir = None;
+    let mut pdf_parser = None;
     while let Some(arg) = args.next() {
-        if arg == "--data-dir" {
-            match args.next() {
-                Some(value) if !value.is_empty() && dir.is_none() => dir = Some(value.into()),
-                _ => bail!(USAGE),
+        let option = match arg.as_str() {
+            "--data-dir" => &mut dir,
+            "--pdf-parser" => &mut pdf_parser,
+            _ => {
+                words.push(arg);
+                continue;
             }
-        } else {
-            words.push(arg);
+        };
+        match args.next() {
+            Some(value) if !value.is_empty() && option.is_none() => {
+                *option = Some(PathBuf::from(value));
+            }
+            _ => bail!(USAGE),
         }
     }
     let words: Vec<&str> = words.iter().map(String::as_str).collect();
@@ -75,10 +84,11 @@ pub fn parse(
         Some(dir) => dir,
         None => bail!("no library directory given\n{USAGE}"),
     };
-    Ok(match setting {
-        None => Command::Serve(dir),
-        Some(setting) => Command::Configure(dir, setting),
-    })
+    match setting {
+        None => Ok(Command::Serve(dir, pdf_parser)),
+        Some(setting) if pdf_parser.is_none() => Ok(Command::Configure(dir, setting)),
+        Some(_) => bail!(USAGE),
+    }
 }
 
 /// Stores the key on the first line of `input`.
@@ -143,8 +153,12 @@ mod tests {
     fn parses_every_command() {
         let model: ModelRef = "ollama::m".parse().unwrap_or_else(|e| panic!("{e}"));
         let cases = [
-            (&["--data-dir", "d"][..], Command::Serve("d".into())),
-            (&[], Command::Serve("env".into())),
+            (&["--data-dir", "d"][..], Command::Serve("d".into(), None)),
+            (&[], Command::Serve("env".into(), None)),
+            (
+                &["--pdf-parser", "p", "--data-dir", "d"],
+                Command::Serve("d".into(), Some("p".into())),
+            ),
             (
                 &["set-key", "openai"],
                 Command::SetKey(ProviderKind::OpenAi),
@@ -183,6 +197,9 @@ mod tests {
             &["set-model", "fast", "ollama::m", "--data-dir", "d"],
             &["set-model", "draft", "m", "--data-dir", "d"],
             &["--data-dir", "a", "--data-dir", "b"],
+            &["--data-dir", "a", "--pdf-parser"],
+            // It only means something to the server.
+            &["show-config", "--data-dir", "a", "--pdf-parser", "p"],
         ] {
             assert!(parsed(args, None).is_err(), "{args:?}");
         }

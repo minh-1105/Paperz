@@ -19,10 +19,10 @@ The work follows the roadmap in `architecture.md` §13. Phase 0 (foundation) is 
 ## 2. Where I left off
 
 Session 12 built the PDF sidecar (`sidecars/pdf-parser`) and its Rust client with `import_pdf` (`crates/pipeline/src/pdf.rs`), see §4. Session 11 fixed two importer limitations and added the Reviewer (careful mode) and the Terminology agent, see §4. Session 10 connected the real LLMs: Claude, OpenAI, Gemini and Ollama, per translation mode, plus `translate_section` over MCP. Design and plan are in `docs/superpowers/`.
-- **Last full run, all green:** 297 Rust tests pass, plus 1 ignored test that starts the real sidecar (also passes); 41 Python tests pass, ruff and pyright are clean; fmt, clippy (`-D warnings`) and `gen-schema --check` are clean.
+- **Last full run, all green:** 302 Rust tests pass, plus 1 ignored test that starts the real sidecar (also passes); 41 Python tests pass, ruff and pyright are clean; fmt, clippy (`-D warnings`) and `gen-schema --check` are clean.
 - **Not tested yet: any real LLM.** Everything ran against a fake local server. Only the Windows keychain was tried for real, with a fake key.
-- **Committed and pushed** to `main`: session 10 and the importer fixes (`f991312`, `5fa94e1`). The Reviewer is committed too (`7d0be04`). So is the Terminology agent (`68ea3a1`). The PDF work of session 12 is committed as `feat: import PDFs through a Python sidecar`.
-- **CI is green** on Ubuntu and Windows up to `68ea3a1`. The new CI steps (job `sidecar`, and the ignored PDF test in job `rust`) first run with that commit; check them with `gh run list`. The real keychain on Linux is still untested.
+- **Committed and pushed** to `main`: session 10 and the importer fixes (`f991312`, `5fa94e1`). The Reviewer is committed too (`7d0be04`). So is the Terminology agent (`68ea3a1`). The PDF work of session 12 is `627b3ad`. The import of arXiv papers that have only a PDF follows it as `feat: import arXiv papers that only have a PDF`.
+- **CI is green** on Ubuntu and Windows up to `627b3ad`, including the Python sidecar. The real keychain on Linux is still untested.
 - **Phase 1 remaining, postponed by the user until everything is built:** one section translated with a real model, and the trial with Claude Desktop (§6, "After the build").
 
 ## 3. Files
@@ -54,7 +54,7 @@ Session 12 built the PDF sidecar (`sidecars/pdf-parser`) and its Rust client wit
 | `crates/agents/src/translator.rs`, `tests/translator.rs` | Translator: JSON output, placeholder check, retry, `needs_review` |
 | `crates/pipeline/src/lib.rs`, `tests/pipeline.rs` | `Pipeline::import_document`, `translate_section`, `translate_section_with_progress` (`TranslateEvent`) |
 | `sidecars/pdf-parser/` | Python PDF parser, stdio MCP server; modules in `architecture.md` §6.7. `tests/test_rules.py` has the rules learned from real papers |
-| `crates/pipeline/src/pdf.rs`, `tests/pdf.rs`, `examples/import_pdf.rs` | `Sidecar` (MCP client) and `import_pdf`; tests with a fake sidecar; manual check on real PDFs |
+| `crates/pipeline/src/{pdf,arxiv}.rs`, `tests/pdf.rs`, `examples/import_pdf.rs` | `Sidecar` (MCP client) and `import_pdf`; tests with a fake sidecar; manual check on real PDFs |
 | `crates/mcp-server/src/{main,server,tests}.rs`, `tests/stdio.rs` | MCP server over `rmcp`: tools, tests through an in-memory client, smoke test of the real binary |
 | `crates/core/src/search.rs` | Library search (plain scan) |
 | `tests/fixtures/` | Synthetic CC0 LaTeX paper and arXiv feeds; real CC-BY paper `latex/arxiv-2406.02449/`; licenses in `SOURCES.md` |
@@ -67,6 +67,7 @@ Session 12 built the PDF sidecar (`sidecars/pdf-parser`) and its Rust client wit
 - **Rust:** `rmcp` features `client` and `transport-child-process` in `paperz-pipeline` (pulls in `process-wrap`, Apache-2.0 OR MIT). No schema, prompt or migration change.
 - Decisions: display equations are kept as pictures; the sidecar reads the user's file, and the library keeps its own copy; the sidecar's version is part of the parse cache key, so **bump `PARSER_VERSION` in `src/pdf_parser/__init__.py` when its output changes**; `import_pdf` is not an MCP tool, because an external agent could then read any local PDF.
 - Checked on 7 real arXiv PDFs (1.3–4.2 s each): titles, authors, sections, references, math spans and most pictures are right. Seen and left: text beside a wrapped figure ends up in its picture or caption, some figures are cut at the top (rotated labels), tables with cells over several lines get extra rows, tables without rules have no rows, a footnote lands after the last paragraph of its column.
+- **arXiv papers with only a PDF** go to the sidecar: `paperz_pipeline::arxiv::import_arxiv` (used by the MCP tool) over `core::arxiv::{download, import_latex}`. Title and authors come from arXiv. `mcp-server` has a new option `--pdf-parser <program>`; its `import_arxiv` answer has a new field `from_pdf`. Tried through the real server on `1801.00631` (PDF only, 7.7 s with download) and `1706.03762` (LaTeX).
 - The fixture `tests/fixtures/pdf/synthetic-two-column/main.pdf` was built with MiKTeX pdfLaTeX and `SOURCE_DATE_EPOCH=1765670400`.
 
 ### Session 11
@@ -141,7 +142,7 @@ Session 12 built the PDF sidecar (`sidecars/pdf-parser`) and its Rust client wit
 
 ## 6. The next step
 
-1. Backend leftovers: send arXiv papers that only have a PDF (`ArxivError::PdfOnly`, the file is already in `source/source.pdf`) to `import_pdf`, with the arXiv metadata; bundle the sidecar with PyInstaller when the app is packaged. The prompts of the Reviewer and Terminology will need tuning after the first real runs.
+1. Backend leftover: bundle the sidecar with PyInstaller when the app is packaged; `mcp-server` should then find it without `--pdf-parser`. The prompts of the Reviewer and Terminology will need tuning after the first real runs.
 2. UI (phase 3): also show the set-aside translations.
 
 **After the build: try the real connections, with the user**

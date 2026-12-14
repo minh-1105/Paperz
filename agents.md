@@ -43,6 +43,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo run -p xtask -- gen-schema      # regenerate schema/document.schema.json
 cargo run -p xtask -- gen-schema --check  # fail if it is out of date (CI)
 cargo run -p mcp-server -- --data-dir <dir>  # run the MCP server over stdio
+# add --pdf-parser sidecars/pdf-parser/.venv/Scripts/pdf-parser.exe (after `uv sync`; .venv/bin/pdf-parser on Linux) for PDF-only arXiv papers
 cargo run -p mcp-server -- set-key <provider>  # store an API key (from stdin) in the OS keychain
 cargo run -p mcp-server -- set-model <draft|careful> <provider>::<model> --data-dir <dir>
 cargo run -p mcp-server -- show-config --data-dir <dir>  # models in use, and which keys are set

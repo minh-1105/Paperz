@@ -6,6 +6,7 @@
 //! refused. Links and special files are skipped. Total size and file count are
 //! capped against archive bombs.
 
+use std::borrow::Cow;
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
@@ -64,18 +65,14 @@ fn io_error(path: &Path) -> impl FnOnce(io::Error) -> ArxivError + '_ {
 /// Unpacks `bytes` into `dest`, which must not exist yet or be empty.
 pub fn unpack(bytes: &[u8], dest: &Path, limits: UnpackLimits) -> Result<Unpacked, ArxivError> {
     fs::create_dir_all(dest).map_err(io_error(dest))?;
-    if bytes.starts_with(PDF_MAGIC) {
-        write_file(&dest.join("source.pdf"), bytes)?;
+    if let Some(pdf) = pdf_in(bytes, limits.max_bytes)? {
+        write_file(&dest.join("source.pdf"), &pdf)?;
         return Ok(Unpacked::PdfOnly);
     }
     if bytes.starts_with(GZIP_MAGIC) {
         let inner = gunzip(bytes, limits.max_bytes)?;
         if is_tar(&inner) {
             return unpack_tar(&inner, dest, limits);
-        }
-        if inner.starts_with(PDF_MAGIC) {
-            write_file(&dest.join("source.pdf"), &inner)?;
-            return Ok(Unpacked::PdfOnly);
         }
         write_file(&dest.join(SINGLE_FILE_NAME), &inner)?;
         return Ok(Unpacked::Files {
@@ -87,6 +84,20 @@ pub fn unpack(bytes: &[u8], dest: &Path, limits: UnpackLimits) -> Result<Unpacke
         return unpack_tar(bytes, dest, limits);
     }
     Err(ArxivError::UnknownFormat)
+}
+
+/// The PDF, if the download is one, possibly gzipped.
+pub(super) fn pdf_in(bytes: &[u8], max_bytes: u64) -> Result<Option<Cow<'_, [u8]>>, ArxivError> {
+    if bytes.starts_with(PDF_MAGIC) {
+        return Ok(Some(Cow::Borrowed(bytes)));
+    }
+    let mut start = [0; PDF_MAGIC.len()];
+    let gzipped = bytes.starts_with(GZIP_MAGIC)
+        && GzDecoder::new(bytes).read_exact(&mut start).is_ok()
+        && start == PDF_MAGIC;
+    gzipped
+        .then(|| gunzip(bytes, max_bytes).map(Cow::Owned))
+        .transpose()
 }
 
 fn gunzip(bytes: &[u8], max_bytes: u64) -> Result<Vec<u8>, ArxivError> {

@@ -8,6 +8,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use paperz_core::arxiv::{ArxivId, ArxivMetadata};
 use paperz_core::assets;
 use paperz_core::cache::{self, CachedParse, ParseKey, hash_fields};
 use paperz_core::carry_over::CarryOver;
@@ -40,6 +41,9 @@ const MAGIC_WITHIN: usize = 1024;
 /// Errors from the sidecar.
 #[derive(Debug, thiserror::Error)]
 pub enum SidecarError {
+    /// No `pdf-parser` program is configured.
+    #[error("this paper is only available as a PDF, and no PDF parser is set up")]
+    NotSetUp,
     #[error("could not start the PDF parser: {0}")]
     Start(#[source] io::Error),
     #[error("could not connect to the PDF parser: {0}")]
@@ -288,7 +292,52 @@ pub async fn import_pdf(
 ) -> Result<PdfImport, PdfError> {
     let path = std::path::absolute(path).map_err(io_error(path))?;
     let bytes = read_pdf(&path)?;
-    let file_hash = hash_fields(&[&bytes]);
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let identify = |document: &mut Document| document.source.reference = name.into_owned();
+    import_file(library, sidecar, &path, &bytes, identify, on_progress).await
+}
+
+/// Imports a PDF downloaded from arXiv. Title and authors come from arXiv, because the
+/// parser can only guess them from the layout.
+pub(crate) async fn import_arxiv_pdf(
+    library: &Library,
+    sidecar: &Sidecar,
+    id: &ArxivId,
+    metadata: &ArxivMetadata,
+    bytes: &[u8],
+    on_progress: impl FnMut(PageProgress),
+) -> Result<PdfImport, PdfError> {
+    // Next to the papers, and named after the paper, for the sidecar's messages.
+    let name = format!("{}.download.tmp", hash_fields(&[bytes]));
+    let staging = Staging::new(library.paths().papers().join(name))?;
+    let path = staging
+        .0
+        .join(format!("{}.pdf", id.to_string().replace('/', "_")));
+    std::fs::write(&path, bytes).map_err(io_error(&path))?;
+    let identify = |document: &mut Document| {
+        document.source.reference = id.to_string();
+        if !metadata.title.is_empty() {
+            document.title.clone_from(&metadata.title);
+        }
+        if !metadata.authors.is_empty() {
+            document.authors.clone_from(&metadata.authors);
+        }
+    };
+    import_file(library, sidecar, &path, bytes, identify, on_progress).await
+}
+
+/// Imports the PDF at `path`, which holds `bytes`. `identify` fills in what does not come
+/// from the file's content, so it is not cached: the same file can be imported under
+/// another name.
+async fn import_file(
+    library: &Library,
+    sidecar: &Sidecar,
+    path: &Path,
+    bytes: &[u8],
+    identify: impl FnOnce(&mut Document),
+    on_progress: impl FnMut(PageProgress),
+) -> Result<PdfImport, PdfError> {
+    let file_hash = hash_fields(&[bytes]);
     let doc_id = format!("sha256:{file_hash}");
     let paths = library.paths();
     let assets_dir = paths.assets_dir(&doc_id).map_err(LibraryError::from)?;
@@ -306,7 +355,7 @@ pub async fn import_pdf(
         None => {
             // Next to the papers, so that nothing is left in the library on failure.
             let staging = Staging::new(paths.papers().join(format!("{file_hash}.tmp")))?;
-            let parse = sidecar.parse(&path, &staging.0, on_progress).await?;
+            let parse = sidecar.parse(path, &staging.0, on_progress).await?;
             if parse.document.doc_id != doc_id {
                 return Err(SidecarError::Answer("it parsed another file".to_owned()).into());
             }
@@ -316,13 +365,10 @@ pub async fn import_pdf(
             parse
         }
     };
-    // The same file can be imported under another name.
-    if let Some(name) = path.file_name() {
-        parse.document.source.reference = name.to_string_lossy().into_owned();
-    }
+    identify(&mut parse.document);
     std::fs::create_dir_all(&source_dir).map_err(io_error(&source_dir))?;
     let copy = source_dir.join("source.pdf");
-    std::fs::write(&copy, &bytes).map_err(io_error(&copy))?;
+    std::fs::write(&copy, bytes).map_err(io_error(&copy))?;
     let translations = library.save_document(&parse.document).await?;
     tracing::info!(doc_id, from_parse_cache, "imported a PDF");
     Ok(PdfImport {

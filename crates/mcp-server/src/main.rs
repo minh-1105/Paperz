@@ -6,7 +6,7 @@ mod server;
 #[cfg(test)]
 mod tests;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::Context;
@@ -37,9 +37,9 @@ async fn open(dir: &Path) -> anyhow::Result<Library> {
         .with_context(|| format!("cannot open the library at {}", dir.display()))
 }
 
-async fn serve(dir: &Path) -> anyhow::Result<()> {
+async fn serve(dir: &Path, pdf_parser: Option<PathBuf>) -> anyhow::Result<()> {
     let keys: Arc<dyn KeyStore> = Arc::new(Keychain);
-    let server = PaperzServer::new(open(dir).await?, ArxivClient::new()?, keys);
+    let server = PaperzServer::new(open(dir).await?, ArxivClient::new()?, keys, pdf_parser);
     server.serve(stdio()).await?.waiting().await?;
     Ok(())
 }
@@ -77,7 +77,9 @@ fn main() -> anyhow::Result<()> {
                 std::io::stdout(),
             ))
         }
-        Command::Serve(dir) => tokio::runtime::Runtime::new()?.block_on(serve(&dir)),
+        Command::Serve(dir, pdf_parser) => {
+            tokio::runtime::Runtime::new()?.block_on(serve(&dir, pdf_parser))
+        }
     }
 }
 

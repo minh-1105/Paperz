@@ -398,11 +398,45 @@ async fn figure_files_are_copied_into_assets() {
 }
 
 #[tokio::test]
-async fn pdf_only_papers_are_reported() {
-    let (_dir, library) = open_library().await;
+async fn pdf_only_papers_are_reported_and_leave_no_source() {
+    let (dir, library) = open_library().await;
     let client = client(recorded_paper(b"%PDF-1.5 fake".to_vec()));
     let result = arxiv::import(&library, &client, "2401.00001").await;
     assert!(matches!(result, Err(ArxivError::PdfOnly { id }) if id == "2401.00001v2"));
+    assert_eq!(files_in_papers(dir.path()), [""; 0]);
+}
+
+/// What the directories of the papers hold.
+fn files_in_papers(data_dir: &Path) -> Vec<String> {
+    std::fs::read_dir(data_dir.join("papers"))
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .flat_map(|d| std::fs::read_dir(d.path()).into_iter().flatten())
+        .filter_map(Result::ok)
+        .map(|f| f.file_name().to_string_lossy().into_owned())
+        .collect()
+}
+
+#[tokio::test]
+async fn a_download_knows_whether_it_is_a_pdf() {
+    let pdf = b"%PDF-1.5 fake";
+    let cases: [(Vec<u8>, Option<&[u8]>); 4] = [
+        (pdf.to_vec(), Some(pdf)),
+        (gzip(pdf), Some(pdf)),
+        (synthetic_source(), None),
+        (b"garbage".to_vec(), None),
+    ];
+    for (source, expected) in cases {
+        let client = client(recorded_paper(source));
+        let download = arxiv::download(&client, "2401.00001")
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(download.id.to_string(), "2401.00001v2");
+        assert_eq!(download.metadata.authors, ["Ada Example", "Alan O'Sample"]);
+        let found = download.pdf().unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(found.as_deref(), expected);
+    }
 }
 
 #[tokio::test]
@@ -415,13 +449,7 @@ async fn archives_with_escaping_paths_are_refused() {
     assert!(!dir.path().join("evil.tex").exists());
     assert!(!dir.path().join("papers").join("evil.tex").exists());
     // No half-unpacked staging directory is left behind.
-    let leftovers: Vec<_> = std::fs::read_dir(dir.path().join("papers"))
-        .unwrap_or_else(|e| panic!("{e}"))
-        .filter_map(Result::ok)
-        .flat_map(|d| std::fs::read_dir(d.path()).into_iter().flatten())
-        .filter_map(Result::ok)
-        .collect();
-    assert!(leftovers.is_empty(), "{leftovers:?}");
+    assert_eq!(files_in_papers(dir.path()), [""; 0]);
 }
 
 #[test]

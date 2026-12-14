@@ -4,9 +4,10 @@
 //! No tool deletes anything, replaces a human translation, approves a glossary term or
 //! changes which LLM is used.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
-use paperz_core::arxiv::{self, ArxivClient, Fetch};
+use paperz_core::arxiv::{ArxivClient, Fetch};
 use paperz_core::carry_over::CarryOver;
 use paperz_core::export::ExportLanguage;
 use paperz_core::glossary::storage::{
@@ -16,7 +17,9 @@ use paperz_core::library::{self, Library, PaperOverview, PaperSummary, SectionVi
 use paperz_core::search::{self, SearchResults};
 use paperz_core::translation::TranslationMode;
 use paperz_llm::{KeyStore, LlmError};
+use paperz_pipeline::arxiv::{ArxivImportError, ImportedPaper, import_arxiv};
 use paperz_pipeline::config::{self, ConfigError};
+use paperz_pipeline::pdf::{PdfError, Sidecar, SidecarError};
 use paperz_pipeline::{BlockReport, TranslateOptions};
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
@@ -122,7 +125,10 @@ pub struct Imported {
     sections: usize,
     /// What happened to translations from an earlier import of the same version.
     translations: CarryOver,
-    /// What the LaTeX importer could not handle.
+    /// Whether the text was read from a PDF, because arXiv has no LaTeX source. Formulas,
+    /// tables and the order of the text are then less reliable.
+    from_pdf: bool,
+    /// What the importer could not handle.
     warnings: Vec<String>,
 }
 
@@ -179,11 +185,26 @@ fn config_message(error: ConfigError) -> String {
     format!("{error}. The user can set it with: mcp-server {fix}")
 }
 
+/// [`message`], with the option that is missing.
+fn import_message(error: ArxivImportError) -> String {
+    let not_set_up = matches!(
+        error,
+        ArxivImportError::Pdf(PdfError::Sidecar(SidecarError::NotSetUp))
+    );
+    let text = message(error);
+    if not_set_up {
+        return format!("{text}. The user can start mcp-server with --pdf-parser <program>");
+    }
+    text
+}
+
 /// The MCP server over one library.
 pub struct PaperzServer<F> {
     library: Library,
     arxiv: Arc<ArxivClient<F>>,
     keys: Arc<dyn KeyStore>,
+    /// The program that reads PDFs, started when a paper needs it.
+    pdf_parser: Option<PathBuf>,
     /// Held while importing or translating. Imports unpack into a per-paper directory,
     /// and a re-import during a translation could put it on another text.
     writing: Mutex<()>,
@@ -192,11 +213,17 @@ pub struct PaperzServer<F> {
 
 #[tool_router]
 impl<F: Fetch + 'static> PaperzServer<F> {
-    pub fn new(library: Library, arxiv: ArxivClient<F>, keys: Arc<dyn KeyStore>) -> Self {
+    pub fn new(
+        library: Library,
+        arxiv: ArxivClient<F>,
+        keys: Arc<dyn KeyStore>,
+        pdf_parser: Option<PathBuf>,
+    ) -> Self {
         Self {
             library,
             arxiv: Arc::new(arxiv),
             keys,
+            pdf_parser,
             writing: Mutex::new(()),
             tool_router: Self::tool_router(),
         }
@@ -265,10 +292,10 @@ impl<F: Fetch + 'static> PaperzServer<F> {
         found.map(Json).map_err(message)
     }
 
-    /// Download a paper's LaTeX source from arXiv and add it to the library. Writes data:
+    /// Download a paper from arXiv and add it to the library: its LaTeX source, or the PDF if
+    /// arXiv has nothing else (`from_pdf`), which takes longer. Writes data:
     /// importing the same version again refreshes its text. Translations stay with their
     /// text; those whose text changed are set aside, not deleted.
-    /// Papers that arXiv has only as PDF cannot be imported.
     #[tool(annotations(
         read_only_hint = false,
         destructive_hint = false,
@@ -279,17 +306,32 @@ impl<F: Fetch + 'static> PaperzServer<F> {
         Parameters(p): Parameters<ImportParams>,
     ) -> Result<Json<Imported>, String> {
         let _one_at_a_time = self.writing.lock().await;
-        let import = arxiv::import(&self.library, &self.arxiv, &p.id)
+        let start = || async {
+            let program = self.pdf_parser.as_ref().ok_or(SidecarError::NotSetUp)?;
+            Sidecar::spawn(tokio::process::Command::new(program)).await
+        };
+        let paper = import_arxiv(&self.library, &self.arxiv, &p.id, start, |_| {})
             .await
-            .map_err(message)?;
+            .map_err(import_message)?;
+        let (from_pdf, document, translations, warnings) = match paper {
+            ImportedPaper::Latex(import) => {
+                let warnings = import.warnings.iter().map(ToString::to_string).collect();
+                (false, import.document, import.translations, warnings)
+            }
+            ImportedPaper::Pdf { import, .. } => {
+                let warnings = import.warnings.into_iter().map(|w| w.message).collect();
+                (true, import.document, import.translations, warnings)
+            }
+        };
         Ok(Json(Imported {
-            sections: import.document.sections.len(),
-            doc_id: import.document.doc_id,
-            title: import.document.title,
-            authors: import.document.authors,
-            source_ref: import.document.source.reference,
-            translations: import.translations,
-            warnings: import.warnings.iter().map(ToString::to_string).collect(),
+            sections: document.sections.len(),
+            doc_id: document.doc_id,
+            title: document.title,
+            authors: document.authors,
+            source_ref: document.source.reference,
+            from_pdf,
+            translations,
+            warnings,
         }))
     }
 

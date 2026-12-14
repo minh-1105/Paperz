@@ -2,6 +2,8 @@
 //!
 //! [`import`]: arXiv ID or URL → metadata (Atom API) → source download → safe
 //! unpack into `papers/<dir>/source/` → [`crate::latex`] → saved [`Document`].
+//! Papers without LaTeX need the PDF parser, which `paperz-pipeline` connects:
+//! it calls [`download`] and then [`import_latex`] or its own PDF import.
 //!
 //! This module is one of the few allowed to use the network (agents.md, rule 5).
 //! Tests use recorded responses through [`Fetch`], never the network.
@@ -11,6 +13,7 @@ mod client;
 mod extract;
 mod id;
 
+use std::borrow::Cow;
 use std::path::PathBuf;
 
 use serde::Serialize;
@@ -89,7 +92,53 @@ pub struct ArxivImport {
     pub translations: CarryOver,
 }
 
-/// Imports a paper from arXiv into `library`.
+/// The source of one paper version, as arXiv sends it.
+#[derive(Debug, Clone)]
+pub struct Download {
+    /// The exact version, if arXiv reported one.
+    pub id: ArxivId,
+    pub metadata: ArxivMetadata,
+    bytes: Vec<u8>,
+}
+
+impl Download {
+    /// The PDF, if arXiv has no LaTeX source for this paper.
+    pub fn pdf(&self) -> Result<Option<Cow<'_, [u8]>>, ArxivError> {
+        extract::pdf_in(&self.bytes, MAX_DOWNLOAD_BYTES)
+    }
+}
+
+/// Downloads the metadata and the source of a paper. Writes nothing.
+pub async fn download<F: Fetch>(
+    client: &ArxivClient<F>,
+    input: &str,
+) -> Result<Download, ArxivError> {
+    let requested: ArxivId = input.parse()?;
+    let metadata = client.metadata(&requested).await?;
+    // Download exactly the version the metadata describes.
+    let id = match (requested.version(), metadata.id.version()) {
+        (None, Some(v)) => requested.with_version(v),
+        _ => requested,
+    };
+    let bytes = client.source(&id).await?;
+    Ok(Download {
+        id,
+        metadata,
+        bytes,
+    })
+}
+
+/// Imports a paper with LaTeX source from arXiv into `library`: [`download`], then
+/// [`import_latex`].
+pub async fn import<F: Fetch>(
+    library: &Library,
+    client: &ArxivClient<F>,
+    input: &str,
+) -> Result<ArxivImport, ArxivError> {
+    import_latex(library, download(client, input).await?).await
+}
+
+/// Parses downloaded LaTeX source and saves the paper in `library`.
 ///
 /// The `doc_id` is `sha256:` of the source download, so re-importing the same
 /// version replaces the Document and keeps its translations. The source is
@@ -97,20 +146,16 @@ pub struct ArxivImport {
 /// uses are copied from it into `assets/`. The
 /// LaTeX parse is cached in `parse_cache` by download hash and parser version.
 /// Title and authors fall back to the arXiv metadata when the LaTeX has none.
-pub async fn import<F: Fetch>(
+/// A PDF is refused with [`ArxivError::PdfOnly`].
+pub async fn import_latex(
     library: &Library,
-    client: &ArxivClient<F>,
-    input: &str,
+    download: Download,
 ) -> Result<ArxivImport, ArxivError> {
-    let requested: ArxivId = input.parse()?;
-    let metadata = client.metadata(&requested).await?;
-    // Download exactly the version the metadata describes.
-    let id = match (requested.version(), metadata.id.version()) {
-        (Some(_), _) => requested.clone(),
-        (None, Some(v)) => requested.with_version(v),
-        (None, None) => requested.clone(),
-    };
-    let bytes = client.source(&id).await?;
+    let Download {
+        id,
+        metadata,
+        bytes,
+    } = download;
     let file_hash = hash_fields(&[&bytes]);
     let doc_id = format!("sha256:{file_hash}");
 
@@ -126,8 +171,12 @@ pub async fn import<F: Fetch>(
     if staging.exists() {
         std::fs::remove_dir_all(&staging).map_err(io(&staging))?;
     }
-    let unpacked = unpack(&bytes, &staging, UnpackLimits::default());
-    let unpacked = match unpacked {
+    let unpacked = match unpack(&bytes, &staging, UnpackLimits::default()) {
+        Ok(Unpacked::Files { files, skipped }) => Ok((files, skipped)),
+        Ok(Unpacked::PdfOnly) => Err(ArxivError::PdfOnly { id: id.to_string() }),
+        Err(e) => Err(e),
+    };
+    let (files, skipped_entries) = match unpacked {
         Ok(u) => u,
         Err(e) => {
             // Best effort: do not leave a half-unpacked directory behind.
@@ -140,12 +189,6 @@ pub async fn import<F: Fetch>(
     }
     std::fs::rename(&staging, &source_dir).map_err(io(&source_dir))?;
 
-    let (files, skipped_entries) = match unpacked {
-        Unpacked::Files { files, skipped } => (files, skipped),
-        Unpacked::PdfOnly => {
-            return Err(ArxivError::PdfOnly { id: id.to_string() });
-        }
-    };
     let main_file = find_main_tex(&source_dir, &files).ok_or(ArxivError::NoMainTex)?;
 
     let parser_version = parser_version();

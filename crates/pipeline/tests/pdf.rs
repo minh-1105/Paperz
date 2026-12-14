@@ -3,10 +3,13 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
+use paperz_core::arxiv::{self, ArxivClient, ArxivError, Fetch, FetchResponse};
 use paperz_core::cache::hash_fields;
 use paperz_core::library::Library;
 use paperz_core::schema::{SCHEMA_VERSION, SourceKind};
+use paperz_pipeline::arxiv::{ArxivImportError, ImportedPaper, import_arxiv};
 use paperz_pipeline::pdf::{PageProgress, PdfError, PdfImport, Sidecar, SidecarError, import_pdf};
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock,
@@ -314,6 +317,100 @@ async fn a_missing_program_is_an_error() {
     let command = tokio::process::Command::new("no-such-pdf-parser");
     let result = Sidecar::spawn(command).await.map(|_| ());
     assert!(matches!(result, Err(SidecarError::Start(_))), "{result:?}");
+}
+
+/// arXiv with one paper, whose source download is this.
+struct Arxiv(&'static [u8]);
+
+impl Fetch for Arxiv {
+    async fn get(&self, url: &str, _max_bytes: u64) -> Result<FetchResponse, ArxivError> {
+        let urls = |id: &str| arxiv::urls(&id.parse().unwrap_or_else(|e| panic!("{e}")));
+        let body = if url == urls("2401.00001").0 {
+            let feed = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../tests/fixtures/arxiv/feed-2401.00001v2.xml");
+            std::fs::read(feed).unwrap_or_else(|e| panic!("{e}"))
+        } else if url == urls("2401.00001v2").1 {
+            self.0.to_vec()
+        } else {
+            return Err(ArxivError::NotFound);
+        };
+        Ok(FetchResponse { status: 200, body })
+    }
+}
+
+impl Setup {
+    async fn import_arxiv(
+        &self,
+        fake: &Fake,
+        source: &'static [u8],
+    ) -> Result<ImportedPaper, ArxivImportError> {
+        let client = ArxivClient::with_fetch(Arxiv(source), Duration::ZERO);
+        let start = || fake.connect();
+        import_arxiv(&self.library, &client, "2401.00001", start, |_| {}).await
+    }
+}
+
+#[tokio::test]
+async fn an_arxiv_paper_without_latex_is_imported_from_its_pdf() {
+    let setup = Setup::new().await;
+    let fake = Fake::default();
+    let paper = setup.import_arxiv(&fake, PDF).await;
+    let Ok(ImportedPaper::Pdf { import, metadata }) = paper else {
+        panic!("{paper:?}");
+    };
+    let doc = &import.document;
+    assert_eq!(doc.doc_id, format!("sha256:{}", hash_fields(&[PDF])));
+    assert_eq!(doc.source.kind, SourceKind::PdfBasic);
+    assert_eq!(doc.source.reference, "2401.00001v2");
+    // arXiv knows these; the parser only guesses them from the layout.
+    assert_eq!(doc.title, "FastAttn: Linear-Time Attention & Friends");
+    assert_eq!(doc.authors, ["Ada Example", "Alan O'Sample"]);
+    assert_eq!(metadata.id.to_string(), "2401.00001v2");
+    assert_eq!(import.warnings[0].code, "empty_tables");
+    let stored = setup.library.load_document(&doc.doc_id).await;
+    assert_eq!(&stored.unwrap_or_else(|e| panic!("{e}")), doc);
+    assert!(setup.library.asset(&doc.doc_id, "figure-1.png").is_ok());
+    let source = setup.library.paths().source_dir(&doc.doc_id);
+    let source = source.unwrap_or_else(|e| panic!("{e}")).join("source.pdf");
+    assert_eq!(std::fs::read(source).ok().as_deref(), Some(PDF));
+    // The sidecar's messages name the file it read, so it has the paper's name.
+    let path = fake.path.lock().unwrap_or_else(|e| panic!("{e}")).clone();
+    assert!(path.ends_with("2401.00001v2.pdf"), "{}", path.display());
+    assert_eq!(setup.papers(), 1);
+
+    let again = setup.import_arxiv(&fake, PDF).await;
+    let Ok(ImportedPaper::Pdf { import: again, .. }) = again else {
+        panic!("{again:?}");
+    };
+    assert!(again.from_parse_cache);
+    assert_eq!(again.document, import.document);
+}
+
+#[tokio::test]
+async fn an_arxiv_paper_with_latex_does_not_start_the_sidecar() {
+    let setup = Setup::new().await;
+    // One gzipped TeX file.
+    const TEX: &[u8] = include_bytes!("data/hello.tex.gz");
+    let client = ArxivClient::with_fetch(Arxiv(TEX), Duration::ZERO);
+    let start = || async { panic!("the sidecar was started") };
+    let paper = import_arxiv(&setup.library, &client, "2401.00001", start, |_| {}).await;
+    let Ok(ImportedPaper::Latex(import)) = paper else {
+        panic!("{paper:?}");
+    };
+    assert_eq!(import.document.source.kind, SourceKind::ArxivLatex);
+}
+
+#[tokio::test]
+async fn a_failed_import_of_an_arxiv_pdf_leaves_nothing_behind() {
+    let setup = Setup::new().await;
+    let fake = Fake {
+        failure: Some("2401.00001v2.pdf has no text"),
+        ..Fake::default()
+    };
+    let error = setup.import_arxiv(&fake, PDF).await.err();
+    let error = error.map(|e| e.to_string());
+    assert_eq!(error.as_deref(), Some("2401.00001v2.pdf has no text"));
+    assert_eq!(setup.papers(), 0);
 }
 
 /// The real sidecar on the fixture. Needs `uv`; CI runs it with `-- --ignored`.
