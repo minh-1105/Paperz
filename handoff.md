@@ -1,4 +1,4 @@
-# Handoff — PaperZ (2026-12-14, end of session 9)
+# Handoff — PaperZ (2026-12-14, end of session 11)
 
 ## 1. Goal
 
@@ -10,18 +10,19 @@ Build PaperZ, a local-first desktop app for reading scientific papers and transl
 The work follows the roadmap in `architecture.md` §13. Phase 0 (foundation) is done. Phase 1 (Core + MCP) is in progress.
 
 **Standing instructions from the user:**
-- **No real LLM provider yet.** Use only `MockProvider` until the user asks for a provider.
-- `mcp-server` is no longer deferred (2026-12-14).
-- **Do not commit or push without asking.** The repo is on `main` and the remote `origin` points to GitHub, but there are **no commits yet**.
+- Real LLM providers are allowed since session 10. Tests still never call one.
+- Finish the backend first, then build the UI (user's decision, 2026-12-14).
+- **Ask before each commit and push.** No `Co-Authored-By: Claude` line in commits. The first commit, `0e50dda`, is on `origin/main`.
 - Ask before adding new or large dependencies.
 
 ## 2. Where I left off
 
-Everything the user asked for in session 9 is finished; no work is half done.
-- Done, in order: progress events, importer drawings/figure files, a real CC-BY fixture, `mcp-server` (8 of 9 tools), the decision on PDF figures (D10: pdf.js in the UI), and the re-import fix (translations follow their text).
-- **Last full run, all green:** 233 tests pass; fmt, clippy (`-D warnings`) and `gen-schema --check` are clean.
-- **Waiting on the user:** I asked whether to make the first commit (local, no push). No answer yet.
-- **Phase 1 remaining:** `translate_section` over MCP, which needs a real LLM provider, and the trial with Claude Desktop.
+Session 11 fixed two importer limitations (see §4). Session 10 connected the real LLMs: Claude, OpenAI, Gemini and Ollama, per translation mode, plus `translate_section` over MCP. Design and plan are in `docs/superpowers/`.
+- **Last full run, all green:** 263 tests pass; fmt, clippy (`-D warnings`) and `gen-schema --check` are clean.
+- **Not tested yet: any real LLM.** Everything ran against a fake local server. Only the Windows keychain was tried for real, with a fake key.
+- **Committed and pushed** to `main` with the user's approval: sessions 10 and 11, as two commits.
+- **Check the GitHub CI** of the latest push, Linux above all (`keyring` uses the Secret Service there). Local runs were on Windows only.
+- **Phase 1 remaining:** one section translated with a real model, and the trial with Claude Desktop. Both need the user's key or a local model.
 
 ## 3. Files
 
@@ -44,6 +45,9 @@ Everything the user asked for in session 9 is finished; no work is half done.
 | `crates/core/examples/import_arxiv.rs` | Manual check that uses the network: `cargo run -p paperz-core --example import_arxiv -- <data-dir> <ids...>` |
 | `crates/core/tests/*.rs`, `tests/snapshots/` | Tests for schema, store (incl. migration 0002), placeholder, latex, glossary, library, arxiv (incl. parse cache) and export; insta snapshot |
 | `crates/llm/{src,prompts,tests}` | `LlmProvider`, `MockProvider`, prompt loader, `translate.md` (version 1) |
+| `crates/llm/src/{gateway,model,keys,prices,testing}.rs` | `GenaiProvider`, `ModelRef`, keychain, price table (checked 2026-12-14), fake HTTP server for tests |
+| `crates/core/src/settings.rs`, `crates/pipeline/src/config.rs` | `settings` rows; which model translates in which mode, `pipeline_for` |
+| `crates/mcp-server/src/cli.rs` | `set-key`, `set-model`, `set-ollama-url`, `show-config`, `delete-key` |
 | `crates/agents/src/translator.rs`, `tests/translator.rs` | Translator: JSON output, placeholder check, retry, `needs_review` |
 | `crates/pipeline/src/lib.rs`, `tests/pipeline.rs` | `Pipeline::import_document`, `translate_section`, `translate_section_with_progress` (`TranslateEvent`) |
 | `crates/mcp-server/src/{main,server,tests}.rs`, `tests/stdio.rs` | MCP server over `rmcp`: tools, tests through an in-memory client, smoke test of the real binary |
@@ -52,7 +56,24 @@ Everything the user asked for in session 9 is finished; no work is half done.
 | `schema/document.schema.json` | Generated. Never edit by hand |
 | `.github/workflows/ci.yml` | fmt, clippy, test and schema check on Ubuntu and Windows |
 
-## 4. What changed (session 9)
+## 4. What changed (session 11)
+
+- **Authors:** names separated by commas or "and" are split (`crates/core/src/latex/names.rs`), only if every piece looks like a full name; otherwise the line stays whole. Suffixes (`Jr.`, `PhD`) stay with the name; a list ending in a comma goes on in the next line; `\textsuperscript` marks are dropped.
+- **Sub-figures without an image** (drawings) keep their caption as a figure block without an asset. Sub-figures inside a `minipage` each keep theirs.
+- `latex::PARSER_VERSION` is now `"3"`. No schema, prompt or dependency change.
+- Checked by parsing the 6 scratch papers with the old and the new importer: identical output. The CC-BY fixture snapshot changed only in its authors, now two.
+
+### Session 10
+
+- New dependencies `genai` 0.7.7 and `keyring` 4.2.0 (both MIT OR Apache-2.0, approved by the user). `keyring` needs Rust 1.88, now set on `llm`, `agents` and `pipeline`.
+- **`GenaiProvider`** (`crates/llm/src/gateway.rs`): one type for all four providers. At most 3 retries on 429/5xx/529, honouring `retry-after`; none on a used-up OpenAI quota. No fallback to another provider, by design: paper text goes only where the user chose.
+- **`translate_section` MCP tool** (the ninth and last planned tool): `mode`, `retranslate`; never replaces a human translation. Setup is by commands of the `mcp-server` binary, not MCP tools, so an external agent cannot change the provider or keys.
+- No default model: an unset mode or missing key is an error that names the command to run.
+- The cache key and `translations.model` now use `<provider>::<model>`. No schema, prompt or migration change.
+- `cost_usd` is filled in from `prices.rs`. Gemini 3.6/3.8 Flash use the price from 2027-01-01, so they read twice too high until then.
+- Import and translation share one lock in `mcp-server`.
+
+### Session 9
 
 - **Progress events:** `Pipeline::translate_section_with_progress(…, on_event)`; `translate_section` calls it with a no-op. `BlockFinished` comes after the save. The future is `Send` (tested).
 - **Drawings:** `\pgfplotsset`, `\tikzset`, `\usetikzlibrary`, `\usepgfplotslibrary`, `\graphicspath` leave no text; `tikzpicture` and similar environments are counted in `LatexWarning::DrawingsSkipped`, no longer read as text.
@@ -73,17 +94,28 @@ Everything the user asked for in session 9 is finished; no work is half done.
 
 ## 5. What failed and why
 
-- Nothing is failing now. Dead ends and traps from session 9:
-  - Raising the workspace `rust-version` to 1.88 (needed by `rmcp`) turned on new clippy lints in old code, so only `crates/mcp-server` has 1.88.
+- Nothing is failing now.
+- Traps from session 10, all handled in the code; do not undo them:
+  - `genai` errors and trace logs contain request and response bodies (paper text). `gateway.rs` rewords every error, and `mcp-server` silences `genai`, `reqwest`, `hyper`, `hyper_util` and `h2` whatever `RUST_LOG` says. The Tauri app needs the same log filter.
+  - `reqwest` follows redirects by default, which could send the `x-api-key` / `x-goog-api-key` headers and the paper to another host. Redirects are off.
+  - `genai` guesses the provider from the model name and sends unknown names to Ollama. The guess is used only to choose between two protocols of the same provider.
+  - Gemini answers 400, not 401, for a bad key.
+  - Keychain calls block and must not run inside an async task on Linux: use `spawn_blocking`.
+  - `ollama-rs` was dropped from the design: `genai` covers Ollama.
+- Traps from session 9:
+  - Raising the workspace `rust-version` to 1.88 turned on new clippy lints in old code, so `core` and `xtask` stay at 1.85; the other crates have 1.88.
   - Translations were tied to positional block IDs, so a re-import could put them on another text. Fixed with `carry_over.rs`.
   - On Windows, use `python -X utf8` when a script prints Vietnamese or `⟦⟧`.
 - arXiv `2506.01266` was rejected as a fixture (offensive example text); `2406.00682` has no tar source.
 - **Open limitations:**
-  - **Re-import while a section is being translated:** the running translation still saves under the old block IDs, so it can land on another text. The app should not allow both at once.
+  - **Ollama context size:** `genai` 0.7.7 cannot send `num_ctx`, so Ollama may cut a long prompt without an error. Set `OLLAMA_CONTEXT_LENGTH` or use a Modelfile.
+  - `careful` only selects the other model until the Reviewer exists (phase 4).
+  - `set-key` shows the key in the terminal as it is pasted.
+  - Costs are estimates: no caching discounts, and unlisted models have no cost. Prices in `prices.rs` must be updated by hand.
+  - **Re-import while a section is being translated:** the running translation still saves under the old block IDs, so it can land on another text. `mcp-server` prevents this with a lock; the app must too, and nothing guards two processes.
   - A text that changed only slightly counts as changed: its translation, even a human one, is set aside rather than kept on the block.
   - `document.json` is replaced just before the DB commit; a crash exactly in between leaves the two out of step.
-  - A figure with only drawn sub-figures keeps just the first caption it finds.
-  - Comma-separated authors (`A. Doe, B. Roe` in one group) stay one name; see the fixture snapshot. arXiv metadata has them right, but is only used when LaTeX has no authors.
+  - Author lists that mix names with affiliations or one-word names stay one entry. An affiliation that looks like a name (`Ada Example, New York`) becomes an author. arXiv metadata has them right, but is only used when LaTeX has no authors.
   - apacite dates with a month read `202310`; some apacite commands are still unknown.
   - Cross-references export as `[label]` (no numbering); bold/italic still dropped; delimited `\def` unsupported.
   - `core::arxiv`: sync file I/O inside async fns; `00README.json` ignored (it names the main file); a new source version gets a new `doc_id`.
@@ -91,15 +123,21 @@ Everything the user asked for in session 9 is finished; no work is half done.
 
 ## 6. The next step
 
-1. Get the user's answer on the first commit. They said "not yet" earlier on 2026-12-14; do not commit without a clear yes.
-2. When the user asks: a real LLM provider, then `translate_section` in `mcp-server`, then the trial with Claude Desktop.
-3. Small importer work: comma-separated authors, captions of drawn sub-figures.
-4. Show set-aside translations in the UI (phase 3).
+1. If the CI of the latest push is red, fix it first.
+2. With the user, translate one section with a real model. They run `set-key` in their own terminal; a key must never be pasted into the chat:
+   ```
+   mcp-server set-key anthropic                 # skip for Ollama
+   mcp-server set-model draft <provider>::<model> --data-dir <dir>
+   mcp-server show-config --data-dir <dir>
+   ```
+   Look at the translation quality, the `needs_review` rate and `llm_usage`. Ollama was not running on this machine when last checked.
+3. The trial with Claude Desktop. That ends phase 1.
+4. Then, backend before UI: Reviewer and Terminology once real translations show what they must catch. My suggestion, not yet confirmed by the user: leave the PDF parser until after a first minimal UI.
+5. UI (phase 3): also show the set-aside translations.
 
 **Design notes:**
-- `LlmProvider` cannot be used as a `dyn` trait object. To pick a provider at runtime, add an enum wrapper.
+- `LlmProvider` cannot be used as a `dyn` trait object; `GenaiProvider` covers every real provider with one type.
 - The cache key leaves out the previous paragraph and the abstract, as specified.
 - `save_document` deletes block rows that disappear on re-import, after their translations were moved or set aside.
-- `cost_usd` is not filled in yet.
 
 **Before reporting done:** run `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` and `cargo run -p xtask -- gen-schema --check`.

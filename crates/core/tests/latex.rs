@@ -345,6 +345,58 @@ fn subfigures_keep_their_own_captions() {
 }
 
 #[test]
+fn drawn_subfigures_keep_their_captions() {
+    let doc = parse(concat!(
+        "\\begin{figure}",
+        "\\begin{subfigure}{3cm}\\begin{tikzpicture}\\node {x};\\end{tikzpicture}\\caption{Encoder.}\\end{subfigure}",
+        "\\begin{subfigure}{3cm}\\input{missing}\\caption{Decoder.}\\end{subfigure}",
+        "\\caption{Model.}\\end{figure}\n\n",
+        "\\begin{figure}\\subfloat[Left]{\\begin{tikzpicture}\\end{tikzpicture}}",
+        "\\subcaptionbox{Right}{\\includegraphics{b.png}}\\caption{Mixed.}\\end{figure}",
+    ))
+    .document;
+    assert_eq!(
+        figures(&doc),
+        [
+            figure(Some("(a) Encoder."), None),
+            figure(Some("(b) Decoder."), None),
+            figure(Some("Model."), None),
+            figure(Some("(a) Left"), None),
+            figure(Some("(b) Right"), Some("b.png")),
+            figure(Some("Mixed."), None),
+        ]
+    );
+}
+
+#[test]
+fn minipage_holding_only_the_caption_is_the_figure_caption() {
+    let doc = parse(concat!(
+        "\\begin{figure}\\begin{minipage}{3cm}\\includegraphics{a.png}\\end{minipage}",
+        "\\begin{minipage}{3cm}\\caption{Beside.}\\end{minipage}\\end{figure}",
+    ))
+    .document;
+    assert_eq!(figures(&doc), [figure(Some("Beside."), Some("a.png"))]);
+}
+
+#[test]
+fn subfigures_inside_a_minipage_keep_every_caption() {
+    let doc = parse(concat!(
+        "\\begin{figure}\\begin{minipage}{6cm}",
+        "\\subfloat[One]{\\includegraphics{a.png}}\\subfloat[Two]{\\begin{tikzpicture}\\end{tikzpicture}}",
+        "\\end{minipage}\\caption{Both.}\\end{figure}",
+    ))
+    .document;
+    assert_eq!(
+        figures(&doc),
+        [
+            figure(Some("(a) One"), Some("a.png")),
+            figure(Some("(b) Two"), None),
+            figure(Some("Both."), None),
+        ]
+    );
+}
+
+#[test]
 fn figure_without_images_keeps_its_caption() {
     let doc = parse("\\begin{figure}\\fbox{x}\\caption{Diagram.}\\end{figure}").document;
     assert_eq!(figures(&doc), [figure(Some("Diagram."), None)]);
@@ -577,6 +629,41 @@ fn authors_over_several_lines_with_marks() {
 fn lowercase_and_still_splits_and_affiliations_are_dropped() {
     let authors = authors_of(r"\author{Ada Example \\ Example University \and Alan Sample}");
     assert_eq!(authors, ["Ada Example", "Alan Sample"]);
+}
+
+#[test]
+fn authors_separated_by_commas_and_the_word_and() {
+    let names = ["Ada Example", "Jan van Sample", "Łukasz Third"];
+    for list in [
+        r"Ada Example, Jan van Sample, Łukasz Third \\ Example University",
+        r"Ada Example, Jan van Sample, and Łukasz Third",
+        r"Ada Example, Jan van Sample and Łukasz Third",
+        r"Ada Example$^{1,2}$, Jan van Sample\textsuperscript{1,2}, Łukasz Third$^2$",
+        // The list goes on after a line that ends with a comma.
+        r"Ada Example, Jan van Sample, \\ Łukasz Third \\ Example University, Example City",
+    ] {
+        assert_eq!(authors_of(&format!("\\author{{{list}}}")), names, "{list}");
+    }
+}
+
+#[test]
+fn name_suffixes_stay_with_the_name() {
+    assert_eq!(
+        authors_of(r"\author{Ada Example, Jr., Alan Sample, PhD}"),
+        ["Ada Example, Jr.", "Alan Sample, PhD"]
+    );
+}
+
+#[test]
+fn commas_before_an_affiliation_do_not_make_authors() {
+    for line in [
+        "Ada Example, Example University",
+        "Ada Example, Department of Physics and Astronomy",
+        "Ada Example, MIT",
+        "The Example Team",
+    ] {
+        assert_eq!(authors_of(&format!("\\author{{{line}}}")), [line]);
+    }
 }
 
 #[test]

@@ -11,7 +11,8 @@ expression: import.document
   },
   "title": "Representations as Language: An Information-Theoretic Framework for Interpretability",
   "authors": [
-    "Henry Conklin, Kenny Smith"
+    "Henry Conklin",
+    "Kenny Smith"
   ],
   "sections": [
     {

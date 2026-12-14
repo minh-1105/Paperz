@@ -16,6 +16,7 @@
 mod files;
 mod inline;
 mod macros;
+mod names;
 mod scan;
 
 use std::collections::{BTreeSet, HashMap};
@@ -39,7 +40,7 @@ pub const PARSER_NAME: &str = "latex";
 ///
 /// Bump it in any change that alters the Document or the warnings produced for
 /// the same source, so cached results of the old parser are not reused.
-pub const PARSER_VERSION: &str = "2";
+pub const PARSER_VERSION: &str = "3";
 
 /// Identity of the document being imported.
 #[derive(Debug, Clone)]
@@ -312,7 +313,9 @@ impl Builder<'_> {
     /// (up to `\\`) holds names; a following line holds more names only if it uses
     /// a name separator (`\quad`, `\qquad`, `\hspace`, `~ ~`), otherwise it is an
     /// affiliation or e-mail and ends the group. Names on one line are split at
-    /// those separators. Footnote marks and math (`Shen$^*$`) are removed.
+    /// those separators, and at commas and "and" (see [`names::split_names`]); a
+    /// list of names that ends with a comma goes on in the next line. Footnote
+    /// marks and math (`Shen$^*$`) are removed.
     fn authors(&mut self, source: &str) -> Vec<String> {
         const GROUP_SEPS: &[&str] = &["and", "And", "AND"];
         const NAME_SEPS: &[&str] = &["quad", "qquad", "hspace"];
@@ -328,24 +331,29 @@ impl Builder<'_> {
                 "affiliation",
                 "email",
                 "orcid",
+                "textsuperscript",
             ]
             .iter()
             .fold(arg, |acc, cmd| remove_command(&acc, cmd));
             let arg = scan::tilde_runs_to_quad(&arg);
             for group in scan::split_at_commands(&arg, GROUP_SEPS, false) {
+                // The line before was a comma-separated list that is not finished.
+                let mut unfinished = false;
                 for (index, line) in split_top(group, true).into_iter().enumerate() {
                     // Names may sit inside a formatting group: `\textbf{A \quad B}`.
-                    let names = scan::split_at_commands(line, NAME_SEPS, true);
-                    if index > 0 && names.len() < 2 {
+                    let parts: Vec<String> = scan::split_at_commands(line, NAME_SEPS, true)
+                        .into_iter()
+                        .map(|raw| self.plain(&scan::strip_dollar_math(raw)))
+                        .collect();
+                    let text = parts.join(" ");
+                    let continues = unfinished && names::only_names(&text);
+                    if index > 0 && parts.len() < 2 && !continues {
                         break;
                     }
-                    for raw in names {
-                        let name = self.plain(&scan::strip_dollar_math(raw));
-                        let name = name.trim_matches(|c: char| c == ',' || c.is_whitespace());
-                        if !name.is_empty() {
-                            authors.push(name.to_owned());
-                        }
-                    }
+                    let found: Vec<String> =
+                        parts.iter().flat_map(|p| names::split_names(p)).collect();
+                    unfinished = names::is_unfinished(&text) && (continues || found.len() > 1);
+                    authors.extend(found);
                 }
             }
         }
@@ -600,7 +608,8 @@ impl Builder<'_> {
     ///
     /// A sub-figure's own caption (`subfigure`/`minipage` with `\caption`,
     /// `\subfloat[…]`, `\subcaptionbox{…}`) goes on its last image, prefixed
-    /// `(a)`, `(b)`… The figure's caption goes on the last image if it has no
+    /// `(a)`, `(b)`… A sub-figure without an image, such as a drawing, becomes a
+    /// block with only its caption. The figure's caption goes on the last image if it has no
     /// caption yet, otherwise on an extra block without an asset.
     fn figure(&mut self, inner: &str) {
         self.drawings += count_drawings(inner);
@@ -617,6 +626,10 @@ impl Builder<'_> {
                     format!("({label}) {text}")
                 })
             });
+            if unit.images.is_empty() {
+                figures.push((None, caption));
+                continue;
+            }
             let count = unit.images.len();
             for (index, image) in unit.images.into_iter().enumerate() {
                 let last = index + 1 == count;
@@ -912,7 +925,12 @@ fn figure_parts(s: &str) -> FigureParts {
                 let (inner_end, end) = env_end(s, g.end, env)?;
                 let inner = &s[g.end..inner_end];
                 let images = image_paths(inner);
-                (!images.is_empty()).then(|| {
+                // A minipage may also hold several sub-figures, or only the
+                // caption of the whole figure: then it is no sub-figure itself.
+                let is_unit = env != "minipage"
+                    || (!has_subfigures(inner)
+                        && (!images.is_empty() || count_drawings(inner) > 0));
+                is_unit.then(|| {
                     let caption = find_command(inner, "caption");
                     (FigureUnit { caption, images }, end)
                 })
@@ -958,7 +976,7 @@ fn figure_parts(s: &str) -> FigureParts {
                 rest.push_str(&s[copied..at]);
                 copied = end;
                 pos = end;
-                if !unit.images.is_empty() {
+                if !unit.images.is_empty() || unit.caption.is_some() {
                     units.push(unit);
                 }
             }
@@ -967,6 +985,17 @@ fn figure_parts(s: &str) -> FigureParts {
     }
     rest.push_str(&s[copied..]);
     FigureParts { units, rest }
+}
+
+fn has_subfigures(s: &str) -> bool {
+    [
+        "\\begin{subfigure",
+        "\\subfigure",
+        "\\subfloat",
+        "\\subcaptionbox",
+    ]
+    .iter()
+    .any(|start| s.contains(start))
 }
 
 fn image_paths(s: &str) -> Vec<String> {
