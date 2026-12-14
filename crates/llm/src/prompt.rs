@@ -27,6 +27,7 @@ const USER_HEADING: &str = "# User";
 const BUILTIN: &[(&str, &str)] = &[
     ("translate", include_str!("../prompts/translate.md")),
     ("review", include_str!("../prompts/review.md")),
+    ("terminology", include_str!("../prompts/terminology.md")),
 ];
 
 /// Errors loading or rendering a prompt.

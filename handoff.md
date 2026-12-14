@@ -18,10 +18,10 @@ The work follows the roadmap in `architecture.md` §13. Phase 0 (foundation) is 
 
 ## 2. Where I left off
 
-Session 11 fixed two importer limitations and added the Reviewer (careful mode), see §4. Session 10 connected the real LLMs: Claude, OpenAI, Gemini and Ollama, per translation mode, plus `translate_section` over MCP. Design and plan are in `docs/superpowers/`.
-- **Last full run, all green:** 277 tests pass; fmt, clippy (`-D warnings`) and `gen-schema --check` are clean.
+Session 11 fixed two importer limitations and added the Reviewer (careful mode) and the Terminology agent, see §4. Session 10 connected the real LLMs: Claude, OpenAI, Gemini and Ollama, per translation mode, plus `translate_section` over MCP. Design and plan are in `docs/superpowers/`.
+- **Last full run, all green:** 288 tests pass; fmt, clippy (`-D warnings`) and `gen-schema --check` are clean.
 - **Not tested yet: any real LLM.** Everything ran against a fake local server. Only the Windows keychain was tried for real, with a fake key.
-- **Committed and pushed** to `main`: session 10 and the importer fixes (`f991312`, `5fa94e1`). The Reviewer is committed too, as `feat(agents): add the Reviewer for careful mode`.
+- **Committed and pushed** to `main`: session 10 and the importer fixes (`f991312`, `5fa94e1`). The Reviewer is committed too (`7d0be04`). The Terminology agent is committed as `feat(agents): add the Terminology agent`.
 - **CI is green** on Ubuntu and Windows for `5fa94e1`. The real keychain on Linux is still untested.
 - **Phase 1 remaining, postponed by the user until everything is built:** one section translated with a real model, and the trial with Claude Desktop (§6, "After the build").
 
@@ -45,10 +45,11 @@ Session 11 fixed two importer limitations and added the Reviewer (careful mode),
 | `crates/core/src/arxiv/{mod,id,atom,client,extract}.rs` | arXiv import: IDs, Atom metadata, rate-limited client, safe unpack, main-file detection |
 | `crates/core/examples/import_arxiv.rs` | Manual check that uses the network: `cargo run -p paperz-core --example import_arxiv -- <data-dir> <ids...>` |
 | `crates/core/tests/*.rs`, `tests/snapshots/` | Tests for schema, store (incl. migration 0002), placeholder, latex, glossary, library, arxiv (incl. parse cache) and export; insta snapshot |
-| `crates/llm/{src,prompts,tests}` | `LlmProvider`, `MockProvider`, prompt loader, `translate.md`, `review.md` (version 1) |
+| `crates/llm/{src,prompts,tests}` | `LlmProvider`, `MockProvider`, prompt loader, `translate.md`, `review.md`, `terminology.md` (version 1) |
 | `crates/llm/src/{gateway,model,keys,prices,testing}.rs` | `GenaiProvider`, `ModelRef`, keychain, price table (checked 2026-12-14), fake HTTP server for tests |
 | `crates/core/src/settings.rs`, `crates/pipeline/src/config.rs` | `settings` rows; which model translates in which mode, `pipeline_for` |
 | `crates/mcp-server/src/cli.rs` | `set-key`, `set-model`, `set-ollama-url`, `show-config`, `delete-key` |
+| `crates/agents/src/terminology.rs`, `crates/pipeline/src/terminology.rs`, and `tests/terminology.rs` of both | Glossary suggestions for one part; for a whole paper |
 | `crates/agents/src/reviewer.rs`, `tests/reviewer.rs`, `crates/pipeline/tests/careful.rs` | Reviewer: issues plus corrected translation; careful mode |
 | `crates/agents/src/translator.rs`, `tests/translator.rs` | Translator: JSON output, placeholder check, retry, `needs_review` |
 | `crates/pipeline/src/lib.rs`, `tests/pipeline.rs` | `Pipeline::import_document`, `translate_section`, `translate_section_with_progress` (`TranslateEvent`) |
@@ -60,6 +61,7 @@ Session 11 fixed two importer limitations and added the Reviewer (careful mode),
 
 ## 4. What changed (session 11)
 
+- **Terminology agent:** `crates/agents/src/terminology.rs`, prompt `terminology.md` (version 1), `paperz_pipeline::terminology::propose_terms`, `config::terminology_for` (draft model). Terms are stored as `pending`; a term in the glossary with any status, also rejected, is not proposed again. Terms must occur in the text exactly as written, because the Translator matches them that way, so singular and plural are separate terms. Not an MCP tool: only the future UI calls it, and the user can approve terms only there.
 - **Reviewer, careful mode:** `crates/agents/src/reviewer.rs`, prompt `review.md` (version 1), `Pipeline::with_reviewer`; `config::pipeline_for` adds it in careful mode with the same model. Decisions: review and correction are one LLM call; a correction that fails the placeholder check after 2 retries leaves the translation as `needs_review`, uncached; a provider error during the review stops the section and saves nothing for that block, but its usage is recorded.
 - `BlockResult::Translated` has `issues`. The cache key and stored `prompt_version` name the Reviewer (`1+review1`), so earlier careful translations are not reused from the cache. No schema change, migration or new dependency.
 - Not tried with a real model: how often the Reviewer reports matters of taste, and whether its corrections are better, is unknown.
@@ -128,7 +130,7 @@ Session 11 fixed two importer limitations and added the Reviewer (careful mode),
 
 ## 6. The next step
 
-1. Backend, remaining parts: Terminology (phase 4), then the PDF parser sidecar with its MCP client (phase 2). The user agreed to this order. Without real translations, build the agents against `MockProvider` and expect to tune their prompts later.
+1. Backend, remaining part: the PDF parser sidecar with its MCP client (phase 2), agreed with the user. The prompts of the Reviewer and Terminology will need tuning after the first real runs.
 2. UI (phase 3): also show the set-aside translations.
 
 **After the build: try the real connections, with the user**

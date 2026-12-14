@@ -5,7 +5,10 @@
 
 use std::sync::Arc;
 
-use paperz_agents::{Reviewer, ReviewerConfig, Translator, TranslatorConfig, TranslatorError};
+use paperz_agents::{
+    Reviewer, ReviewerConfig, Terminology, TerminologyConfig, Translator, TranslatorConfig,
+    TranslatorError,
+};
 use paperz_core::library::Library;
 use paperz_core::settings;
 use paperz_core::store::Store;
@@ -74,13 +77,12 @@ pub async fn set_ollama_url(store: &Store, url: &str) -> Result<(), ConfigError>
     Ok(settings::set(store, OLLAMA_URL, &normalize_base_url(url)?).await?)
 }
 
-/// A pipeline that translates with the model and key the user set for `mode`.
-/// In careful mode the same model also reviews each translation.
-pub async fn pipeline_for(
+/// The model the user set for `mode`, and its provider with the user's key.
+async fn provider_for(
     library: &Library,
     keys: &Arc<dyn KeyStore>,
     mode: TranslationMode,
-) -> Result<Pipeline<Arc<GenaiProvider>>, ConfigError> {
+) -> Result<(ModelRef, GenaiProvider), ConfigError> {
     let store = library.store();
     let model = model(store, mode)
         .await?
@@ -96,6 +98,29 @@ pub async fn pipeline_for(
             .map_err(|_| ConfigError::Interrupted)??;
         GenaiProvider::new(kind, key, None)?
     };
+    Ok((model, provider))
+}
+
+/// The Terminology agent, with the (cheaper) model the user set for drafts.
+pub async fn terminology_for(
+    library: &Library,
+    keys: &Arc<dyn KeyStore>,
+) -> Result<Terminology<GenaiProvider>, ConfigError> {
+    let (model, provider) = provider_for(library, keys, TranslationMode::Draft).await?;
+    Ok(Terminology::new(
+        provider,
+        TerminologyConfig::new(model.name()),
+    )?)
+}
+
+/// A pipeline that translates with the model and key the user set for `mode`.
+/// In careful mode the same model also reviews each translation.
+pub async fn pipeline_for(
+    library: &Library,
+    keys: &Arc<dyn KeyStore>,
+    mode: TranslationMode,
+) -> Result<Pipeline<Arc<GenaiProvider>>, ConfigError> {
+    let (model, provider) = provider_for(library, keys, mode).await?;
     let provider = Arc::new(provider);
     let translator = Translator::new(
         Arc::clone(&provider),

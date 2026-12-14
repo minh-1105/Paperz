@@ -15,6 +15,7 @@
 //!    With a Reviewer (careful mode), it corrects the translation before that.
 
 pub mod config;
+pub mod terminology;
 
 use std::collections::BTreeSet;
 
@@ -394,8 +395,9 @@ impl<P: LlmProvider> Pipeline<P> {
             "translated"
         );
         if outcome.attempts > 0 {
-            self.record_usage(
-                doc,
+            record_usage(
+                self.store(),
+                &doc.doc_id,
                 self.translator.provider_name(),
                 &config.model,
                 &outcome.model,
@@ -461,8 +463,9 @@ impl<P: LlmProvider> Pipeline<P> {
             issues = review.issues.len(),
             "reviewed"
         );
-        self.record_usage(
-            doc,
+        record_usage(
+            self.store(),
+            &doc.doc_id,
             reviewer.provider_name(),
             &reviewer.config().model,
             &review.model,
@@ -476,34 +479,6 @@ impl<P: LlmProvider> Pipeline<P> {
         Ok(review.issues)
     }
 
-    /// Records the tokens and, if the price of the model is known, the estimated cost.
-    async fn record_usage(
-        &self,
-        doc: &Document,
-        provider: &str,
-        configured: &str,
-        answered_by: &str,
-        usage: &Usage,
-    ) -> Result<(), PipelineError> {
-        let cost_usd = provider.parse::<ProviderKind>().ok().and_then(|kind| {
-            prices::cost_usd(kind, configured, usage)
-                .or_else(|| prices::cost_usd(kind, answered_by, usage))
-        });
-        library::record_usage(
-            self.store(),
-            &UsageRecord {
-                provider,
-                model: answered_by,
-                input_tokens: usage.input_tokens,
-                output_tokens: usage.output_tokens,
-                cost_usd,
-                doc_id: Some(&doc.doc_id),
-            },
-        )
-        .await?;
-        Ok(())
-    }
-
     async fn save(
         &self,
         translation: &MachineTranslation<'_>,
@@ -512,6 +487,34 @@ impl<P: LlmProvider> Pipeline<P> {
         let confirmed = options.retranslate && options.user_confirmed_overwrite;
         Ok(library::save_machine_translation(self.store(), translation, confirmed).await?)
     }
+}
+
+/// Records the tokens and, if the price of the model is known, the estimated cost.
+/// `configured` is the model asked for, `answered_by` the one the provider reported.
+async fn record_usage(
+    store: &Store,
+    doc_id: &str,
+    provider: &str,
+    configured: &str,
+    answered_by: &str,
+    usage: &Usage,
+) -> Result<(), LibraryError> {
+    let cost_usd = provider.parse::<ProviderKind>().ok().and_then(|kind| {
+        prices::cost_usd(kind, configured, usage)
+            .or_else(|| prices::cost_usd(kind, answered_by, usage))
+    });
+    library::record_usage(
+        store,
+        &UsageRecord {
+            provider,
+            model: answered_by,
+            input_tokens: usage.input_tokens,
+            output_tokens: usage.output_tokens,
+            cost_usd,
+            doc_id: Some(doc_id),
+        },
+    )
+    .await
 }
 
 fn qualified(provider: &str, model: &str) -> String {
