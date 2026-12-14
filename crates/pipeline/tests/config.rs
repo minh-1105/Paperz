@@ -7,7 +7,9 @@ use paperz_core::library::{self, Library};
 use paperz_core::schema::{Block, Document, SCHEMA_VERSION, Section, Source, SourceKind};
 use paperz_core::translation::TranslationMode::{Careful, Draft};
 use paperz_llm::testing::{FakeResponse, FakeServer};
-use paperz_llm::{GenaiProvider, KeyStore, LlmError, MemoryKeys, ModelRef, ProviderKind};
+use paperz_llm::{
+    GenaiProvider, KeyStore, LlmError, LlmProvider, MemoryKeys, ModelRef, ProviderKind,
+};
 use paperz_pipeline::config::{self, ConfigError};
 use paperz_pipeline::{BlockResult, Pipeline, TranslateOptions};
 use serde_json::json;
@@ -57,7 +59,7 @@ fn model(text: &str) -> ModelRef {
     text.parse().unwrap_or_else(|e| panic!("{e}"))
 }
 
-async fn translate(pipeline: &Pipeline<GenaiProvider>) -> BlockResult {
+async fn translate<P: LlmProvider>(pipeline: &Pipeline<P>) -> BlockResult {
     let options = TranslateOptions {
         retranslate: true,
         ..TranslateOptions::default()
@@ -126,6 +128,39 @@ async fn each_mode_uses_its_own_model() {
         .await
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(careful.model_id(), "anthropic::claude-opus-5-5");
+}
+
+#[tokio::test]
+async fn only_careful_mode_reviews() {
+    const CORRECTED: &str = r#"{"issues": [{"kind": "language", "explanation": "x"}],
+        "corrected_translation": "Chào bạn."}"#;
+    let (_dir, library) = open().await;
+    let store = library.store();
+    let keys: Arc<dyn KeyStore> = Arc::new(MemoryKeys::default());
+    let server = FakeServer::start([
+        FakeResponse::ollama(ANSWER),
+        FakeResponse::ollama(ANSWER),
+        FakeResponse::ollama(CORRECTED),
+    ])
+    .await;
+    config::set_ollama_url(store, server.url())
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    for (mode, calls, text) in [(Draft, 1, "Xin chào."), (Careful, 3, "Chào bạn.")] {
+        config::set_model(store, mode, &model("ollama::tiny"))
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+        let pipeline = config::pipeline_for(&library, &keys, mode)
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+        translate(&pipeline).await;
+        assert_eq!(server.requests().len(), calls);
+        let saved = library::get_translation(store, DOC_ID, "s1.b1")
+            .await
+            .unwrap_or_else(|e| panic!("{e}"))
+            .map(|t| t.text);
+        assert_eq!(saved.as_deref(), Some(text));
+    }
 }
 
 #[tokio::test]

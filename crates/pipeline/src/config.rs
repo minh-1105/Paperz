@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use paperz_agents::{Translator, TranslatorConfig, TranslatorError};
+use paperz_agents::{Reviewer, ReviewerConfig, Translator, TranslatorConfig, TranslatorError};
 use paperz_core::library::Library;
 use paperz_core::settings;
 use paperz_core::store::Store;
@@ -75,11 +75,12 @@ pub async fn set_ollama_url(store: &Store, url: &str) -> Result<(), ConfigError>
 }
 
 /// A pipeline that translates with the model and key the user set for `mode`.
+/// In careful mode the same model also reviews each translation.
 pub async fn pipeline_for(
     library: &Library,
     keys: &Arc<dyn KeyStore>,
     mode: TranslationMode,
-) -> Result<Pipeline<GenaiProvider>, ConfigError> {
+) -> Result<Pipeline<Arc<GenaiProvider>>, ConfigError> {
     let store = library.store();
     let model = model(store, mode)
         .await?
@@ -95,6 +96,16 @@ pub async fn pipeline_for(
             .map_err(|_| ConfigError::Interrupted)??;
         GenaiProvider::new(kind, key, None)?
     };
-    let translator = Translator::new(provider, TranslatorConfig::new(model.name(), mode))?;
-    Ok(Pipeline::new(library.clone(), translator))
+    let provider = Arc::new(provider);
+    let translator = Translator::new(
+        Arc::clone(&provider),
+        TranslatorConfig::new(model.name(), mode),
+    )?;
+    let pipeline = Pipeline::new(library.clone(), translator);
+    Ok(match mode {
+        TranslationMode::Draft => pipeline,
+        TranslationMode::Careful => {
+            pipeline.with_reviewer(Reviewer::new(provider, ReviewerConfig::new(model.name()))?)
+        }
+    })
 }

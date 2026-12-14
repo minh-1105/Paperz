@@ -24,7 +24,10 @@ const SYSTEM_HEADING: &str = "# System";
 const USER_HEADING: &str = "# User";
 
 /// The prompts shipped with the app: `(name, file content)`.
-const BUILTIN: &[(&str, &str)] = &[("translate", include_str!("../prompts/translate.md"))];
+const BUILTIN: &[(&str, &str)] = &[
+    ("translate", include_str!("../prompts/translate.md")),
+    ("review", include_str!("../prompts/review.md")),
+];
 
 /// Errors loading or rendering a prompt.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

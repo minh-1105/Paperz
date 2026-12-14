@@ -12,12 +12,15 @@
 //! 2. Cache lookup by [`TranslationKeyParts`]; a hit is saved without calling the LLM.
 //! 3. Otherwise the Translator runs; its usage is recorded, a translation that passed
 //!    every check is cached, and any translation text is saved with its status.
+//!    With a Reviewer (careful mode), it corrects the translation before that.
 
 pub mod config;
 
 use std::collections::BTreeSet;
 
-use paperz_agents::{TranslationContext, Translator, TranslatorError};
+use paperz_agents::{
+    ReviewIssue, Reviewer, TranslationContext, TranslationOutcome, Translator, TranslatorError,
+};
 use paperz_core::cache::{self, TranslationKeyParts};
 use paperz_core::carry_over::CarryOver;
 use paperz_core::glossary::storage::{self as glossary_storage, GlossaryError};
@@ -69,6 +72,9 @@ pub enum BlockResult {
         from_cache: bool,
         /// LLM calls made; `0` for cache hits and text with nothing to translate.
         attempts: u32,
+        /// What the Reviewer found (careful mode): corrected if `status` is `ok`,
+        /// still in the translation if it is `needs_review`.
+        issues: Vec<ReviewIssue>,
     },
     /// The block already has a machine translation and `retranslate` was not set.
     AlreadyTranslated,
@@ -132,11 +138,12 @@ impl<F: FnMut(TranslateEvent)> Progress<F> {
     }
 }
 
-/// The pipeline over one library and one Translator.
+/// The pipeline over one library, one Translator and, in careful mode, a Reviewer.
 #[derive(Debug)]
 pub struct Pipeline<P> {
     library: Library,
     translator: Translator<P>,
+    reviewer: Option<Reviewer<P>>,
 }
 
 impl<P: LlmProvider> Pipeline<P> {
@@ -144,7 +151,15 @@ impl<P: LlmProvider> Pipeline<P> {
         Self {
             library,
             translator,
+            reviewer: None,
         }
+    }
+
+    /// Has `reviewer` check every new translation before it is saved.
+    #[must_use]
+    pub fn with_reviewer(mut self, reviewer: Reviewer<P>) -> Self {
+        self.reviewer = Some(reviewer);
+        self
     }
 
     pub fn library(&self) -> &Library {
@@ -162,19 +177,31 @@ impl<P: LlmProvider> Pipeline<P> {
     /// The configured model as `<provider>::<model>`: part of the cache key, because two
     /// providers can use the same model name.
     pub fn model_id(&self) -> String {
-        self.qualified(&self.translator.config().model)
+        qualified(
+            self.translator.provider_name(),
+            &self.translator.config().model,
+        )
     }
 
-    fn qualified(&self, model: &str) -> String {
-        format!("{}::{model}", self.translator.provider_name())
+    /// The prompt versions a translation is made with, e.g. `1` or `1+review1`.
+    fn prompt_version(&self) -> String {
+        let translate = self.translator.prompt_version();
+        match &self.reviewer {
+            Some(reviewer) => format!("{translate}+review{}", reviewer.prompt_version()),
+            None => translate.to_owned(),
+        }
     }
 
-    /// The estimated cost, if the price of the model is known.
-    fn cost_usd(&self, answered_by: &str, usage: &Usage) -> Option<f64> {
-        let provider: ProviderKind = self.translator.provider_name().parse().ok()?;
-        let configured = &self.translator.config().model;
-        prices::cost_usd(provider, configured, usage)
-            .or_else(|| prices::cost_usd(provider, answered_by, usage))
+    /// Every model a translation depends on, for the cache key.
+    fn cache_model_id(&self) -> String {
+        let model = self.model_id();
+        match &self.reviewer {
+            Some(r) => {
+                let reviewer = qualified(r.provider_name(), &r.config().model);
+                format!("{model}+{reviewer}")
+            }
+            None => model,
+        }
     }
 
     /// Saves a parsed Document (`document.json` plus paper and block rows).
@@ -320,12 +347,13 @@ impl<P: LlmProvider> Pipeline<P> {
 
         let config = self.translator.config();
         let model_id = self.model_id();
-        let prompt_version = self.translator.prompt_version();
+        let prompt_version = self.prompt_version();
+        let prompt_version = prompt_version.as_str();
         let snapshot = glossary::snapshot_hash(terms, ctx.introduced_terms);
         let key = TranslationKeyParts {
             source_text: text,
             glossary_snapshot_hash: &snapshot,
-            model_id: &model_id,
+            model_id: &self.cache_model_id(),
             prompt_version,
             mode: config.mode,
         }
@@ -352,12 +380,13 @@ impl<P: LlmProvider> Pipeline<P> {
                     status: TranslationStatus::Ok,
                     from_cache: true,
                     attempts: 0,
+                    issues: Vec::new(),
                 },
                 SaveOutcome::KeptHuman => BlockResult::KeptHuman,
             });
         }
 
-        let outcome = self.translator.translate_text(text, ctx).await?;
+        let mut outcome = self.translator.translate_text(text, ctx).await?;
         tracing::info!(
             block_id,
             attempts = outcome.attempts,
@@ -365,19 +394,16 @@ impl<P: LlmProvider> Pipeline<P> {
             "translated"
         );
         if outcome.attempts > 0 {
-            library::record_usage(
-                self.store(),
-                &UsageRecord {
-                    provider: self.translator.provider_name(),
-                    model: &outcome.model,
-                    input_tokens: outcome.usage.input_tokens,
-                    output_tokens: outcome.usage.output_tokens,
-                    cost_usd: self.cost_usd(&outcome.model, &outcome.usage),
-                    doc_id: Some(&doc.doc_id),
-                },
+            self.record_usage(
+                doc,
+                self.translator.provider_name(),
+                &config.model,
+                &outcome.model,
+                &outcome.usage,
             )
             .await?;
         }
+        let issues = self.review(doc, block_id, text, ctx, &mut outcome).await?;
         let Some(translated) = outcome.text.as_deref() else {
             return Ok(BlockResult::Failed {
                 problems: outcome.problems,
@@ -392,7 +418,7 @@ impl<P: LlmProvider> Pipeline<P> {
                     doc_id: &doc.doc_id,
                     block_id,
                     text: translated,
-                    model: &self.qualified(&outcome.model),
+                    model: &qualified(self.translator.provider_name(), &outcome.model),
                     prompt_version,
                     mode: outcome.mode,
                     status: outcome.status,
@@ -405,9 +431,77 @@ impl<P: LlmProvider> Pipeline<P> {
                 status: outcome.status,
                 from_cache: false,
                 attempts: outcome.attempts,
+                issues,
             },
             SaveOutcome::KeptHuman => BlockResult::KeptHuman,
         })
+    }
+
+    /// Runs the Reviewer, if there is one, on a translation that passed every check,
+    /// and puts its result into `outcome`. Returns the issues it found.
+    async fn review(
+        &self,
+        doc: &Document,
+        block_id: &str,
+        source: &str,
+        ctx: &TranslationContext<'_>,
+        outcome: &mut TranslationOutcome,
+    ) -> Result<Vec<ReviewIssue>, PipelineError> {
+        let (Some(reviewer), Some(translated)) = (&self.reviewer, outcome.text.as_deref()) else {
+            return Ok(Vec::new());
+        };
+        if outcome.status != TranslationStatus::Ok || outcome.attempts == 0 {
+            return Ok(Vec::new());
+        }
+        let review = reviewer.review(source, translated, ctx).await?;
+        tracing::info!(
+            block_id,
+            attempts = review.attempts,
+            status = review.status.as_str(),
+            issues = review.issues.len(),
+            "reviewed"
+        );
+        self.record_usage(
+            doc,
+            reviewer.provider_name(),
+            &reviewer.config().model,
+            &review.model,
+            &review.usage,
+        )
+        .await?;
+        outcome.text = Some(review.text);
+        outcome.status = review.status;
+        outcome.attempts += review.attempts;
+        outcome.problems = review.problems;
+        Ok(review.issues)
+    }
+
+    /// Records the tokens and, if the price of the model is known, the estimated cost.
+    async fn record_usage(
+        &self,
+        doc: &Document,
+        provider: &str,
+        configured: &str,
+        answered_by: &str,
+        usage: &Usage,
+    ) -> Result<(), PipelineError> {
+        let cost_usd = provider.parse::<ProviderKind>().ok().and_then(|kind| {
+            prices::cost_usd(kind, configured, usage)
+                .or_else(|| prices::cost_usd(kind, answered_by, usage))
+        });
+        library::record_usage(
+            self.store(),
+            &UsageRecord {
+                provider,
+                model: answered_by,
+                input_tokens: usage.input_tokens,
+                output_tokens: usage.output_tokens,
+                cost_usd,
+                doc_id: Some(&doc.doc_id),
+            },
+        )
+        .await?;
+        Ok(())
     }
 
     async fn save(
@@ -418,6 +512,10 @@ impl<P: LlmProvider> Pipeline<P> {
         let confirmed = options.retranslate && options.user_confirmed_overwrite;
         Ok(library::save_machine_translation(self.store(), translation, confirmed).await?)
     }
+}
+
+fn qualified(provider: &str, model: &str) -> String {
+    format!("{provider}::{model}")
 }
 
 /// How many units of `section` are translated: its heading, if any, and its blocks.

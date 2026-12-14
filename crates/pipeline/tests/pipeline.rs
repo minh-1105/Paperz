@@ -152,6 +152,7 @@ fn translated(from_cache: bool, attempts: u32) -> BlockResult {
         status: TranslationStatus::Ok,
         from_cache,
         attempts,
+        issues: vec![],
     }
 }
 
@@ -322,6 +323,7 @@ async fn rejected_translation_is_saved_for_review_but_not_cached() {
                     status: TranslationStatus::NeedsReview,
                     from_cache: false,
                     attempts: 3,
+                    issues: vec![],
                 }
             )
         ]
@@ -588,7 +590,8 @@ async fn progress_events_serialize_for_the_ui_and_the_future_is_send() {
                         "result": "translated",
                         "status": "ok",
                         "from_cache": false,
-                        "attempts": 1
+                        "attempts": 1,
+                        "issues": []
                     }
                 }
             }),

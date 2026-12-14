@@ -286,6 +286,10 @@ async fn translates_a_section_and_keeps_human_edits() {
             translation("Phương pháp"),
             translation("Chúng tôi đo ⟦M2⟧."),
             translation("Cách làm"),
+            FakeResponse::ollama(
+                r#"{"issues": [{"kind": "wrong_term", "explanation": "Sai thuật ngữ."}],
+                    "corrected_translation": "Phương pháp nghiên cứu"}"#,
+            ),
         ],
     )
     .await;
@@ -312,6 +316,10 @@ async fn translates_a_section_and_keeps_human_edits() {
         json!({"doc_id": doc_id, "section_id": "s2", "mode": "careful", "retranslate": true});
     let out = f.call("translate_section", args).await;
     assert_eq!(out["blocks"][0]["result"]["result"], "translated");
+    assert_eq!(
+        out["blocks"][0]["result"]["issues"][0]["kind"],
+        "wrong_term"
+    );
     assert_eq!(out["blocks"][1]["result"]["result"], "kept_human");
     let text: String = sqlx::query_scalar("SELECT text FROM translations WHERE block_id = 's2.b1'")
         .fetch_one(f.library.store().pool())

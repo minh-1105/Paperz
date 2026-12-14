@@ -1,4 +1,4 @@
-# Handoff — PaperZ (2026-12-14, end of session 11)
+# Handoff — PaperZ (2026-12-14, session 11)
 
 ## 1. Goal
 
@@ -12,17 +12,18 @@ The work follows the roadmap in `architecture.md` §13. Phase 0 (foundation) is 
 **Standing instructions from the user:**
 - Real LLM providers are allowed since session 10. Tests still never call one.
 - Finish the backend first, then build the UI (user's decision, 2026-12-14).
+- **Build everything first, then try real connections** (user's decision, 2026-12-14): the real-model translation and the Claude Desktop trial wait until the build is finished. Do not ask for a key or a model before that.
 - **Ask before each commit and push.** No `Co-Authored-By: Claude` line in commits. The first commit, `0e50dda`, is on `origin/main`.
 - Ask before adding new or large dependencies.
 
 ## 2. Where I left off
 
-Session 11 fixed two importer limitations (see §4). Session 10 connected the real LLMs: Claude, OpenAI, Gemini and Ollama, per translation mode, plus `translate_section` over MCP. Design and plan are in `docs/superpowers/`.
-- **Last full run, all green:** 263 tests pass; fmt, clippy (`-D warnings`) and `gen-schema --check` are clean.
+Session 11 fixed two importer limitations and added the Reviewer (careful mode), see §4. Session 10 connected the real LLMs: Claude, OpenAI, Gemini and Ollama, per translation mode, plus `translate_section` over MCP. Design and plan are in `docs/superpowers/`.
+- **Last full run, all green:** 277 tests pass; fmt, clippy (`-D warnings`) and `gen-schema --check` are clean.
 - **Not tested yet: any real LLM.** Everything ran against a fake local server. Only the Windows keychain was tried for real, with a fake key.
-- **Committed and pushed** to `main` with the user's approval: sessions 10 and 11, as two commits.
-- **Check the GitHub CI** of the latest push, Linux above all (`keyring` uses the Secret Service there). Local runs were on Windows only.
-- **Phase 1 remaining:** one section translated with a real model, and the trial with Claude Desktop. Both need the user's key or a local model.
+- **Committed and pushed** to `main`: session 10 and the importer fixes (`f991312`, `5fa94e1`). The Reviewer is committed too, as `feat(agents): add the Reviewer for careful mode`.
+- **CI is green** on Ubuntu and Windows for `5fa94e1`. The real keychain on Linux is still untested.
+- **Phase 1 remaining, postponed by the user until everything is built:** one section translated with a real model, and the trial with Claude Desktop (§6, "After the build").
 
 ## 3. Files
 
@@ -44,10 +45,11 @@ Session 11 fixed two importer limitations (see §4). Session 10 connected the re
 | `crates/core/src/arxiv/{mod,id,atom,client,extract}.rs` | arXiv import: IDs, Atom metadata, rate-limited client, safe unpack, main-file detection |
 | `crates/core/examples/import_arxiv.rs` | Manual check that uses the network: `cargo run -p paperz-core --example import_arxiv -- <data-dir> <ids...>` |
 | `crates/core/tests/*.rs`, `tests/snapshots/` | Tests for schema, store (incl. migration 0002), placeholder, latex, glossary, library, arxiv (incl. parse cache) and export; insta snapshot |
-| `crates/llm/{src,prompts,tests}` | `LlmProvider`, `MockProvider`, prompt loader, `translate.md` (version 1) |
+| `crates/llm/{src,prompts,tests}` | `LlmProvider`, `MockProvider`, prompt loader, `translate.md`, `review.md` (version 1) |
 | `crates/llm/src/{gateway,model,keys,prices,testing}.rs` | `GenaiProvider`, `ModelRef`, keychain, price table (checked 2026-12-14), fake HTTP server for tests |
 | `crates/core/src/settings.rs`, `crates/pipeline/src/config.rs` | `settings` rows; which model translates in which mode, `pipeline_for` |
 | `crates/mcp-server/src/cli.rs` | `set-key`, `set-model`, `set-ollama-url`, `show-config`, `delete-key` |
+| `crates/agents/src/reviewer.rs`, `tests/reviewer.rs`, `crates/pipeline/tests/careful.rs` | Reviewer: issues plus corrected translation; careful mode |
 | `crates/agents/src/translator.rs`, `tests/translator.rs` | Translator: JSON output, placeholder check, retry, `needs_review` |
 | `crates/pipeline/src/lib.rs`, `tests/pipeline.rs` | `Pipeline::import_document`, `translate_section`, `translate_section_with_progress` (`TranslateEvent`) |
 | `crates/mcp-server/src/{main,server,tests}.rs`, `tests/stdio.rs` | MCP server over `rmcp`: tools, tests through an in-memory client, smoke test of the real binary |
@@ -58,6 +60,9 @@ Session 11 fixed two importer limitations (see §4). Session 10 connected the re
 
 ## 4. What changed (session 11)
 
+- **Reviewer, careful mode:** `crates/agents/src/reviewer.rs`, prompt `review.md` (version 1), `Pipeline::with_reviewer`; `config::pipeline_for` adds it in careful mode with the same model. Decisions: review and correction are one LLM call; a correction that fails the placeholder check after 2 retries leaves the translation as `needs_review`, uncached; a provider error during the review stops the section and saves nothing for that block, but its usage is recorded.
+- `BlockResult::Translated` has `issues`. The cache key and stored `prompt_version` name the Reviewer (`1+review1`), so earlier careful translations are not reused from the cache. No schema change, migration or new dependency.
+- Not tried with a real model: how often the Reviewer reports matters of taste, and whether its corrections are better, is unknown.
 - **Authors:** names separated by commas or "and" are split (`crates/core/src/latex/names.rs`), only if every piece looks like a full name; otherwise the line stays whole. Suffixes (`Jr.`, `PhD`) stay with the name; a list ending in a comma goes on in the next line; `\textsuperscript` marks are dropped.
 - **Sub-figures without an image** (drawings) keep their caption as a figure block without an asset. Sub-figures inside a `minipage` each keep theirs.
 - `latex::PARSER_VERSION` is now `"3"`. No schema, prompt or dependency change.
@@ -109,7 +114,7 @@ Session 11 fixed two importer limitations (see §4). Session 10 connected the re
 - arXiv `2506.01266` was rejected as a fixture (offensive example text); `2406.00682` has no tar source.
 - **Open limitations:**
   - **Ollama context size:** `genai` 0.7.7 cannot send `num_ctx`, so Ollama may cut a long prompt without an error. Set `OLLAMA_CONTEXT_LENGTH` or use a Modelfile.
-  - `careful` only selects the other model until the Reviewer exists (phase 4).
+  - Review issues are returned to the caller but not stored, so the UI cannot show later why a block is `needs_review` (that needs a migration).
   - `set-key` shows the key in the terminal as it is pasted.
   - Costs are estimates: no caching discounts, and unlisted models have no cost. Prices in `prices.rs` must be updated by hand.
   - **Re-import while a section is being translated:** the running translation still saves under the old block IDs, so it can land on another text. `mcp-server` prevents this with a lock; the app must too, and nothing guards two processes.
@@ -123,17 +128,20 @@ Session 11 fixed two importer limitations (see §4). Session 10 connected the re
 
 ## 6. The next step
 
-1. If the CI of the latest push is red, fix it first.
-2. With the user, translate one section with a real model. They run `set-key` in their own terminal; a key must never be pasted into the chat:
+1. Backend, remaining parts: Terminology (phase 4), then the PDF parser sidecar with its MCP client (phase 2). The user agreed to this order. Without real translations, build the agents against `MockProvider` and expect to tune their prompts later.
+2. UI (phase 3): also show the set-aside translations.
+
+**After the build: try the real connections, with the user**
+
+1. The user runs these in their own terminal; a key must never be pasted into the chat:
    ```
-   mcp-server set-key anthropic                 # skip for Ollama
-   mcp-server set-model draft <provider>::<model> --data-dir <dir>
-   mcp-server show-config --data-dir <dir>
+   cargo run -p mcp-server -- set-key anthropic     # skip for Ollama
+   cargo run -p mcp-server -- set-model draft <provider>::<model> --data-dir <dir>
+   cargo run -p mcp-server -- show-config --data-dir <dir>
    ```
-   Look at the translation quality, the `needs_review` rate and `llm_usage`. Ollama was not running on this machine when last checked.
+   For Ollama: start it and set `OLLAMA_CONTEXT_LENGTH` high enough, or long prompts are cut without an error.
+2. Import a short paper and translate one section. Look at the translation quality, the `needs_review` rate and the cost in `llm_usage`. A paid model bills the user's account.
 3. The trial with Claude Desktop. That ends phase 1.
-4. Then, backend before UI: Reviewer and Terminology once real translations show what they must catch. My suggestion, not yet confirmed by the user: leave the PDF parser until after a first minimal UI.
-5. UI (phase 3): also show the set-aside translations.
 
 **Design notes:**
 - `LlmProvider` cannot be used as a `dyn` trait object; `GenaiProvider` covers every real provider with one type.

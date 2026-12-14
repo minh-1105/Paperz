@@ -164,13 +164,14 @@ Block → [Cache lookup] ─hit─► return result
      ├─ error → retry (at most 2 times) → still failing: mark `needs_review`
      └─ ok
            ▼
-   (optional, mode=careful) Reviewer agent
+   (mode=careful) Reviewer agent → corrected translation, checked the same way
+     └─ no usable answer after 2 retries → keep the translation, mark `needs_review`
            ▼
    Save to DB + cache → UI (event `translate://block`)
 ```
 
 - **Progress:** `translate://block` carries `TranslateEvent` (`section_started`, `block_started`, `block_finished`) from `Pipeline::translate_section_with_progress` (§6.3a).
-- **Cache key:** `sha256(source_text + glossary_snapshot_hash + model_id + prompt_version + mode)`. `model_id` is `<provider>::<model>`, because two providers can use the same model name.
+- **Cache key:** `sha256(source_text + glossary_snapshot_hash + model_id + prompt_version + mode)`. `model_id` is `<provider>::<model>`, because two providers can use the same model name. With a Reviewer, `model_id` and `prompt_version` also name its model and prompt (`1+review1`).
 - **Section headings** are translated like blocks, with the same prompt, as the first unit of their section. A heading has no block in the Document schema; its translation is stored under the ID `<section_id>.h` (`Section::heading_id`, e.g. `s3.h`), which has a `heading` row in `blocks`. Untitled sections have none. Headings may contain placeholders (`Effect of ⟦M11⟧`), which are checked like any other text.
 - **On-demand translation:** only translate the section the user is viewing or selects; do not translate the whole paper on import.
 - **Two modes:** `draft` uses a cheap or local model and skips the Reviewer. `careful` uses a strong model and goes through the Reviewer.
@@ -229,17 +230,19 @@ See section 7.
 
 **Translator (implemented, phase 1):** `Translator<P: LlmProvider>` with the `translate` prompt. Per block it selects the approved glossary terms that occur in the text (`core::glossary::relevant`, whole-word, case-insensitive), marks terms not yet in `introduced_terms` as first mentions, and asks for JSON `{"translation": "…"}` (`TranslatorOutput`, unknown fields rejected). Each answer is parsed and run through `placeholder::check`; a rejected answer is retried with the problems sent back as a follow-up user message, at most `max_retries` (default 2) times, then the outcome is `needs_review` with the last parsed text kept for the user. Provider errors are returned, not retried. Text with nothing but placeholders, digits and punctuation is returned unchanged without an LLM call. `equation`/`code` blocks and figures without captions return `NotTranslatable`.
 
+**Reviewer (implemented, phase 4):** `Reviewer<P: LlmProvider>` with the `review` prompt, used in careful mode. It gets the source, the translation, the relevant glossary terms, the title, the section heading and the previous paragraph, and answers in one call with JSON `{"issues": [{"kind", "explanation"}], "corrected_translation"}` (`ReviewerOutput`). Kinds: `wrong_meaning`, `omission`, `addition`, `wrong_term`, `language`. No issues means approved, and the translation stays as it is. With issues, the correction must differ from the translation and pass `placeholder::check`; otherwise the answer is retried like the Translator's. If no answer is usable, the original translation is kept with status `needs_review`. Issues are returned in `BlockResult`, not stored.
+
 ### 6.3a `crates/pipeline` (`paperz-pipeline`)
-Orchestrates import → translate → save, independent of Tauri (decision D9). `Pipeline` wraps a `Library` and a `Translator`. `Pipeline::import_document` writes `document.json` plus the paper and block rows. `Pipeline::translate_section(doc_id, section_id, options)` loads the Document and the approved glossary, then translates one section on demand: its heading first (unit ID `<section_id>.h`, context `previous_paragraph = (none)`), then its blocks. Per translatable unit:
+Orchestrates import → translate → save, independent of Tauri (decision D9). `Pipeline` wraps a `Library`, a `Translator` and, through `with_reviewer`, an optional `Reviewer`. `Pipeline::import_document` writes `document.json` plus the paper and block rows. `Pipeline::translate_section(doc_id, section_id, options)` loads the Document and the approved glossary, then translates one section on demand: its heading first (unit ID `<section_id>.h`, context `previous_paragraph = (none)`), then its blocks. Per translatable unit:
 1. A human translation is kept unless `retranslate` and `user_confirmed_overwrite` are both set; a machine translation is skipped unless `retranslate` is set.
 2. Cache lookup (§5.2 key; the glossary part is `glossary::snapshot_hash` over the terms sent with the block and their first-mention flags). A hit is saved without an LLM call.
-3. Otherwise the Translator runs. Usage goes to `llm_usage` (one row per block, summed over retries); a translation that passed every check is cached; any translation text is saved with its status (`needs_review` included). If no answer parsed, nothing is saved.
+3. Otherwise the Translator runs, then the Reviewer if there is one and the translation passed every check. Usage goes to `llm_usage` (one row per block and agent, summed over retries); a translation that passed every check is cached; any translation text is saved with its status (`needs_review` included). If no answer parsed, nothing is saved.
 
 A term counts as introduced once it occurs in any earlier heading or block of the paper (by source text, translated or not), so the first-mention form and cache keys do not depend on the order sections are translated in. Context sent: title, the Abstract section's text, the section heading, and the previous translatable block in paper order. Provider errors stop the section; blocks already saved stay saved.
 
 `translate_section_with_progress` does the same and calls back with a `TranslateEvent` as work proceeds: `SectionStarted { total }`, then per unit `BlockStarted { index, block_id }` and `BlockFinished { index, report }`, the latter only after the translation is saved. The callback runs inline and must not block. The caller knows the paper and section, so events do not repeat them.
 
-`config` reads which LLM to use: the `settings` rows `llm.model.draft`, `llm.model.careful` (both `<provider>::<model>`, no default) and `llm.ollama.base_url`. `config::pipeline_for(library, keys, mode)` builds the pipeline for a mode. Until the Reviewer exists, `careful` only selects the other model.
+`config` reads which LLM to use: the `settings` rows `llm.model.draft`, `llm.model.careful` (both `<provider>::<model>`, no default) and `llm.ollama.base_url`. `config::pipeline_for(library, keys, mode)` builds the pipeline for a mode. In careful mode the same model also runs the Reviewer.
 
 ### 6.4 `crates/mcp-server`
 See section 8. Run as `mcp-server --data-dir <dir>` (or with `PAPERZ_DATA_DIR`); `<dir>` is the app data directory of section 9. Logs go to stderr; crates that see API keys or paper text (`genai`, `reqwest`, `hyper`, `h2`) are silenced whatever `RUST_LOG` says.

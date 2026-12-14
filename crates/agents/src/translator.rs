@@ -16,6 +16,7 @@ use paperz_core::schema::Block;
 use paperz_core::translation::{TranslationMode, TranslationStatus};
 use paperz_llm::{LlmError, LlmProvider, LlmRequest, Message, Prompt, PromptError, Usage};
 use schemars::JsonSchema;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 /// Name of the built-in prompt the Translator uses.
@@ -25,7 +26,7 @@ pub const PROMPT_NAME: &str = "translate";
 pub const DEFAULT_MAX_RETRIES: u32 = 2;
 
 /// Shown in the prompt for context that is not available.
-const NONE: &str = "(none)";
+pub(crate) const NONE: &str = "(none)";
 
 /// Translator settings.
 #[derive(Debug, Clone, PartialEq)]
@@ -237,9 +238,10 @@ impl<P: LlmProvider> Translator<P> {
                         outcome.text = rejection.text;
                     }
                     request.messages.push(Message::assistant(response.text));
-                    request
-                        .messages
-                        .push(Message::user(feedback(&rejection.problems)));
+                    request.messages.push(Message::user(feedback(
+                        &rejection.problems,
+                        "Translate the same <source_text> again, following every rule.",
+                    )));
                     outcome.problems = rejection.problems;
                 }
             }
@@ -257,7 +259,7 @@ fn has_words(text: &str) -> bool {
     rest.chars().any(char::is_alphabetic)
 }
 
-fn format_glossary(terms: &[&GlossaryTerm], introduced: &BTreeSet<String>) -> String {
+pub(crate) fn format_glossary(terms: &[&GlossaryTerm], introduced: &BTreeSet<String>) -> String {
     if terms.is_empty() {
         return NONE.to_owned();
     }
@@ -309,7 +311,16 @@ fn validate(source: &str, raw: &str) -> Result<String, Rejection> {
 /// Tolerates code fences and text around the JSON object; rejects anything that
 /// is not exactly `{"translation": "<non-empty string>"}`.
 pub fn parse_output(raw: &str) -> Result<String, String> {
-    let shape = r#"{"translation": "..."}"#;
+    let output: TranslatorOutput = parse_json(raw, r#"{"translation": "..."}"#)?;
+    if output.translation.trim().is_empty() {
+        return Err("the translation is empty".to_owned());
+    }
+    Ok(output.translation)
+}
+
+/// Parses the JSON object in a model's answer, ignoring code fences and text around it.
+/// `shape` shows the model what was expected.
+pub(crate) fn parse_json<T: DeserializeOwned>(raw: &str, shape: &str) -> Result<T, String> {
     let (start, end) = match (raw.find('{'), raw.rfind('}')) {
         (Some(start), Some(end)) if start < end => (start, end),
         _ => {
@@ -318,24 +329,18 @@ pub fn parse_output(raw: &str) -> Result<String, String> {
             ));
         }
     };
-    let output: TranslatorOutput = serde_json::from_str(&raw[start..=end])
-        .map_err(|e| format!("the answer is not valid JSON of the form {shape}: {e}"))?;
-    if output.translation.trim().is_empty() {
-        return Err("the translation is empty".to_owned());
-    }
-    Ok(output.translation)
+    serde_json::from_str(&raw[start..=end])
+        .map_err(|e| format!("the answer is not valid JSON of the form {shape}: {e}"))
 }
 
-fn feedback(problems: &[String]) -> String {
+pub(crate) fn feedback(problems: &[String], instruction: &str) -> String {
     let mut out = String::from("Your previous answer was rejected:\n");
     for problem in problems {
         out.push_str("- ");
         out.push_str(problem);
         out.push('\n');
     }
-    out.push_str(
-        "Translate the same <source_text> again, following every rule. \
-         Answer with the JSON object only.",
-    );
+    out.push_str(instruction);
+    out.push_str(" Answer with the JSON object only.");
     out
 }

@@ -298,7 +298,8 @@ impl<F: Fetch + 'static> PaperzServer<F> {
     /// translation. Writes data: each block is saved as soon as it is translated. Blocks that
     /// already have a translation are skipped, so after an interruption call it again to
     /// continue. A long section can take minutes. Translations with status `needs_review`
-    /// failed an automatic check.
+    /// failed an automatic check. In `careful` mode a reviewer also checks and corrects each
+    /// translation, which costs about twice as much; `issues` lists what it found.
     #[tool(annotations(
         read_only_hint = false,
         destructive_hint = false,
