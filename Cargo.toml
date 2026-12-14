@@ -13,8 +13,11 @@ publish = false
 paperz-core = { path = "crates/core" }
 paperz-llm = { path = "crates/llm" }
 paperz-agents = { path = "crates/agents" }
+paperz-pipeline = { path = "crates/pipeline" }
 anyhow = "1.0.105"
 flate2 = "1.1.11"
+genai = { version = "0.7.7", default-features = false, features = ["rustls-tls", "system-proxy"] }
+keyring = "4.2.0"
 quick-xml = "0.41.0"
 # Without `chrono` (not needed; see rmcp's README on RUSTSEC-2026-0543).
 rmcp = { version = "3.13.0", default-features = false, features = ["base64", "macros", "server", "transport-io"] }

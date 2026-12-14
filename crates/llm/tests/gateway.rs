@@ -1,0 +1,280 @@
+//! `GenaiProvider` against a fake local server. No real LLM is called, except by the
+//! `#[ignore]`d test at the end.
+
+use std::time::Duration;
+
+use paperz_llm::testing::{FakeResponse, FakeServer};
+use paperz_llm::{
+    GenaiProvider, KeyStore, Keychain, LlmError, LlmProvider, LlmRequest, LlmResponse, Message,
+    ModelRef, ProviderKind,
+};
+use serde_json::{Value, json};
+
+const KEY: &str = "secret-key-123";
+const PAPER: &str = "Attention is all you need";
+
+fn request(model: &str) -> LlmRequest {
+    LlmRequest {
+        model: model.to_owned(),
+        system: "Translate.".to_owned(),
+        messages: vec![
+            Message::user(PAPER),
+            Message::assistant("first try"),
+            Message::user("again"),
+        ],
+        max_tokens: None,
+        temperature: None,
+    }
+}
+
+fn provider(kind: ProviderKind, url: &str) -> GenaiProvider {
+    let key = kind.needs_key().then(|| KEY.to_owned());
+    GenaiProvider::new(kind, key, Some(url))
+        .unwrap_or_else(|e| panic!("{e}"))
+        .with_retry_delay(Duration::ZERO)
+}
+
+/// Sends one request to a server that answers with `responses`.
+async fn run(
+    kind: ProviderKind,
+    model: &str,
+    responses: Vec<FakeResponse>,
+) -> (Result<LlmResponse, LlmError>, FakeServer) {
+    let server = FakeServer::start(responses).await;
+    let result = provider(kind, server.url()).complete(&request(model)).await;
+    (result, server)
+}
+
+/// Checks the answer and returns the one request sent.
+async fn succeeds(
+    kind: ProviderKind,
+    model: &str,
+    answer: Value,
+) -> paperz_llm::testing::FakeRequest {
+    let (result, server) = run(kind, model, vec![FakeResponse::new(200, answer)]).await;
+    let response = result.unwrap_or_else(|e| panic!("{kind}: {e}"));
+    assert_eq!(response.text, "xin chào", "{kind}");
+    assert_eq!(response.usage.input_tokens, 11, "{kind}");
+    assert_eq!(response.usage.output_tokens, 7, "{kind}");
+    assert!(!response.model.is_empty());
+    let mut requests = server.requests();
+    assert_eq!(requests.len(), 1, "{kind}");
+    let request = requests.remove(0);
+    let body = request.body.to_string();
+    for text in ["Translate.", PAPER, "first try", "again"] {
+        assert!(body.contains(text), "{kind}: {text} not in {body}");
+    }
+    request
+}
+
+#[tokio::test]
+async fn anthropic_round_trip() {
+    let answer = json!({
+        "id": "m", "type": "message", "role": "assistant", "model": "claude-opus-5-5",
+        "content": [{"type": "text", "text": "xin chào"}],
+        "stop_reason": "end_turn",
+        "usage": {"input_tokens": 11, "output_tokens": 7}
+    });
+    let sent = succeeds(ProviderKind::Anthropic, "claude-opus-5-5", answer).await;
+    assert_eq!(sent.path, "/messages");
+    assert_eq!(sent.header("x-api-key"), Some(KEY));
+    assert_eq!(sent.body["model"], "claude-opus-5-5");
+}
+
+#[tokio::test]
+async fn openai_round_trips_over_both_protocols() {
+    let answer = json!({
+        "id": "c", "object": "chat.completion", "model": "gpt-4.1",
+        "choices": [{"index": 0, "finish_reason": "stop",
+            "message": {"role": "assistant", "content": "xin chào"}}],
+        "usage": {"prompt_tokens": 11, "completion_tokens": 7, "total_tokens": 18}
+    });
+    // A name `genai` does not know still goes to OpenAI, with the key.
+    for model in ["gpt-4.1", "ft:my-model"] {
+        let sent = succeeds(ProviderKind::OpenAi, model, answer.clone()).await;
+        assert_eq!(sent.path, "/chat/completions");
+        let bearer = format!("Bearer {KEY}");
+        assert_eq!(sent.header("authorization"), Some(bearer.as_str()));
+    }
+
+    let answer = json!({
+        "id": "r", "object": "response", "model": "gpt-6-sol", "status": "completed",
+        "output": [{"type": "message", "role": "assistant", "status": "completed", "id": "m",
+            "content": [{"type": "output_text", "text": "xin chào", "annotations": []}]}],
+        "usage": {"input_tokens": 11, "output_tokens": 7, "total_tokens": 18}
+    });
+    let sent = succeeds(ProviderKind::OpenAi, "gpt-6-sol", answer).await;
+    assert_eq!(sent.path, "/responses");
+    assert_eq!(sent.body["store"], false);
+}
+
+#[tokio::test]
+async fn gemini_round_trip() {
+    let answer = json!({
+        "candidates": [{"finishReason": "STOP",
+            "content": {"role": "model", "parts": [{"text": "xin chào"}]}}],
+        "usageMetadata": {"promptTokenCount": 11, "candidatesTokenCount": 7, "totalTokenCount": 18},
+        "modelVersion": "gemini-3.8-flash"
+    });
+    let sent = succeeds(ProviderKind::Gemini, "gemini-3.8-flash", answer).await;
+    assert_eq!(sent.path, "/models/gemini-3.8-flash:generateContent");
+    assert_eq!(sent.header("x-goog-api-key"), Some(KEY));
+}
+
+#[tokio::test]
+async fn ollama_round_trip_without_a_key() {
+    let answer = FakeResponse::ollama("xin chào").body;
+    // Also for a name that looks like another provider's.
+    for model in ["gemma3:4b", "gpt-oss:20b", "claude-like"] {
+        let sent = succeeds(ProviderKind::Ollama, model, answer.clone()).await;
+        assert_eq!(sent.path, "/api/chat");
+        assert_eq!(sent.header("authorization"), None);
+        assert_eq!(sent.body["model"], model);
+    }
+}
+
+#[tokio::test]
+async fn temporary_failures_are_retried() {
+    let busy = || FakeResponse::new(429, json!({"error": {"type": "rate_limit_error"}}));
+    let responses = vec![
+        busy().header("retry-after", "0"),
+        FakeResponse::new(529, json!({"error": {"type": "overloaded_error"}})),
+        FakeResponse::ollama("ok"),
+    ];
+    let (result, server) = run(ProviderKind::Ollama, "m", responses).await;
+    assert_eq!(result.map(|r| r.text), Ok("ok".to_owned()));
+    assert_eq!(server.requests().len(), 3);
+
+    let (result, server) = run(
+        ProviderKind::Anthropic,
+        "m",
+        vec![busy(), busy(), busy(), busy(), busy()],
+    )
+    .await;
+    let provider = "anthropic".to_owned();
+    assert_eq!(result, Err(LlmError::RateLimited { provider }));
+    assert_eq!(server.requests().len(), 4);
+}
+
+#[tokio::test]
+async fn permanent_failures_are_reported_once() {
+    let gemini_bad_key = json!({"error": {"code": 400, "status": "INVALID_ARGUMENT",
+        "details": [{"reason": "API_KEY_INVALID"}]}});
+    let auth = |provider: &str| LlmError::Auth {
+        provider: provider.to_owned(),
+    };
+    let cases = [
+        (ProviderKind::Anthropic, 401, json!({}), auth("anthropic")),
+        (ProviderKind::Gemini, 400, gemini_bad_key, auth("gemini")),
+        (
+            ProviderKind::Ollama,
+            404,
+            json!({"error": "model 'm' not found"}),
+            LlmError::UnknownModel {
+                provider: ProviderKind::Ollama,
+                model: "m".to_owned(),
+            },
+        ),
+        (
+            ProviderKind::OpenAi,
+            429,
+            json!({"error": {"code": "insufficient_quota", "message": "pay"}}),
+            LlmError::Request {
+                provider: "openai".to_owned(),
+                message: "HTTP 429 (insufficient_quota)".to_owned(),
+            },
+        ),
+    ];
+    for (kind, status, body, expected) in cases {
+        let (result, server) = run(kind, "m", vec![FakeResponse::new(status, body)]).await;
+        assert_eq!(result, Err(expected));
+        assert_eq!(server.requests().len(), 1, "{kind}");
+    }
+}
+
+#[tokio::test]
+async fn errors_never_contain_the_key_or_the_paper() {
+    let echo = format!("bad request: {PAPER} {KEY}");
+    let bodies = [
+        (400, json!({"error": {"type": echo, "message": echo}})),
+        (400, json!({"error": echo})),
+        (418, json!(echo)),
+        // Not an answer in the provider's format.
+        (200, json!({"unexpected": echo})),
+    ];
+    for (status, body) in bodies {
+        for kind in ProviderKind::ALL {
+            let responses = vec![FakeResponse::new(status, body.clone())];
+            let (result, _server) = run(kind, "m", responses).await;
+            let shown = match result {
+                Err(e) => format!("{e} {e:?}"),
+                // Some formats allow an empty answer; the Translator rejects it.
+                Ok(r) => r.text,
+            };
+            assert!(!shown.contains(PAPER) && !shown.contains(KEY), "{shown}");
+        }
+    }
+    let debug = format!("{:?}", provider(ProviderKind::OpenAi, "http://localhost/"));
+    assert!(!debug.contains(KEY), "{debug}");
+}
+
+#[tokio::test]
+async fn redirects_are_not_followed() {
+    let other = FakeServer::start([]).await;
+    let redirect = FakeResponse::new(307, json!({})).header("location", other.url());
+    let (result, _server) = run(ProviderKind::Anthropic, "m", vec![redirect]).await;
+    assert!(result.is_err());
+    assert!(other.requests().is_empty());
+}
+
+#[tokio::test]
+async fn an_unreachable_server_is_named() {
+    // Nothing listens on port 1.
+    let provider = provider(ProviderKind::Ollama, "http://127.0.0.1:1");
+    let error = provider.complete(&request("m")).await;
+    let expected = LlmError::Unreachable {
+        provider: ProviderKind::Ollama,
+    };
+    assert_eq!(error, Err(expected.clone()));
+    assert!(expected.to_string().contains("is Ollama running?"));
+}
+
+#[test]
+fn keys_and_urls_are_checked_up_front() {
+    let missing = GenaiProvider::new(ProviderKind::Gemini, None, None).map(|_| ());
+    assert_eq!(
+        missing,
+        Err(LlmError::MissingKey {
+            provider: ProviderKind::Gemini
+        })
+    );
+    let normal = paperz_llm::gateway::normalize_base_url;
+    assert_eq!(normal("http://host:1/x"), Ok("http://host:1/x/".to_owned()));
+    for bad in ["", "localhost:11434", "file:///etc", "http://h/?a=b"] {
+        assert!(normal(bad).is_err(), "{bad}");
+    }
+}
+
+/// Calls a real model with the key from the keychain. Run by hand, e.g.
+/// `PAPERZ_TEST_MODEL=anthropic::<model> cargo test -p paperz-llm --test gateway -- --ignored`
+#[tokio::test]
+#[ignore = "calls a real LLM"]
+async fn real_model() {
+    let model: ModelRef = std::env::var("PAPERZ_TEST_MODEL")
+        .unwrap_or_else(|e| panic!("PAPERZ_TEST_MODEL: {e}"))
+        .parse()
+        .unwrap_or_else(|e| panic!("{e}"));
+    let kind = model.provider();
+    let key = if kind.needs_key() {
+        Keychain.get(kind).unwrap_or_else(|e| panic!("{e}"))
+    } else {
+        None
+    };
+    let provider = GenaiProvider::new(kind, key, None).unwrap_or_else(|e| panic!("{e}"));
+    let response = provider
+        .complete(&request(model.name()))
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert!(!response.text.is_empty());
+    assert!(response.usage.input_tokens > 0 && response.usage.output_tokens > 0);
+}

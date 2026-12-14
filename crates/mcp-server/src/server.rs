@@ -1,6 +1,8 @@
-//! The MCP tools (architecture.md, section 8.1): a thin layer over `paperz-core`.
+//! The MCP tools (architecture.md, section 8.1): a thin layer over `paperz-core` and
+//! `paperz-pipeline`.
 //!
-//! No tool deletes anything, changes a translation or approves a glossary term.
+//! No tool deletes anything, replaces a human translation, approves a glossary term or
+//! changes which LLM is used.
 
 use std::sync::Arc;
 
@@ -12,6 +14,10 @@ use paperz_core::glossary::storage::{
 };
 use paperz_core::library::{self, Library, PaperOverview, PaperSummary, SectionView};
 use paperz_core::search::{self, SearchResults};
+use paperz_core::translation::TranslationMode;
+use paperz_llm::{KeyStore, LlmError};
+use paperz_pipeline::config::{self, ConfigError};
+use paperz_pipeline::{BlockReport, TranslateOptions};
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{Implementation, ServerCapabilities, ServerConfig};
@@ -62,6 +68,19 @@ pub struct ImportParams {
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
+pub struct TranslateParams {
+    /// The paper's `doc_id`.
+    doc_id: String,
+    /// The section's `id` from get_paper, e.g. `s3`.
+    section_id: String,
+    /// Which of the user's two models to use: `draft` (cheap or local) or `careful` (strong).
+    mode: TranslationMode,
+    /// Also replace existing machine translations. Human translations are always kept.
+    #[serde(default)]
+    retranslate: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct GlossaryParams {
     /// Only terms with this status; all terms if omitted.
     #[serde(default)]
@@ -108,6 +127,14 @@ pub struct Imported {
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
+pub struct TranslatedSection {
+    /// The model used, as `<provider>::<model>`.
+    model: String,
+    /// What happened to the heading (ID ending in `.h`) and each block, in order.
+    blocks: Vec<BlockReport>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
 pub struct ProposeResults {
     /// One result per term, in the order given.
     results: Vec<ProposeResult>,
@@ -140,23 +167,37 @@ fn message(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
+/// [`message`], with the command that fixes a missing setting.
+fn config_message(error: ConfigError) -> String {
+    let fix = match &error {
+        ConfigError::ModelNotSet(mode) => {
+            format!("set-model {} <provider>::<model>", mode.as_str())
+        }
+        ConfigError::Llm(LlmError::MissingKey { provider }) => format!("set-key {provider}"),
+        _ => return message(error),
+    };
+    format!("{error}. The user can set it with: mcp-server {fix}")
+}
+
 /// The MCP server over one library.
-#[derive(Debug)]
 pub struct PaperzServer<F> {
     library: Library,
     arxiv: Arc<ArxivClient<F>>,
-    /// Imports unpack into a per-paper directory, so they run one at a time.
-    importing: Mutex<()>,
+    keys: Arc<dyn KeyStore>,
+    /// Held while importing or translating. Imports unpack into a per-paper directory,
+    /// and a re-import during a translation could put it on another text.
+    writing: Mutex<()>,
     tool_router: ToolRouter<Self>,
 }
 
 #[tool_router]
 impl<F: Fetch + 'static> PaperzServer<F> {
-    pub fn new(library: Library, arxiv: ArxivClient<F>) -> Self {
+    pub fn new(library: Library, arxiv: ArxivClient<F>, keys: Arc<dyn KeyStore>) -> Self {
         Self {
             library,
             arxiv: Arc::new(arxiv),
-            importing: Mutex::new(()),
+            keys,
+            writing: Mutex::new(()),
             tool_router: Self::tool_router(),
         }
     }
@@ -237,7 +278,7 @@ impl<F: Fetch + 'static> PaperzServer<F> {
         &self,
         Parameters(p): Parameters<ImportParams>,
     ) -> Result<Json<Imported>, String> {
-        let _one_at_a_time = self.importing.lock().await;
+        let _one_at_a_time = self.writing.lock().await;
         let import = arxiv::import(&self.library, &self.arxiv, &p.id)
             .await
             .map_err(message)?;
@@ -249,6 +290,39 @@ impl<F: Fetch + 'static> PaperzServer<F> {
             source_ref: import.document.source.reference,
             translations: import.translations,
             warnings: import.warnings.iter().map(ToString::to_string).collect(),
+        }))
+    }
+
+    /// Translate one section of a paper into Vietnamese. Sends its text to the LLM provider
+    /// the user configured, which may cost money, so only call it when the user wants a
+    /// translation. Writes data: each block is saved as soon as it is translated. Blocks that
+    /// already have a translation are skipped, so after an interruption call it again to
+    /// continue. A long section can take minutes. Translations with status `needs_review`
+    /// failed an automatic check.
+    #[tool(annotations(
+        read_only_hint = false,
+        destructive_hint = false,
+        open_world_hint = true
+    ))]
+    async fn translate_section(
+        &self,
+        Parameters(p): Parameters<TranslateParams>,
+    ) -> Result<Json<TranslatedSection>, String> {
+        let _one_at_a_time = self.writing.lock().await;
+        let pipeline = config::pipeline_for(&self.library, &self.keys, p.mode)
+            .await
+            .map_err(config_message)?;
+        let options = TranslateOptions {
+            retranslate: p.retranslate,
+            user_confirmed_overwrite: false,
+        };
+        let blocks = pipeline
+            .translate_section(&p.doc_id, &p.section_id, options)
+            .await
+            .map_err(message)?;
+        Ok(Json(TranslatedSection {
+            model: pipeline.model_id(),
+            blocks,
         }))
     }
 

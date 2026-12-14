@@ -196,7 +196,7 @@ async fn translates_a_section_and_saves_everything() {
     assert_eq!(stored.origin, TranslationOrigin::Machine);
     assert_eq!(stored.status, TranslationStatus::Ok);
     assert_eq!(stored.mode, Some(TranslationMode::Draft));
-    assert_eq!(stored.model.as_deref(), Some("mock-model"));
+    assert_eq!(stored.model.as_deref(), Some("mock::mock-model"));
     assert_eq!(
         stored.prompt_version.as_deref(),
         Some(f.pipeline.translator().prompt_version())

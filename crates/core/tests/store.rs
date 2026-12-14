@@ -256,3 +256,17 @@ async fn heading_migration_keeps_existing_data() {
     assert!(fk_errors.is_empty());
     store.close().await;
 }
+
+#[tokio::test]
+async fn settings_are_replaced_not_duplicated() {
+    use paperz_core::settings;
+    let (_dir, store) = open_temp().await;
+    let get = || settings::get(&store, "k");
+    assert_eq!(get().await.ok(), Some(None));
+    for value in ["a", "b"] {
+        settings::set(&store, "k", value)
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(get().await.ok(), Some(Some(value.to_owned())));
+    }
+}

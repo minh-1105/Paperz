@@ -13,6 +13,8 @@
 //! 3. Otherwise the Translator runs; its usage is recorded, a translation that passed
 //!    every check is cached, and any translation text is saved with its status.
 
+pub mod config;
+
 use std::collections::BTreeSet;
 
 use paperz_agents::{TranslationContext, Translator, TranslatorError};
@@ -26,7 +28,8 @@ use paperz_core::library::{
 use paperz_core::schema::{Block, Document, Section};
 use paperz_core::store::Store;
 use paperz_core::translation::{TranslationOrigin, TranslationStatus};
-use paperz_llm::LlmProvider;
+use paperz_llm::{LlmProvider, ProviderKind, Usage, prices};
+use schemars::JsonSchema;
 use serde::Serialize;
 
 /// Heading of the section the LaTeX importer creates for `\begin{abstract}`.
@@ -57,7 +60,7 @@ pub struct TranslateOptions {
 }
 
 /// What happened to one block.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(tag = "result", rename_all = "snake_case")]
 pub enum BlockResult {
     /// A translation was saved.
@@ -77,7 +80,7 @@ pub enum BlockResult {
 
 /// The result for one translatable unit, in document order: the heading
 /// (`block_id` = [`Section::heading_id`](paperz_core::schema::Section::heading_id)), then the blocks.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct BlockReport {
     pub block_id: String,
     pub result: BlockResult,
@@ -154,6 +157,24 @@ impl<P: LlmProvider> Pipeline<P> {
 
     pub fn translator(&self) -> &Translator<P> {
         &self.translator
+    }
+
+    /// The configured model as `<provider>::<model>`: part of the cache key, because two
+    /// providers can use the same model name.
+    pub fn model_id(&self) -> String {
+        self.qualified(&self.translator.config().model)
+    }
+
+    fn qualified(&self, model: &str) -> String {
+        format!("{}::{model}", self.translator.provider_name())
+    }
+
+    /// The estimated cost, if the price of the model is known.
+    fn cost_usd(&self, answered_by: &str, usage: &Usage) -> Option<f64> {
+        let provider: ProviderKind = self.translator.provider_name().parse().ok()?;
+        let configured = &self.translator.config().model;
+        prices::cost_usd(provider, configured, usage)
+            .or_else(|| prices::cost_usd(provider, answered_by, usage))
     }
 
     /// Saves a parsed Document (`document.json` plus paper and block rows).
@@ -298,12 +319,13 @@ impl<P: LlmProvider> Pipeline<P> {
         }
 
         let config = self.translator.config();
+        let model_id = self.model_id();
         let prompt_version = self.translator.prompt_version();
         let snapshot = glossary::snapshot_hash(terms, ctx.introduced_terms);
         let key = TranslationKeyParts {
             source_text: text,
             glossary_snapshot_hash: &snapshot,
-            model_id: &config.model,
+            model_id: &model_id,
             prompt_version,
             mode: config.mode,
         }
@@ -317,7 +339,7 @@ impl<P: LlmProvider> Pipeline<P> {
                         doc_id: &doc.doc_id,
                         block_id,
                         text: &cached,
-                        model: &config.model,
+                        model: &model_id,
                         prompt_version,
                         mode: config.mode,
                         status: TranslationStatus::Ok,
@@ -350,7 +372,7 @@ impl<P: LlmProvider> Pipeline<P> {
                     model: &outcome.model,
                     input_tokens: outcome.usage.input_tokens,
                     output_tokens: outcome.usage.output_tokens,
-                    cost_usd: None,
+                    cost_usd: self.cost_usd(&outcome.model, &outcome.usage),
                     doc_id: Some(&doc.doc_id),
                 },
             )
@@ -370,7 +392,7 @@ impl<P: LlmProvider> Pipeline<P> {
                     doc_id: &doc.doc_id,
                     block_id,
                     text: translated,
-                    model: &outcome.model,
+                    model: &self.qualified(&outcome.model),
                     prompt_version,
                     mode: outcome.mode,
                     status: outcome.status,

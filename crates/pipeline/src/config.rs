@@ -1,0 +1,100 @@
+//! Which LLM translates in which mode, and building a [`Pipeline`] for it.
+//!
+//! Models and the Ollama address are rows of the `settings` table; API keys come from a
+//! [`KeyStore`]. There is no default model: paper text goes only where the user chose.
+
+use std::sync::Arc;
+
+use paperz_agents::{Translator, TranslatorConfig, TranslatorError};
+use paperz_core::library::Library;
+use paperz_core::settings;
+use paperz_core::store::Store;
+use paperz_core::translation::TranslationMode;
+use paperz_llm::gateway::normalize_base_url;
+use paperz_llm::{
+    GenaiProvider, KeyError, KeyStore, LlmError, ModelRef, ModelRefError, ProviderKind,
+};
+
+use crate::Pipeline;
+
+/// Where Ollama listens unless the user says otherwise.
+pub const DEFAULT_OLLAMA_URL: &str = "http://localhost:11434/";
+
+const OLLAMA_URL: &str = "llm.ollama.base_url";
+
+fn model_key(mode: TranslationMode) -> &'static str {
+    match mode {
+        TranslationMode::Draft => "llm.model.draft",
+        TranslationMode::Careful => "llm.model.careful",
+    }
+}
+
+/// Errors from reading the LLM configuration.
+#[derive(Debug, thiserror::Error)]
+pub enum ConfigError {
+    #[error("no model is set for {} translations", .0.as_str())]
+    ModelNotSet(TranslationMode),
+    #[error(transparent)]
+    Model(#[from] ModelRefError),
+    #[error(transparent)]
+    Key(#[from] KeyError),
+    #[error(transparent)]
+    Llm(#[from] LlmError),
+    #[error(transparent)]
+    Translator(#[from] TranslatorError),
+    #[error("database error: {0}")]
+    Database(#[from] sqlx::Error),
+    #[error("reading the API key was interrupted")]
+    Interrupted,
+}
+
+/// The model chosen for `mode`.
+pub async fn model(store: &Store, mode: TranslationMode) -> Result<Option<ModelRef>, ConfigError> {
+    let value = settings::get(store, model_key(mode)).await?;
+    Ok(value.map(|v| v.parse()).transpose()?)
+}
+
+/// Chooses the model for `mode`.
+pub async fn set_model(
+    store: &Store,
+    mode: TranslationMode,
+    model: &ModelRef,
+) -> Result<(), ConfigError> {
+    Ok(settings::set(store, model_key(mode), &model.to_string()).await?)
+}
+
+/// The address of the Ollama server.
+pub async fn ollama_url(store: &Store) -> Result<String, ConfigError> {
+    let url = settings::get(store, OLLAMA_URL).await?;
+    Ok(url.unwrap_or_else(|| DEFAULT_OLLAMA_URL.to_owned()))
+}
+
+/// Changes the address of the Ollama server.
+pub async fn set_ollama_url(store: &Store, url: &str) -> Result<(), ConfigError> {
+    Ok(settings::set(store, OLLAMA_URL, &normalize_base_url(url)?).await?)
+}
+
+/// A pipeline that translates with the model and key the user set for `mode`.
+pub async fn pipeline_for(
+    library: &Library,
+    keys: &Arc<dyn KeyStore>,
+    mode: TranslationMode,
+) -> Result<Pipeline<GenaiProvider>, ConfigError> {
+    let store = library.store();
+    let model = model(store, mode)
+        .await?
+        .ok_or(ConfigError::ModelNotSet(mode))?;
+    let kind = model.provider();
+    let provider = if kind == ProviderKind::Ollama {
+        GenaiProvider::new(kind, None, Some(&ollama_url(store).await?))?
+    } else {
+        // Keychains block, and on Linux must not be called from an async task.
+        let keys = Arc::clone(keys);
+        let key = tokio::task::spawn_blocking(move || keys.get(kind))
+            .await
+            .map_err(|_| ConfigError::Interrupted)??;
+        GenaiProvider::new(kind, key, None)?
+    };
+    let translator = Translator::new(provider, TranslatorConfig::new(model.name(), mode))?;
+    Ok(Pipeline::new(library.clone(), translator))
+}

@@ -4,6 +4,8 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+use crate::model::ProviderKind;
+
 /// Who wrote a message in a conversation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -82,6 +84,17 @@ pub enum LlmError {
     RateLimited { provider: String },
     #[error("{provider}: authentication failed")]
     Auth { provider: String },
+    #[error("no API key is set for {provider}")]
+    MissingKey { provider: ProviderKind },
+    #[error("{provider} has no model {model:?}{}", if *.provider == ProviderKind::Ollama { " (get it with `ollama pull`)" } else { "" })]
+    UnknownModel {
+        provider: ProviderKind,
+        model: String,
+    },
+    #[error("cannot connect to {provider}{}", if *.provider == ProviderKind::Ollama { ": is Ollama running?" } else { "" })]
+    Unreachable { provider: ProviderKind },
+    #[error("{0:?} is not a valid http(s) base URL")]
+    InvalidBaseUrl(String),
     #[error("mock provider has no scripted response left")]
     MockExhausted,
 }

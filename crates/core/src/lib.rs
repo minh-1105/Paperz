@@ -15,5 +15,6 @@ pub mod paths;
 pub mod placeholder;
 pub mod schema;
 pub mod search;
+pub mod settings;
 pub mod store;
 pub mod translation;

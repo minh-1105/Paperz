@@ -2,11 +2,16 @@
 //! temporary library. No network: arXiv responses are recorded.
 
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 use paperz_core::arxiv::{self, ArxivClient, ArxivError, Fetch, FetchResponse};
 use paperz_core::glossary::storage::{self as glossary_storage, TermInput, TermStatus};
 use paperz_core::library::Library;
+use paperz_core::translation::TranslationMode;
+use paperz_llm::MemoryKeys;
+use paperz_llm::testing::{FakeResponse, FakeServer};
+use paperz_pipeline::config;
 use rmcp::model::{CallToolRequestParams, CallToolResult};
 use rmcp::service::RunningService;
 use rmcp::{RoleClient, ServiceExt};
@@ -66,7 +71,7 @@ async fn fixture() -> Fixture {
         .await
         .unwrap_or_else(|e| panic!("open: {e}"));
     let arxiv = ArxivClient::with_fetch(Recorded, Duration::ZERO);
-    let server = PaperzServer::new(library.clone(), arxiv);
+    let server = PaperzServer::new(library.clone(), arxiv, Arc::new(MemoryKeys::default()));
     let (ours, theirs) = tokio::io::duplex(1 << 16);
     tokio::spawn(async move {
         if let Ok(running) = server.serve(theirs).await {
@@ -147,6 +152,7 @@ async fn lists_the_tools_with_their_write_hints() {
         ("list_papers", true),
         ("propose_terms", false),
         ("search_papers", true),
+        ("translate_section", false),
     ];
     assert_eq!(summary, expected.map(|(n, r)| (n.to_owned(), r)));
 }
@@ -248,4 +254,93 @@ async fn failures_are_tool_errors_the_agent_can_read() {
     assert!(f.error("get_section", section).await.contains("s9"));
     f.error("import_arxiv", json!({"id": "not an id"})).await;
     f.error("search_papers", json!({"query": " "})).await;
+}
+
+/// Makes both modes use `responses` from a fake Ollama.
+async fn use_fake_ollama(f: &Fixture, responses: Vec<FakeResponse>) -> FakeServer {
+    let server = FakeServer::start(responses).await;
+    let store = f.library.store();
+    config::set_ollama_url(store, server.url())
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let model = "ollama::tiny".parse().unwrap_or_else(|e| panic!("{e}"));
+    for mode in [TranslationMode::Draft, TranslationMode::Careful] {
+        config::set_model(store, mode, &model)
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+    }
+    server
+}
+
+fn translation(text: &str) -> FakeResponse {
+    FakeResponse::ollama(&json!({"translation": text}).to_string())
+}
+
+#[tokio::test]
+async fn translates_a_section_and_keeps_human_edits() {
+    let f = fixture().await;
+    let doc_id = f.import().await;
+    let server = use_fake_ollama(
+        &f,
+        vec![
+            translation("Phương pháp"),
+            translation("Chúng tôi đo ⟦M2⟧."),
+            translation("Cách làm"),
+        ],
+    )
+    .await;
+    let args = json!({"doc_id": doc_id, "section_id": "s2", "mode": "draft"});
+    let out = f.call("translate_section", args.clone()).await;
+    assert_eq!(out["model"], "ollama::tiny");
+    assert_eq!(out["blocks"][0]["block_id"], "s2.h");
+    assert_eq!(out["blocks"][1]["result"]["result"], "translated");
+    assert_eq!(out["blocks"][1]["result"]["status"], "ok");
+
+    let again = f.call("translate_section", args).await;
+    assert_eq!(again["blocks"][1]["result"]["result"], "already_translated");
+    assert_eq!(server.requests().len(), 2);
+
+    // The user edits the paragraph; only the heading may be translated again. `careful`
+    // has its own cache entries.
+    sqlx::query(
+        "UPDATE translations SET origin = 'human', text = 'Sửa tay' WHERE block_id = 's2.b1'",
+    )
+    .execute(f.library.store().pool())
+    .await
+    .unwrap_or_else(|e| panic!("{e}"));
+    let args =
+        json!({"doc_id": doc_id, "section_id": "s2", "mode": "careful", "retranslate": true});
+    let out = f.call("translate_section", args).await;
+    assert_eq!(out["blocks"][0]["result"]["result"], "translated");
+    assert_eq!(out["blocks"][1]["result"]["result"], "kept_human");
+    let text: String = sqlx::query_scalar("SELECT text FROM translations WHERE block_id = 's2.b1'")
+        .fetch_one(f.library.store().pool())
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(text, "Sửa tay");
+}
+
+#[tokio::test]
+async fn translation_errors_say_what_to_do() {
+    let f = fixture().await;
+    let doc_id = f.import().await;
+    let args = json!({"doc_id": doc_id, "section_id": "s2", "mode": "draft"});
+    let error = f.error("translate_section", args.clone()).await;
+    assert!(error.contains("mcp-server set-model draft"), "{error}");
+
+    let model = "openai::m".parse().unwrap_or_else(|e| panic!("{e}"));
+    config::set_model(f.library.store(), TranslationMode::Draft, &model)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let error = f.error("translate_section", args.clone()).await;
+    assert!(error.contains("mcp-server set-key openai"), "{error}");
+
+    // The provider fails after the heading, which stays saved.
+    let gone = FakeResponse::new(404, json!({"error": "no such model"}));
+    let _server = use_fake_ollama(&f, vec![translation("Phương pháp"), gone]).await;
+    let error = f.error("translate_section", args).await;
+    assert!(error.contains("ollama pull"), "{error}");
+    let section = json!({"doc_id": doc_id, "section_id": "s2"});
+    let section = f.call("get_section", section).await;
+    assert!(section.to_string().contains("Phương pháp"), "{section}");
 }

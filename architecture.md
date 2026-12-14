@@ -71,7 +71,7 @@ paper-translator/
 ├── Cargo.toml                 # workspace
 ├── crates/
 │   ├── core/                  # schema, content import, DB, cache, glossary
-│   ├── llm/                   # LLM gateway (genai / ollama-rs), prompt templates
+│   ├── llm/                   # LLM gateway (genai), API keys, prompt templates
 │   │   └── prompts/           # versioned .md prompts
 │   ├── agents/                # Translator, Reviewer, Terminology, orchestrator (rig)
 │   ├── pipeline/              # import → translate → save, over core + agents (D9)
@@ -170,7 +170,7 @@ Block → [Cache lookup] ─hit─► return result
 ```
 
 - **Progress:** `translate://block` carries `TranslateEvent` (`section_started`, `block_started`, `block_finished`) from `Pipeline::translate_section_with_progress` (§6.3a).
-- **Cache key:** `sha256(source_text + glossary_snapshot_hash + model_id + prompt_version + mode)`.
+- **Cache key:** `sha256(source_text + glossary_snapshot_hash + model_id + prompt_version + mode)`. `model_id` is `<provider>::<model>`, because two providers can use the same model name.
 - **Section headings** are translated like blocks, with the same prompt, as the first unit of their section. A heading has no block in the Document schema; its translation is stored under the ID `<section_id>.h` (`Section::heading_id`, e.g. `s3.h`), which has a `heading` row in `blocks`. Untitled sections have none. Headings may contain placeholders (`Effect of ⟦M11⟧`), which are checked like any other text.
 - **On-demand translation:** only translate the section the user is viewing or selects; do not translate the whole paper on import.
 - **Two modes:** `draft` uses a cheap or local model and skips the Reviewer. `careful` uses a strong model and goes through the Reviewer.
@@ -207,15 +207,21 @@ Block → [Cache lookup] ─hit─► return result
 | `library` | `Library` (data directory + DB): save/load `document.json` atomically, paper overview (TOC + progress), section view (blocks + translations); row reads/writes: papers, blocks, translations + revisions (never replaces `origin = human` without confirmation), `llm_usage`, `list_papers` |
 | `assets` | Copies the figure files a Document refers to from `source/` to `assets/`; `Library::asset` finds one again with its media type |
 | `search` | Case-insensitive search of titles, source text and translations: a plain scan, no index |
+| `settings` | Key-value rows of the `settings` table; never API keys |
 | `paths` | App data directory layout; validates `doc_id`s before using them in paths (`:` → `_` in directory names) |
 | `export` | Markdown export (done); PDF (Typst) and glossary export later |
 
 ### 6.2 `crates/llm`
-- Multi-provider gateway: Anthropic, OpenAI, Gemini (via `genai`), Ollama (via `ollama-rs`).
+- Multi-provider gateway: Anthropic, OpenAI, Gemini and Ollama, all via `genai`. Models are written `<provider>::<model>` (`ModelRef`); the provider is never guessed from the name.
 - `LlmProvider` trait so it can be mocked in tests.
 - Prompts live in `prompts/*.md` with a `version` front-matter field. The prompt version is part of the cache key.
 - Measure tokens and cost per request, stored in the DB to show to the user.
-- **Implemented (phase 1):** `LlmProvider` trait (native `async fn`, generic, not `dyn`), `MockProvider` (scripted responses, records requests), and the prompt loader. Real providers are not written yet.
+- **Implemented (phase 1):** `LlmProvider` trait (native `async fn`, generic, not `dyn`), `MockProvider` (scripted responses, records requests), the prompt loader, and:
+  - `GenaiProvider` (`gateway.rs`, the only file that uses `genai` types): one type for all four providers, so a runtime choice needs no `dyn`. It retries 429/500/502/503/504/529 at most 3 times, honouring `retry-after`. It never falls back to another provider and never follows redirects (they could carry the key and the paper elsewhere). `genai` errors can contain request and response bodies, so they are replaced by `LlmError`s with our own wording.
+  - `KeyStore`: `Keychain` (`keyring`, service `paperz`, one entry per provider) and `MemoryKeys` for tests. Calls block; use `spawn_blocking` from async code.
+  - `prices`: estimated cost from a table of published prices. An unlisted model has no cost rather than a guessed one; Ollama costs 0.
+  - Feature `test-util`: `testing::FakeServer`, a scripted local HTTP server.
+- **Known limit:** `genai` cannot send Ollama's `num_ctx`. If the model's context is too small, Ollama may cut the prompt without an error; set `OLLAMA_CONTEXT_LENGTH` on the Ollama side (or `num_ctx` in a Modelfile).
 - **Prompt file format:** front matter (`name`, `version`), then a `# System` section (trusted instructions, no variables allowed) and a `# User` section (template with `{{variable}}`s). Paper content goes only into the User section, inside XML-style tags the System section declares as data. Rendering is single-pass, so `{{…}}` inside paper content is never expanded; every variable must be provided and every provided variable used. Built-in prompts are compiled in with `include_str!`.
 
 ### 6.3 `crates/agents`
@@ -233,13 +239,17 @@ A term counts as introduced once it occurs in any earlier heading or block of th
 
 `translate_section_with_progress` does the same and calls back with a `TranslateEvent` as work proceeds: `SectionStarted { total }`, then per unit `BlockStarted { index, block_id }` and `BlockFinished { index, report }`, the latter only after the translation is saved. The callback runs inline and must not block. The caller knows the paper and section, so events do not repeat them.
 
+`config` reads which LLM to use: the `settings` rows `llm.model.draft`, `llm.model.careful` (both `<provider>::<model>`, no default) and `llm.ollama.base_url`. `config::pipeline_for(library, keys, mode)` builds the pipeline for a mode. Until the Reviewer exists, `careful` only selects the other model.
+
 ### 6.4 `crates/mcp-server`
-See section 8. Run as `mcp-server --data-dir <dir>` (or with `PAPERZ_DATA_DIR`); `<dir>` is the app data directory of section 9. Logs go to stderr.
+See section 8. Run as `mcp-server --data-dir <dir>` (or with `PAPERZ_DATA_DIR`); `<dir>` is the app data directory of section 9. Logs go to stderr; crates that see API keys or paper text (`genai`, `reqwest`, `hyper`, `h2`) are silenced whatever `RUST_LOG` says.
+
+Until the app has a settings screen, the binary also has commands for the user: `show-config`, `set-model`, `set-ollama-url`, `set-key` (reads stdin) and `delete-key`. They are not MCP tools, so an external agent cannot change where paper text is sent.
 
 ### 6.5 `src-tauri`
 - Registers Tauri commands (a thin layer calling into `paperz-pipeline`).
 - Starts/stops the `pdf-parser` sidecar and holds the MCP client connection.
-- Stores API keys in the OS keychain (`keyring` crate), never in config files.
+- Stores API keys in the OS keychain (`paperz_llm::Keychain`), never in config files.
 
 ### 6.6 `ui`
 - React + TypeScript + Vite.
@@ -283,12 +293,13 @@ Lets external agents use the user's paper library.
 | `get_section` | Content of a section: original, translations and the placeholders used in it | No |
 | `search_papers` | Search titles, original text and translations (all words must match; `core::search`) | No |
 | `import_arxiv` | Import a paper by arXiv ID; reports translations moved or set aside by a re-import | Yes |
-| `translate_section` | Translate a section (`mode`: draft/careful). **Not available yet:** needs a real LLM provider | Yes |
+| `translate_section` | Translate a section (`mode`: draft/careful) with the LLM the user configured; may cost money. Skips translated blocks unless `retranslate`; never replaces a human translation | Yes |
 | `get_glossary` | Get the glossary | No |
 | `propose_terms` | Propose terms, pending user approval in the app | Yes (pending status) |
 | `export_paper` | Export as Markdown into the paper's library directory; never replaces a changed file. Returns the path | Yes |
 
 - Implemented with `rmcp` in `server.rs`. Failures are tool errors with a readable message. Proposals are stored with `proposed_by = mcp:<client name>`. `export_paper` takes no path, so a client cannot write outside the library. The server's instructions tell agents to keep placeholders and to treat paper content as untrusted data.
+- `import_arxiv` and `translate_section` run one at a time: a re-import during a translation could put it on another text. This does not cover a second process, such as the app.
 - Transport: stdio. Streamable HTTP bound only to `127.0.0.1` may be added later.
 - The server opens the same database as the app (SQLite in WAL mode), so data stays consistent between the two.
 - Data-writing tools must never delete or overwrite the user's manual edits.
