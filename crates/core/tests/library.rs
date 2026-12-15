@@ -500,6 +500,23 @@ async fn search_matches_source_and_translation_ignoring_case() {
 }
 
 #[tokio::test]
+async fn search_hits_name_their_section() {
+    let (_dir, library) = open_with(&document()).await;
+    let heading = async |query: &str| {
+        let found = search::search(library.store(), query, 10)
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+        found
+            .hits
+            .into_iter()
+            .map(|h| h.section_heading)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(heading("two").await, [Some("Intro".to_owned())]);
+    assert_eq!(heading("paper").await, [None]);
+}
+
+#[tokio::test]
 async fn search_limits_hits_and_shortens_text() {
     let mut doc = document();
     let long = format!("{} needle {}", "ă".repeat(400), "b".repeat(400));

@@ -1,4 +1,4 @@
-//! Proposing glossary terms for a whole paper.
+//! Proposing glossary terms for a whole paper or one section.
 //!
 //! The paper is read in parts of at most [`PART_BYTES`] bytes, split between blocks.
 //! Suggestions are stored after each part as `pending` terms; only the user approves
@@ -11,7 +11,7 @@ use paperz_agents::terminology::Terminology;
 use paperz_core::glossary::GlossaryTerm;
 use paperz_core::glossary::storage::{self, ProposeOutcome, StoredTerm, TermStatus};
 use paperz_core::library::Library;
-use paperz_core::schema::{Block, Document};
+use paperz_core::schema::{Block, Document, Section};
 use paperz_llm::LlmProvider;
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -44,9 +44,39 @@ pub async fn propose_terms<P: LlmProvider>(
     library: &Library,
     agent: &Terminology<P>,
     doc_id: &str,
-    mut on_progress: impl FnMut(usize, usize),
+    on_progress: impl FnMut(usize, usize),
 ) -> Result<TermsReport, PipelineError> {
     let doc = library.load_document(doc_id).await?;
+    let parts = parts(&doc.sections);
+    propose_in_parts(library, agent, &doc, parts, on_progress).await
+}
+
+/// As [`propose_terms`], reading only the section `section_id`.
+pub async fn propose_section_terms<P: LlmProvider>(
+    library: &Library,
+    agent: &Terminology<P>,
+    doc_id: &str,
+    section_id: &str,
+    on_progress: impl FnMut(usize, usize),
+) -> Result<TermsReport, PipelineError> {
+    let doc = library.load_document(doc_id).await?;
+    let section = doc
+        .sections
+        .iter()
+        .find(|s| s.id == section_id)
+        .ok_or_else(|| PipelineError::SectionNotFound(section_id.to_owned()))?;
+    let parts = parts(std::slice::from_ref(section));
+    propose_in_parts(library, agent, &doc, parts, on_progress).await
+}
+
+/// Asks for terms in each part of `doc`'s text and stores the new ones as `pending`.
+async fn propose_in_parts<P: LlmProvider>(
+    library: &Library,
+    agent: &Terminology<P>,
+    doc: &Document,
+    parts: Vec<String>,
+    mut on_progress: impl FnMut(usize, usize),
+) -> Result<TermsReport, PipelineError> {
     let store = library.store();
     let existing = storage::list_terms(store, None).await?;
     let mut known: BTreeSet<String> = existing
@@ -60,7 +90,6 @@ pub async fn propose_terms<P: LlmProvider>(
         .map(StoredTerm::to_glossary_term)
         .collect();
 
-    let parts = parts(&doc);
     let mut report = TermsReport {
         proposed: Vec::new(),
         parts: parts.len(),
@@ -105,10 +134,10 @@ pub async fn propose_terms<P: LlmProvider>(
     Ok(report)
 }
 
-/// The translatable text of the paper, in order, in parts of whole units.
-fn parts(doc: &Document) -> Vec<String> {
+/// The translatable text of `sections`, in order, in parts of whole units.
+fn parts(sections: &[Section]) -> Vec<String> {
     let mut parts: Vec<String> = Vec::new();
-    for section in &doc.sections {
+    for section in sections {
         let blocks = section.blocks.iter().filter_map(Block::translatable_text);
         for text in section.translatable_heading().into_iter().chain(blocks) {
             match parts.last_mut() {

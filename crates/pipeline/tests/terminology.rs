@@ -11,7 +11,9 @@ use paperz_llm::testing::{FakeResponse, FakeServer};
 use paperz_llm::{KeyStore, LlmError, MemoryKeys, MockProvider};
 use paperz_pipeline::PipelineError;
 use paperz_pipeline::config;
-use paperz_pipeline::terminology::{PART_BYTES, PROPOSED_BY, TermsReport, propose_terms};
+use paperz_pipeline::terminology::{
+    PART_BYTES, PROPOSED_BY, TermsReport, propose_section_terms, propose_terms,
+};
 
 const DOC_ID: &str = "sha256:test";
 
@@ -222,4 +224,39 @@ async fn the_draft_model_is_used() {
         .await
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(server.requests()[0].body["model"], "tiny");
+}
+
+fn agent(mock: &Arc<MockProvider>) -> Terminology<Arc<MockProvider>> {
+    Terminology::new(Arc::clone(mock), TerminologyConfig::new("m"))
+        .unwrap_or_else(|e| panic!("{e}"))
+}
+
+#[tokio::test]
+async fn only_the_section_is_read() {
+    let f = fixture().await;
+    f.mock.push_text(answer(&[("BLEU", "điểm BLEU")]));
+    let mut progress = Vec::new();
+    let report = propose_section_terms(&f.library, &agent(&f.mock), DOC_ID, "s2", |d, t| {
+        progress.push((d, t));
+    })
+    .await
+    .unwrap_or_else(|e| panic!("{e}"));
+
+    assert_eq!(names(&report.proposed), ["BLEU"]);
+    assert_eq!(report.parts, 1);
+    assert_eq!(progress, [(0, 1), (1, 1)]);
+    let requests = f.mock.requests();
+    assert_eq!(requests.len(), 1);
+    let sent = requests[0].messages[0].content.as_str();
+    assert!(sent.contains("Results\n\nWe use dropout and BLEU."));
+    assert!(!sent.contains("Beam search"));
+    assert_eq!(f.terms(Some(TermStatus::Pending)).await.len(), 1);
+}
+
+#[tokio::test]
+async fn unknown_section_is_an_error() {
+    let f = fixture().await;
+    let result = propose_section_terms(&f.library, &agent(&f.mock), DOC_ID, "s9", |_, _| {}).await;
+    assert!(matches!(result, Err(PipelineError::SectionNotFound(id)) if id == "s9"));
+    assert!(f.mock.requests().is_empty());
 }

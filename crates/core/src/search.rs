@@ -30,11 +30,21 @@ pub struct SearchHit {
     pub section_id: Option<String>,
     /// `None` when the paper's title matched.
     pub block_id: Option<String>,
+    /// The heading of the block's section; `None` for a title match or an untitled section.
+    pub section_heading: Option<String>,
     /// The text around the first match, from the source or the translation.
     pub snippet: String,
 }
 
-type BlockRow = (String, String, String, String, String, Option<String>);
+type BlockRow = (
+    String,
+    String,
+    String,
+    String,
+    String,
+    Option<String>,
+    Option<String>,
+);
 
 /// Finds titles and blocks that contain every whitespace-separated word of
 /// `query`, ignoring case. A block matches in its source text or in its
@@ -67,22 +77,24 @@ pub async fn search(
                 title,
                 section_id: None,
                 block_id: None,
+                section_heading: None,
                 snippet,
             });
         }
     }
 
     let blocks: Vec<BlockRow> = sqlx::query_as(
-        "SELECT p.doc_id, p.title, b.section_id, b.block_id, b.source_text, t.text
+        "SELECT p.doc_id, p.title, b.section_id, b.block_id, b.source_text, t.text, h.source_text
          FROM blocks b
          JOIN papers p ON p.doc_id = b.doc_id
          LEFT JOIN translations t ON t.doc_id = b.doc_id AND t.block_id = b.block_id
+         LEFT JOIN blocks h ON h.doc_id = b.doc_id AND h.block_id = b.section_id || '.h'
          WHERE b.source_text IS NOT NULL
          ORDER BY p.updated_at DESC, p.doc_id, b.position",
     )
     .fetch_all(store.pool())
     .await?;
-    for (doc_id, title, section_id, block_id, source, translation) in blocks {
+    for (doc_id, title, section_id, block_id, source, translation, heading) in blocks {
         let snippet = find(&source, &words)
             .or_else(|| translation.as_deref().and_then(|text| find(text, &words)));
         if let Some(snippet) = snippet {
@@ -91,6 +103,7 @@ pub async fn search(
                 title,
                 section_id: Some(section_id),
                 block_id: Some(block_id),
+                section_heading: heading,
                 snippet,
             });
         }
