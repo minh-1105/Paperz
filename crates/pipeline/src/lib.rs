@@ -17,6 +17,7 @@
 pub mod arxiv;
 pub mod config;
 pub mod pdf;
+pub mod projects;
 pub mod summary;
 pub mod terminology;
 pub mod tex;
