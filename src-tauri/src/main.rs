@@ -7,10 +7,12 @@ mod commands;
 mod state;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use anyhow::Context;
 use paperz_core::arxiv::ArxivClient;
 use paperz_core::library::Library;
+use paperz_llm::Keychain;
 use paperz_llm::log::may_log;
 use tauri::Manager;
 use tracing_subscriber::layer::SubscriberExt;
@@ -61,7 +63,12 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         Some(program) => tracing::info!(program = %program.display(), "PDF reader found"),
         None => tracing::warn!("no PDF reader; set PAPERZ_PDF_PARSER to import PDFs"),
     }
-    app.manage(AppState::new(library, ArxivClient::new()?, pdf_parser));
+    app.manage(AppState::new(
+        library,
+        ArxivClient::new()?,
+        pdf_parser,
+        Arc::new(Keychain),
+    ));
     Ok(())
 }
 
@@ -87,6 +94,7 @@ fn main() -> anyhow::Result<()> {
             commands::section_view,
             commands::import_arxiv,
             commands::import_pdf,
+            commands::translate_section,
         ])
         .run(tauri::generate_context!())
         .context("the app stopped with an error")

@@ -1,9 +1,11 @@
 //! What every command shares.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use paperz_core::arxiv::{ArxivClient, HttpFetch};
 use paperz_core::library::Library;
+use paperz_llm::KeyStore;
 use tokio::sync::Mutex;
 
 pub struct AppState {
@@ -11,6 +13,8 @@ pub struct AppState {
     pub arxiv: ArxivClient<HttpFetch>,
     /// The program that reads PDFs, started for each PDF import. `None` if it was not found.
     pub pdf_parser: Option<PathBuf>,
+    /// API keys for the LLM providers (the OS keychain).
+    pub keys: Arc<dyn KeyStore>,
     /// Held while importing or translating, as in `mcp-server`: imports unpack into a
     /// per-paper directory, and a re-import during a translation could put that translation on
     /// another text.
@@ -22,11 +26,13 @@ impl AppState {
         library: Library,
         arxiv: ArxivClient<HttpFetch>,
         pdf_parser: Option<PathBuf>,
+        keys: Arc<dyn KeyStore>,
     ) -> Self {
         Self {
             library,
             arxiv,
             pdf_parser,
+            keys,
             writing: Mutex::new(()),
         }
     }

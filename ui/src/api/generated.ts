@@ -79,6 +79,62 @@ page?: (number | null)
  * via the `definition` "PlaceholderKind".
  */
 export type PlaceholderKind = ("math_inline" | "citation" | "ref" | "url" | "code_inline")
+/**
+ * Progress of [`Pipeline::translate_section_with_progress`].
+ * 
+ * `index` counts from 0 over the section's translatable units, in document order.
+ * The end of the section is the method returning; after an error, the unit that
+ * was started last has no `BlockFinished`.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "TranslateEvent".
+ */
+export type TranslateEvent = ({
+event: "section_started"
+total: number
+} | {
+event: "block_started"
+index: number
+block_id: string
+} | {
+event: "block_finished"
+index: number
+report: BlockReport
+})
+/**
+ * What happened to one block.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "BlockResult".
+ */
+export type BlockResult = ({
+result: "translated"
+status: TranslationStatus
+from_cache: boolean
+/**
+ * LLM calls made; `0` for cache hits and text with nothing to translate.
+ */
+attempts: number
+/**
+ * What the Reviewer found (careful mode): corrected if `status` is `ok`,
+ * still in the translation if it is `needs_review`.
+ */
+issues: ReviewIssue[]
+} | {
+result: "already_translated"
+} | {
+result: "kept_human"
+} | {
+result: "failed"
+problems: string[]
+})
+/**
+ * What is wrong with a translation.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "IssueKind".
+ */
+export type IssueKind = ("wrong_meaning" | "omission" | "addition" | "wrong_term" | "language")
 
 /**
  * Every type the app sends to its UI. Only its `$defs` are used by the UI; the struct
@@ -90,6 +146,9 @@ paper_overview: PaperOverview
 section_view: SectionView
 import_summary: ImportSummary
 page_progress: PageProgress
+translation_mode: TranslationMode
+translate_event: TranslateEvent
+block_report: BlockReport
 }
 /**
  * One paper in the library, with translation progress.
@@ -269,4 +328,28 @@ warnings: string[]
 export interface PageProgress {
 done: number
 total: number
+}
+/**
+ * The result for one translatable unit, in document order: the heading
+ * (`block_id` = [`Section::heading_id`](paperz_core::schema::Section::heading_id)), then the blocks.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "BlockReport".
+ */
+export interface BlockReport {
+block_id: string
+result: BlockResult
+}
+/**
+ * One error the Reviewer found.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "ReviewIssue".
+ */
+export interface ReviewIssue {
+kind: IssueKind
+/**
+ * What is wrong, in Vietnamese. Written by the model: show it as plain text.
+ */
+explanation: string
 }

@@ -15,6 +15,15 @@
     },
     "page_progress": {
       "$ref": "#/$defs/PageProgress"
+    },
+    "translation_mode": {
+      "$ref": "#/$defs/TranslationMode"
+    },
+    "translate_event": {
+      "$ref": "#/$defs/TranslateEvent"
+    },
+    "block_report": {
+      "$ref": "#/$defs/BlockReport"
     }
   },
   "required": [
@@ -22,7 +31,10 @@
     "paper_overview",
     "section_view",
     "import_summary",
-    "page_progress"
+    "page_progress",
+    "translation_mode",
+    "translate_event",
+    "block_report"
   ],
   "description": "Every type the app sends to its UI. Only its `$defs` are used by the UI; the struct\nitself is a way to put them in one schema.",
   "title": "Api",
@@ -645,6 +657,207 @@
         "total"
       ],
       "description": "Pages parsed so far."
+    },
+    "TranslateEvent": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "event": {
+              "type": "string",
+              "const": "section_started"
+            },
+            "total": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "event",
+            "total"
+          ],
+          "description": "Sent once, before the first unit."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "event": {
+              "type": "string",
+              "const": "block_started"
+            },
+            "index": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "block_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "event",
+            "index",
+            "block_id"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "event": {
+              "type": "string",
+              "const": "block_finished"
+            },
+            "index": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "report": {
+              "$ref": "#/$defs/BlockReport"
+            }
+          },
+          "required": [
+            "event",
+            "index",
+            "report"
+          ],
+          "description": "The unit is done and its translation, if any, is already saved."
+        }
+      ],
+      "description": "Progress of [`Pipeline::translate_section_with_progress`].\n\n`index` counts from 0 over the section's translatable units, in document order.\nThe end of the section is the method returning; after an error, the unit that\nwas started last has no `BlockFinished`."
+    },
+    "BlockReport": {
+      "type": "object",
+      "properties": {
+        "block_id": {
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/BlockResult"
+        }
+      },
+      "required": [
+        "block_id",
+        "result"
+      ],
+      "description": "The result for one translatable unit, in document order: the heading\n(`block_id` = [`Section::heading_id`](paperz_core::schema::Section::heading_id)), then the blocks."
+    },
+    "BlockResult": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "result": {
+              "type": "string",
+              "const": "translated"
+            },
+            "status": {
+              "$ref": "#/$defs/TranslationStatus"
+            },
+            "from_cache": {
+              "type": "boolean"
+            },
+            "attempts": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0,
+              "description": "LLM calls made; `0` for cache hits and text with nothing to translate."
+            },
+            "issues": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ReviewIssue"
+              },
+              "description": "What the Reviewer found (careful mode): corrected if `status` is `ok`,\nstill in the translation if it is `needs_review`."
+            }
+          },
+          "required": [
+            "result",
+            "status",
+            "from_cache",
+            "attempts",
+            "issues"
+          ],
+          "description": "A translation was saved."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "result": {
+              "type": "string",
+              "const": "already_translated"
+            }
+          },
+          "required": [
+            "result"
+          ],
+          "description": "The block already has a machine translation and `retranslate` was not set."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "result": {
+              "type": "string",
+              "const": "kept_human"
+            }
+          },
+          "required": [
+            "result"
+          ],
+          "description": "The block has a human translation, which was left untouched."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "result": {
+              "type": "string",
+              "const": "failed"
+            },
+            "problems": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "result",
+            "problems"
+          ],
+          "description": "No answer could be used; nothing was saved."
+        }
+      ],
+      "description": "What happened to one block."
+    },
+    "ReviewIssue": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/IssueKind"
+        },
+        "explanation": {
+          "type": "string",
+          "description": "What is wrong, in Vietnamese. Written by the model: show it as plain text."
+        }
+      },
+      "required": [
+        "kind",
+        "explanation"
+      ],
+      "description": "One error the Reviewer found."
+    },
+    "IssueKind": {
+      "type": "string",
+      "enum": [
+        "wrong_meaning",
+        "omission",
+        "addition",
+        "wrong_term",
+        "language"
+      ],
+      "description": "What is wrong with a translation."
     }
   }
 }

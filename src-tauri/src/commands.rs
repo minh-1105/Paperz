@@ -4,11 +4,15 @@
 use std::path::Path;
 
 use paperz_core::library::{self, PaperOverview, PaperSummary, SectionView};
+use paperz_core::translation::TranslationMode;
+use paperz_llm::LlmError;
 use paperz_pipeline::arxiv::{ArxivImportError, import_arxiv as import_from_arxiv};
+use paperz_pipeline::config::{self, ConfigError};
 use paperz_pipeline::pdf::{
     PageProgress, PdfError, Sidecar, SidecarError, import_pdf as import_file,
 };
 use paperz_pipeline::summary::ImportSummary;
+use paperz_pipeline::{BlockReport, TranslateEvent, TranslateOptions};
 use tauri::State;
 use tauri::ipc::Channel;
 
@@ -120,4 +124,70 @@ pub async fn import_pdf(
     result
         .map(|import| ImportSummary::of_pdf(&import))
         .map_err(message)
+}
+
+/// A missing setting, as a code the UI turns into its own text: `model_not_set:<mode>` or
+/// `missing_key:<provider>`. `None` for other errors, which reach the UI as their message.
+fn config_error_code(error: &ConfigError) -> Option<String> {
+    match error {
+        ConfigError::ModelNotSet(mode) => Some(format!("model_not_set:{}", mode.as_str())),
+        ConfigError::Llm(LlmError::MissingKey { provider }) => {
+            Some(format!("missing_key:{provider}"))
+        }
+        _ => None,
+    }
+}
+
+/// Translates one section with the model the user set for `mode`, sending each unit's start
+/// and end over `on_event`. Each block is saved as soon as it is translated; blocks already
+/// translated, and human translations, are left as they are.
+#[tauri::command]
+pub async fn translate_section(
+    state: State<'_, AppState>,
+    doc_id: String,
+    section_id: String,
+    mode: TranslationMode,
+    on_event: Channel<TranslateEvent>,
+) -> Result<Vec<BlockReport>, String> {
+    let _one_at_a_time = state.writing.lock().await;
+    let pipeline = config::pipeline_for(&state.library, &state.keys, mode)
+        .await
+        .map_err(|e| config_error_code(&e).unwrap_or_else(|| message(e)))?;
+    pipeline
+        .translate_section_with_progress(
+            &doc_id,
+            &section_id,
+            TranslateOptions::default(),
+            |event| {
+                // The window may be gone; the translation goes on regardless.
+                let _ = on_event.send(event);
+            },
+        )
+        .await
+        .map_err(message)
+}
+
+#[cfg(test)]
+mod tests {
+    use paperz_core::translation::TranslationMode;
+    use paperz_llm::{LlmError, ProviderKind};
+    use paperz_pipeline::config::ConfigError;
+
+    use super::config_error_code;
+
+    #[test]
+    fn missing_settings_become_codes_the_ui_reads() {
+        assert_eq!(
+            config_error_code(&ConfigError::ModelNotSet(TranslationMode::Careful)).as_deref(),
+            Some("model_not_set:careful")
+        );
+        let missing = ConfigError::Llm(LlmError::MissingKey {
+            provider: ProviderKind::OpenAi,
+        });
+        assert_eq!(
+            config_error_code(&missing).as_deref(),
+            Some("missing_key:openai")
+        );
+        assert_eq!(config_error_code(&ConfigError::Interrupted), None);
+    }
 }

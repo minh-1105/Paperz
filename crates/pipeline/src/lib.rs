@@ -102,7 +102,7 @@ pub struct BlockReport {
 /// `index` counts from 0 over the section's translatable units, in document order.
 /// The end of the section is the method returning; after an error, the unit that
 /// was started last has no `BlockFinished`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum TranslateEvent {
     /// Sent once, before the first unit.

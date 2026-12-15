@@ -11,8 +11,10 @@ use std::path::PathBuf;
 
 use anyhow::{Context, bail};
 use paperz_core::library::{PaperOverview, PaperSummary, SectionView};
+use paperz_core::translation::TranslationMode;
 use paperz_pipeline::pdf::PageProgress;
 use paperz_pipeline::summary::ImportSummary;
+use paperz_pipeline::{BlockReport, TranslateEvent};
 use schemars::JsonSchema;
 
 /// Every type the app sends to its UI. Only its `$defs` are used by the UI; the struct
@@ -25,6 +27,9 @@ struct Api {
     section_view: SectionView,
     import_summary: ImportSummary,
     page_progress: PageProgress,
+    translation_mode: TranslationMode,
+    translate_event: TranslateEvent,
+    block_report: BlockReport,
 }
 
 fn main() -> anyhow::Result<()> {
