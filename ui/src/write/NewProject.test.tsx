@@ -16,7 +16,7 @@ describe("NewProject", () => {
   it("creates a XeLaTeX project by default and opens it", async () => {
     const onCreate = vi.fn(() => Promise.resolve(meta));
     const onDone = vi.fn();
-    render(<NewProject onCreate={onCreate} onDone={onDone} />);
+    render(<NewProject paper={null} onCreate={onCreate} onCreateFromPaper={vi.fn()} onDone={onDone} />);
     const create = screen.getByRole("button", { name: "Tạo" }) as HTMLButtonElement;
     expect(create.disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("Tên dự án"), { target: { value: " Luận văn " } });
@@ -27,12 +27,57 @@ describe("NewProject", () => {
 
   it("shows a failure and lets you try again", async () => {
     const onCreate = vi.fn(() => Promise.reject("disk full"));
-    render(<NewProject onCreate={onCreate} onDone={() => {}} />);
+    render(<NewProject paper={null} onCreate={onCreate} onCreateFromPaper={vi.fn()} onDone={() => {}} />);
     fireEvent.change(screen.getByLabelText("Tên dự án"), { target: { value: "Notes" } });
     fireEvent.change(screen.getByLabelText("Bộ biên dịch"), { target: { value: "pdf_latex" } });
     fireEvent.keyDown(screen.getByLabelText("Tên dự án"), { key: "Enter" });
     expect(onCreate).toHaveBeenCalledWith("Notes", "pdf_latex");
     expect(await screen.findByRole("alert")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Tạo" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("without an open paper offers no start choice", () => {
+    render(<NewProject paper={null} onCreate={vi.fn()} onCreateFromPaper={vi.fn()} onDone={() => {}} />);
+    expect(screen.queryByText("Bắt đầu từ")).toBeNull();
+  });
+
+  it("makes a project from the open paper in the chosen language", async () => {
+    const onCreate = vi.fn();
+    const onCreateFromPaper = vi.fn(() => Promise.resolve({ project: meta, untranslated: 3 }));
+    const onDone = vi.fn();
+    render(
+      <NewProject
+        paper={{ docId: "sha256:p", title: "Attention" }}
+        fromPaper
+        onCreate={onCreate}
+        onCreateFromPaper={onCreateFromPaper}
+        onDone={onDone}
+      />,
+    );
+    expect((screen.getByLabelText(/Bài báo đang mở: Attention/) as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByLabelText("Bộ biên dịch")).toBeNull();
+    // An empty name is fine: it takes the paper's title.
+    expect((screen.getByLabelText("Tên dự án") as HTMLInputElement).placeholder).toBe("Attention");
+    fireEvent.change(screen.getByLabelText("Ngôn ngữ"), { target: { value: "bilingual" } });
+    fireEvent.click(screen.getByRole("button", { name: "Tạo" }));
+    expect(onCreateFromPaper).toHaveBeenCalledWith("sha256:p", "", "bilingual");
+    expect(onCreate).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith(meta));
+  });
+
+  it("can still make an empty project when a paper is open", () => {
+    const onCreate = vi.fn(() => Promise.resolve(meta));
+    render(
+      <NewProject
+        paper={{ docId: "sha256:p", title: "Attention" }}
+        onCreate={onCreate}
+        onCreateFromPaper={vi.fn()}
+        onDone={() => {}}
+      />,
+    );
+    expect((screen.getByLabelText("Dự án trống") as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole("button", { name: "Tạo" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText(/Bài báo đang mở/));
     expect((screen.getByRole("button", { name: "Tạo" }) as HTMLButtonElement).disabled).toBe(false);
   });
 });

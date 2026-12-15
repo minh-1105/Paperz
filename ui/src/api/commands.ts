@@ -19,6 +19,8 @@ import type {
   FileEntry,
   ProjectMeta,
   ProjectCompile,
+  ExportLanguage,
+  FromPaper,
   LlmSettings,
   TranslateEvent,
   TranslationMode,
@@ -250,6 +252,15 @@ export function renameProjectPath(projectId: string, from: string, to: string): 
 /** Deletes a file or folder; ask the user first. */
 export function deleteProjectPath(projectId: string, path: string): Promise<void> {
   return invoke("delete_project_path", { projectId, path });
+}
+
+/** Makes a LaTeX project from a paper and its translations; an empty name takes the title. */
+export function newProjectFromPaper(
+  docId: string,
+  name: string,
+  language: ExportLanguage,
+): Promise<FromPaper> {
+  return invoke("new_project_from_paper", { docId, name, language });
 }
 
 /** Copies `source` (a path on the machine) into folder `dir` of the project ("" = its root). */

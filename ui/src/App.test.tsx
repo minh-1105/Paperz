@@ -10,6 +10,7 @@ import {
   readProjectFile,
   writeProjectFile,
   compileProject,
+  newProjectFromPaper,
   dropSetAside,
   reuseDraft,
   saveTranslation,
@@ -160,6 +161,7 @@ vi.mock("./api/commands", () => ({
   readProjectBytes: vi.fn(),
   exportProjectPdf: vi.fn(),
   pickSavePdf: vi.fn(),
+  newProjectFromPaper: vi.fn(),
 }));
 
 vi.mock("./write/pdfjs", () => ({ loadPdf: vi.fn() }));
@@ -689,6 +691,21 @@ describe("App", () => {
         projectId: "luan-van",
         file: "main.tex",
       });
+    });
+
+    it("Tạo bản LaTeX makes a project from the open paper", async () => {
+      vi.mocked(newProjectFromPaper).mockImplementation(() => {
+        projects = [thesis];
+        return Promise.resolve({ project: thesis, untranslated: 0 });
+      });
+      await openPaper();
+      const make = await screen.findByRole("button", { name: "Tạo bản LaTeX" });
+      await vi.waitFor(() => expect((make as HTMLButtonElement).disabled).toBe(false));
+      fireEvent.click(make);
+      expect((screen.getByLabelText(/Bài báo đang mở/) as HTMLInputElement).checked).toBe(true);
+      fireEvent.click(screen.getByRole("button", { name: "Tạo" }));
+      await vi.waitFor(() => expect(savedShell().mode).toBe("write"));
+      expect(newProjectFromPaper).toHaveBeenCalledWith(overview.doc_id, "", "translated");
     });
   });
 

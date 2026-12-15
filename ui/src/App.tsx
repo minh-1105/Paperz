@@ -44,6 +44,7 @@ import {
   readProjectBytes,
   exportProjectPdf,
   pickSavePdf,
+  newProjectFromPaper,
   type TranslateOptions,
 } from "./api/commands";
 import { AddPaper, pickPdf } from "./AddPaper";
@@ -92,6 +93,7 @@ import type { Layout, Mode, PanelId, ShellState } from "./shell/layout";
 import { Rail, railClick } from "./shell/Rail";
 import { SidePanel } from "./shell/SidePanel";
 import { TopBar } from "./shell/TopBar";
+import { Icon } from "./shell/icons";
 import { useAsync } from "./useAsync";
 import { appWindow } from "./WindowControls";
 import type { TFunction } from "i18next";
@@ -155,6 +157,8 @@ export function App() {
   const [docId, setDocId] = useState<string | null>(null);
   // A view that replaces the panes (no modals): Add paper or Settings.
   const [screen, setScreen] = useState<"add" | "settings" | "newProject" | null>(null);
+  // New project opened from "Tạo bản LaTeX" starts from the open paper.
+  const [newFromPaper, setNewFromPaper] = useState(false);
   const adding = screen === "add";
   const setAdding = (on: boolean) => setScreen(on ? "add" : null);
   // Bumped after an import, so an open paper that was re-imported is read again.
@@ -477,6 +481,10 @@ export function App() {
   const setMode = (mode: Mode) => update({ mode, panel: panelForMode(shell.panel, mode) });
 
   const source = overview.status === "done" ? overview.value?.source.kind : undefined;
+  const openPaperInfo =
+    overview.status === "done" && overview.value
+      ? { docId: overview.value.doc_id, title: overview.value.title }
+      : null;
   const paperOverviewState =
     overview.status === "done"
       ? overview.value
@@ -513,15 +521,30 @@ export function App() {
   const shownProgress =
     progress && progress.docId === docId && progress.sectionId === sectionId ? progress : undefined;
   const actions = reading && (
-    <TranslateActions
-      mode={translateMode}
-      onMode={setTranslateMode}
-      onTranslate={() => translate({ retranslate: false, overwriteHuman: false })}
-      onRetranslate={translateAgain}
-      onStop={() => void cancelTranslation()}
-      running={progress?.running === true}
-      disabled={screen !== null || !docId || !sectionId}
-    />
+    <>
+      <TranslateActions
+        mode={translateMode}
+        onMode={setTranslateMode}
+        onTranslate={() => translate({ retranslate: false, overwriteHuman: false })}
+        onRetranslate={translateAgain}
+        onStop={() => void cancelTranslation()}
+        running={progress?.running === true}
+        disabled={screen !== null || !docId || !sectionId}
+      />
+      <button
+        type="button"
+        className="tbtn"
+        title={t("translate.makeLatexHint")}
+        disabled={screen !== null || !openPaperInfo}
+        onClick={() => {
+          setNewFromPaper(true);
+          setScreen("newProject");
+        }}
+      >
+        <Icon name="tex" />
+        {t("translate.makeLatex")}
+      </button>
+    </>
   );
 
   const panelBody = () => {
@@ -540,7 +563,10 @@ export function App() {
             projects={projects}
             project={reading ? null : project.projectId}
             onProject={(id) => openProject(id)}
-            onNewProject={() => setScreen("newProject")}
+            onNewProject={() => {
+              setNewFromPaper(false);
+              setScreen("newProject");
+            }}
           />
         );
       case "contents":
@@ -646,7 +672,11 @@ export function App() {
           )}
           {screen === "newProject" && (
             <NewProject
+              key={newFromPaper ? "paper" : "empty"}
+              paper={openPaperInfo}
+              fromPaper={newFromPaper}
               onCreate={newProject}
+              onCreateFromPaper={newProjectFromPaper}
               onDone={(meta) => {
                 setProjectsVersion((n) => n + 1);
                 openProject(meta.id, meta.main_file);

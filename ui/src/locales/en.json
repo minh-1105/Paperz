@@ -105,7 +105,9 @@
     "keepEdited": "Keep your edits",
     "replaceEdited": "Replace your edits too",
     "cancel": "Cancel",
-    "openSettings": "Open Settings"
+    "openSettings": "Open Settings",
+    "makeLatex": "Make LaTeX",
+    "makeLatexHint": "Make a LaTeX project from this paper and its translation"
   },
   "settings": {
     "title": "Settings",
@@ -217,7 +219,16 @@
     "lualatex": "LuaLaTeX",
     "engineHint": "XeLaTeX and LuaLaTeX use the Noto Serif fonts shipped in the project, so Vietnamese works. pdfLaTeX is faster for English papers.",
     "create": "Create",
-    "failed": "Could not create the project: {{message}}"
+    "failed": "Could not create the project: {{message}}",
+    "start": "Start from",
+    "empty": "An empty project",
+    "fromPaper": "The open paper: {{title}}",
+    "language": "Language",
+    "vietnamese": "Vietnamese",
+    "bilingual": "Bilingual (translation, original right below)",
+    "english": "English (the original)",
+    "languageHint": "Untranslated passages stay in English, marked % CHƯA DỊCH in the source. Vietnamese and bilingual projects compile with XeLaTeX and the bundled fonts.",
+    "making": "Creating…"
   },
   "projects": {
     "label": "LaTeX projects",
