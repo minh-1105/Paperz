@@ -19,6 +19,7 @@ use paperz_pipeline::config::LlmSettings;
 use paperz_pipeline::pdf::PageProgress;
 use paperz_pipeline::summary::ImportSummary;
 use paperz_pipeline::terminology::TermsReport;
+use paperz_pipeline::tex::config::TexSettings;
 use paperz_pipeline::{BlockReport, TranslateEvent};
 use schemars::JsonSchema;
 
@@ -42,6 +43,7 @@ struct Api {
     term_input: TermInput,
     terms_report: TermsReport,
     search_results: SearchResults,
+    tex_settings: TexSettings,
 }
 
 fn main() -> anyhow::Result<()> {

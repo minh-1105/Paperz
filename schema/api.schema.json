@@ -45,6 +45,9 @@
     },
     "search_results": {
       "$ref": "#/$defs/SearchResults"
+    },
+    "tex_settings": {
+      "$ref": "#/$defs/TexSettings"
     }
   },
   "required": [
@@ -62,7 +65,8 @@
     "stored_term",
     "term_input",
     "terms_report",
-    "search_results"
+    "search_results",
+    "tex_settings"
   ],
   "description": "Every type the app sends to its UI. Only its `$defs` are used by the UI; the struct\nitself is a way to put them in one schema.",
   "title": "Api",
@@ -1354,6 +1358,101 @@
         "snippet"
       ],
       "description": "A paper title or a block that contains every word of the query."
+    },
+    "TexSettings": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/TexStatus"
+        },
+        "timeout_secs": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "status",
+        "timeout_secs"
+      ],
+      "description": "What Settings shows about TeX."
+    },
+    "TexStatus": {
+      "type": "object",
+      "properties": {
+        "install": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TexInstall"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`None` when no TeX was found."
+        },
+        "engines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Engine"
+          },
+          "description": "The engines present, in the order pdfLaTeX, XeLaTeX, LuaLaTeX."
+        },
+        "bibtex": {
+          "type": "boolean"
+        },
+        "biber": {
+          "type": "boolean"
+        },
+        "synctex": {
+          "type": "boolean",
+          "description": "Needed for jumping between source and PDF."
+        }
+      },
+      "required": [
+        "engines",
+        "bibtex",
+        "biber",
+        "synctex"
+      ],
+      "description": "The TeX found on this machine and which of its programs are there."
+    },
+    "TexInstall": {
+      "type": "object",
+      "properties": {
+        "bin_dir": {
+          "type": "string"
+        },
+        "distribution": {
+          "$ref": "#/$defs/Distribution"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "bin_dir",
+        "distribution",
+        "version"
+      ],
+      "description": "An installed TeX: the folder of its programs, which distribution, and its version\n(`25.12` for MiKTeX, the year for TeX Live)."
+    },
+    "Distribution": {
+      "type": "string",
+      "enum": [
+        "miktex",
+        "tex_live"
+      ],
+      "description": "The TeX distribution; their engines take different flags."
+    },
+    "Engine": {
+      "type": "string",
+      "enum": [
+        "pdf_latex",
+        "xe_latex",
+        "lua_latex"
+      ],
+      "description": "A TeX engine. The program names are `pdflatex`, `xelatex` and `lualatex`."
     }
   }
 }

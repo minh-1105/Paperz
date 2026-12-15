@@ -1,6 +1,8 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { LlmSettings, TranslationMode } from "../api/generated";
+import type { LlmSettings, TexSettings, TranslationMode } from "../api/generated";
+import { Row, useRowAction } from "./Row";
+import { TexSection } from "./TexSection";
 
 /** What the screen reads and writes; the app passes the Tauri commands. */
 export interface SettingsApi {
@@ -9,6 +11,9 @@ export interface SettingsApi {
   setOllamaUrl: (url: string) => Promise<void>;
   setKey: (provider: string, key: string) => Promise<void>;
   deleteKey: (provider: string) => Promise<void>;
+  loadTex: () => Promise<TexSettings>;
+  rediscoverTex: () => Promise<TexSettings>;
+  setCompileTimeout: (secs: number) => Promise<void>;
 }
 
 const PROVIDERS = ["anthropic", "openai", "gemini", "ollama"] as const;
@@ -19,8 +24,6 @@ const PROVIDER_NAMES: Record<string, string> = {
   ollama: "Ollama",
 };
 
-/** The result of the last action on a row: saved, or the error to show under it. */
-type RowState = { kind: "saved" } | { kind: "error"; message: string } | null;
 
 /** Models for draft and careful translations, the Ollama address and API keys. Opens in the
  *  main area (no modal); Escape closes it (App). Keys go to the OS keychain and are never
@@ -83,58 +86,10 @@ export function Settings({ api }: { api: SettingsApi }) {
               onSave={(url) => api.setOllamaUrl(url).then(reload)}
             />
           </section>
+          <TexSection api={api} />
         </>
       )}
     </div>
-  );
-}
-
-/** Runs a row's action and keeps its outcome for the line under the row. */
-function useRowAction(): [RowState, boolean, (action: () => Promise<unknown>) => void] {
-  const [state, setState] = useState<RowState>(null);
-  const [busy, setBusy] = useState(false);
-  const run = (action: () => Promise<unknown>) => {
-    setBusy(true);
-    setState(null);
-    action().then(
-      () => {
-        setBusy(false);
-        setState({ kind: "saved" });
-      },
-      (e: unknown) => {
-        setBusy(false);
-        setState({ kind: "error", message: String(e) });
-      },
-    );
-  };
-  return [state, busy, run];
-}
-
-function Row({
-  legend,
-  status,
-  state,
-  children,
-}: {
-  legend: string;
-  status?: ReactNode;
-  state: RowState;
-  children: ReactNode;
-}) {
-  const { t } = useTranslation();
-  return (
-    <fieldset className="setting-row">
-      <legend>{legend}</legend>
-      <div className="setting-line">
-        {children}
-        {state?.kind === "saved" ? <span className="setting-status">{t("settings.saved")}</span> : status}
-      </div>
-      {state?.kind === "error" && (
-        <p className="setting-error" role="alert">
-          {state.message}
-        </p>
-      )}
-    </fieldset>
   );
 }
 

@@ -6,6 +6,7 @@ use std::sync::Arc;
 use paperz_core::arxiv::{ArxivClient, HttpFetch};
 use paperz_core::library::Library;
 use paperz_llm::KeyStore;
+use paperz_pipeline::tex::TexInstall;
 use tokio::sync::{Mutex, watch};
 
 pub struct AppState {
@@ -21,6 +22,9 @@ pub struct AppState {
     pub writing: Mutex<()>,
     /// Bumped to stop the running translation; each run watches it from its start.
     pub stop_translation: watch::Sender<u64>,
+    /// The TeX found on this machine: `None` until first looked for, then the answer
+    /// (`Some(None)` = not found). Held during a lookup, so only one runs at a time.
+    pub tex: Mutex<Option<Option<TexInstall>>>,
 }
 
 impl AppState {
@@ -37,6 +41,7 @@ impl AppState {
             keys,
             writing: Mutex::new(()),
             stop_translation: watch::channel(0).0,
+            tex: Mutex::new(None),
         }
     }
 }

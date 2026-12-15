@@ -184,6 +184,20 @@ found: string
  * via the `definition` "TermStatus".
  */
 export type TermStatus = ("approved" | "pending" | "rejected")
+/**
+ * The TeX distribution; their engines take different flags.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "Distribution".
+ */
+export type Distribution = ("miktex" | "tex_live")
+/**
+ * A TeX engine. The program names are `pdflatex`, `xelatex` and `lualatex`.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "Engine".
+ */
+export type Engine = ("pdf_latex" | "xe_latex" | "lua_latex")
 
 /**
  * Every type the app sends to its UI. Only its `$defs` are used by the UI; the struct
@@ -205,6 +219,7 @@ stored_term: StoredTerm
 term_input: TermInput
 terms_report: TermsReport
 search_results: SearchResults
+tex_settings: TexSettings
 }
 /**
  * One paper in the library, with translation progress.
@@ -578,4 +593,48 @@ section_heading?: (string | null)
  * The text around the first match, from the source or the translation.
  */
 snippet: string
+}
+/**
+ * What Settings shows about TeX.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "TexSettings".
+ */
+export interface TexSettings {
+status: TexStatus
+timeout_secs: number
+}
+/**
+ * The TeX found on this machine and which of its programs are there.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "TexStatus".
+ */
+export interface TexStatus {
+/**
+ * `None` when no TeX was found.
+ */
+install?: (TexInstall | null)
+/**
+ * The engines present, in the order pdfLaTeX, XeLaTeX, LuaLaTeX.
+ */
+engines: Engine[]
+bibtex: boolean
+biber: boolean
+/**
+ * Needed for jumping between source and PDF.
+ */
+synctex: boolean
+}
+/**
+ * An installed TeX: the folder of its programs, which distribution, and its version
+ * (`25.12` for MiKTeX, the year for TeX Live).
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "TexInstall".
+ */
+export interface TexInstall {
+bin_dir: string
+distribution: Distribution
+version: string
 }

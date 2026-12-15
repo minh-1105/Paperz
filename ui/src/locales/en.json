@@ -191,5 +191,19 @@
     "shown": "{{count}} results, first {{shown}} shown",
     "none": "Nothing found.",
     "failed": "Search failed: {{message}}"
+  },
+  "tex": {
+    "hint": "PaperZ compiles with the TeX installed on this machine (MiKTeX or TeX Live), offline.",
+    "found": "TeX on this machine",
+    "miktex": "MiKTeX {{version}}",
+    "texLive": "TeX Live {{version}}",
+    "present": "present",
+    "absent": "missing",
+    "notFound": "No TeX found on this machine. Install MiKTeX (miktex.org) or TeX Live (tug.org/texlive), then press Look again.",
+    "lookAgain": "Look again",
+    "looking": "Looking…",
+    "timeout": "Longest time for one compile",
+    "timeoutSeconds": "Longest time for one compile, in seconds",
+    "seconds": "seconds"
   }
 }

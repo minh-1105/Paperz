@@ -245,7 +245,7 @@ Each step runnable; ask before each commit.
 2. Translate section (old part 4). Done.
 3. Edit translations, set-aside panel (old part 5). Done.
 4. Glossary panel and search panel (old part 6). Done.
-5. Settings, including TeX discovery (old part 7). LLM models and keys done (with step 2); TeX discovery comes with the write steps.
+5. Settings, including TeX discovery (old part 7). Done.
 6. Projects and file tree, CodeMirror editor, save.
 7. Compile runner, log list, PDF preview (pdf.js).
 8. Generator and New project from a paper.

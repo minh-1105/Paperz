@@ -1,12 +1,32 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import "../i18n";
-import type { LlmSettings } from "../api/generated";
+import type { LlmSettings, TexSettings } from "../api/generated";
 import { Settings, type SettingsApi } from "./Settings";
 
-function fakeApi(start: LlmSettings): SettingsApi & { current: LlmSettings } {
+const miktex: TexSettings = {
+  status: {
+    install: { bin_dir: "C:\\MiKTeX\\bin\\x64", distribution: "miktex", version: "25.12" },
+    engines: ["pdf_latex", "xe_latex"],
+    bibtex: true,
+    biber: false,
+    synctex: true,
+  },
+  timeout_secs: 60,
+};
+const noTex: TexSettings = {
+  status: { install: null, engines: [], bibtex: false, biber: false, synctex: false },
+  timeout_secs: 60,
+};
+
+function fakeApi(start: LlmSettings, tex: TexSettings = miktex): SettingsApi & { current: LlmSettings } {
   const api = {
     current: start,
+    loadTex: vi.fn(() => Promise.resolve(tex)),
+    rediscoverTex: vi.fn(() => Promise.resolve(tex)),
+    setCompileTimeout: vi.fn((secs: number) =>
+      secs < 10 ? Promise.reject("the compile timeout must be between 10 and 600 seconds, not 5") : Promise.resolve(),
+    ),
     load: vi.fn(() => Promise.resolve(api.current)),
     setModel: vi.fn((mode: "draft" | "careful", model: string) => {
       api.current = { ...api.current, [mode]: model };
@@ -95,5 +115,43 @@ describe("Settings", () => {
     fireEvent.change(within(ollama).getByRole("textbox"), { target: { value: "ftp://x" } });
     fireEvent.click(within(ollama).getByRole("button", { name: "Lưu" }));
     expect(await within(ollama).findByText(/not a valid http/)).toBeTruthy();
+  });
+
+  describe("TeX", () => {
+    it("shows the TeX found and which programs it has", async () => {
+      render(<Settings api={fakeApi(settings)} />);
+      const found = await screen.findByRole("group", { name: "TeX trên máy" });
+      expect(await within(found).findByText("MiKTeX 25.12")).toBeTruthy();
+      expect(within(found).getByText("C:\\MiKTeX\\bin\\x64")).toBeTruthy();
+      const item = (name: string) => within(found).getByText(name).closest("li")?.className;
+      expect(item("XeLaTeX")).toBe("on");
+      expect(item("LuaLaTeX")).toBe("off");
+      expect(item("Biber")).toBe("off");
+    });
+
+    it("says how to get TeX when none is found, and looks again", async () => {
+      const api = fakeApi(settings, noTex);
+      render(<Settings api={api} />);
+      expect(await screen.findByText(/Không tìm thấy TeX trên máy/)).toBeTruthy();
+      vi.mocked(api.rediscoverTex).mockResolvedValue(miktex);
+      fireEvent.click(screen.getByRole("button", { name: "Dò lại" }));
+      expect(await screen.findByText("MiKTeX 25.12")).toBeTruthy();
+      expect(api.rediscoverTex).toHaveBeenCalledTimes(1);
+    });
+
+    it("saves the compile timeout, and shows a refusal", async () => {
+      const api = fakeApi(settings);
+      render(<Settings api={api} />);
+      const row = await screen.findByRole("group", { name: "Thời gian tối đa mỗi lần biên dịch" });
+      const input = within(row).getByRole("spinbutton");
+      expect((input as HTMLInputElement).value).toBe("60");
+      fireEvent.change(input, { target: { value: "5" } });
+      fireEvent.click(within(row).getByRole("button", { name: "Lưu" }));
+      expect(await within(row).findByRole("alert")).toBeTruthy();
+      fireEvent.change(input, { target: { value: "90" } });
+      fireEvent.click(within(row).getByRole("button", { name: "Lưu" }));
+      expect(api.setCompileTimeout).toHaveBeenLastCalledWith(90);
+      expect(await within(row).findByText("Đã lưu")).toBeTruthy();
+    });
   });
 });

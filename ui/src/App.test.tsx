@@ -120,6 +120,13 @@ vi.mock("./api/commands", () => ({
   deleteTerm: vi.fn(),
   proposeSectionTerms: vi.fn(),
   searchLibrary: vi.fn(),
+  texSettings: () =>
+    Promise.resolve({
+      status: { install: null, engines: [], bibtex: false, biber: false, synctex: false },
+      timeout_secs: 60,
+    }),
+  rediscoverTex: vi.fn(),
+  setCompileTimeout: vi.fn(),
 }));
 
 const savedShell = () => JSON.parse(localStorage.getItem("paperz.shell") ?? "null");

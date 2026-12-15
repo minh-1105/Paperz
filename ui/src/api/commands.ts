@@ -13,6 +13,7 @@ import type {
   StoredTerm,
   TermInput,
   TermsReport,
+  TexSettings,
   LlmSettings,
   TranslateEvent,
   TranslationMode,
@@ -187,4 +188,19 @@ export function proposeSectionTerms(
 /** Titles and blocks of the library holding every word of `query` (at most 50 hits). */
 export function searchLibrary(query: string): Promise<SearchResults> {
   return invoke("search_library", { query });
+}
+
+/** What TeX the app found (looked for on the first call) and the compile timeout. */
+export function texSettings(): Promise<TexSettings> {
+  return invoke("tex_settings");
+}
+
+/** Looks for TeX again. */
+export function rediscoverTex(): Promise<TexSettings> {
+  return invoke("rediscover_tex");
+}
+
+/** Sets the compile timeout in seconds; rejects outside 10–600 s with a message. */
+export function setCompileTimeout(secs: number): Promise<void> {
+  return invoke("set_compile_timeout", { secs });
 }

@@ -18,6 +18,8 @@ use paperz_pipeline::pdf::{
 };
 use paperz_pipeline::summary::ImportSummary;
 use paperz_pipeline::terminology::{self, TermsReport};
+use paperz_pipeline::tex::config::{self as tex_config, TexSettings};
+use paperz_pipeline::tex::discover;
 use paperz_pipeline::{BlockReport, TranslateEvent, TranslateOptions};
 use tauri::State;
 use tauri::ipc::Channel;
@@ -417,6 +419,44 @@ pub async fn search_library(
     query: String,
 ) -> Result<SearchResults, String> {
     search::search(state.library.store(), &query, SEARCH_LIMIT)
+        .await
+        .map_err(message)
+}
+
+/// The TeX status and timeout. TeX is looked for on the first call (or when `again`), and
+/// the answer is kept for the app's run.
+async fn tex_settings_of(state: &AppState, again: bool) -> Result<TexSettings, String> {
+    let install = {
+        let mut cached = state.tex.lock().await;
+        if again || cached.is_none() {
+            *cached = Some(discover::discover().await);
+        }
+        cached.clone().flatten()
+    };
+    Ok(TexSettings {
+        status: tex_config::status_of(install),
+        timeout_secs: tex_config::compile_timeout(state.library.store())
+            .await
+            .map_err(message)?,
+    })
+}
+
+/// What TeX the app found, and the compile timeout.
+#[tauri::command]
+pub async fn tex_settings(state: State<'_, AppState>) -> Result<TexSettings, String> {
+    tex_settings_of(&state, false).await
+}
+
+/// Looks for TeX again (after the user installed it, say).
+#[tauri::command]
+pub async fn rediscover_tex(state: State<'_, AppState>) -> Result<TexSettings, String> {
+    tex_settings_of(&state, true).await
+}
+
+/// Sets the compile timeout; refuses one outside 10–600 s.
+#[tauri::command]
+pub async fn set_compile_timeout(state: State<'_, AppState>, secs: u64) -> Result<(), String> {
+    tex_config::set_compile_timeout(state.library.store(), secs)
         .await
         .map_err(message)
 }

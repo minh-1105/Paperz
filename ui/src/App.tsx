@@ -24,6 +24,9 @@ import {
   deleteTerm,
   proposeSectionTerms,
   searchLibrary,
+  texSettings,
+  rediscoverTex,
+  setCompileTimeout,
   type TranslateOptions,
 } from "./api/commands";
 import { AddPaper, pickPdf } from "./AddPaper";
@@ -441,6 +444,9 @@ export function App() {
                 setOllamaUrl,
                 setKey: setApiKey,
                 deleteKey: deleteApiKey,
+                loadTex: texSettings,
+                rediscoverTex,
+                setCompileTimeout,
               }}
             />
           )}

@@ -191,5 +191,19 @@
     "shown": "{{count}} kết quả, hiện {{shown}} đầu",
     "none": "Không tìm thấy.",
     "failed": "Không tìm được: {{message}}"
+  },
+  "tex": {
+    "hint": "PaperZ biên dịch bằng TeX đã cài trên máy (MiKTeX hoặc TeX Live), không cần mạng.",
+    "found": "TeX trên máy",
+    "miktex": "MiKTeX {{version}}",
+    "texLive": "TeX Live {{version}}",
+    "present": "có",
+    "absent": "không có",
+    "notFound": "Không tìm thấy TeX trên máy. Cài MiKTeX (miktex.org) hoặc TeX Live (tug.org/texlive), rồi bấm Dò lại.",
+    "lookAgain": "Dò lại",
+    "looking": "Đang dò…",
+    "timeout": "Thời gian tối đa mỗi lần biên dịch",
+    "timeoutSeconds": "Thời gian tối đa mỗi lần biên dịch, tính bằng giây",
+    "seconds": "giây"
   }
 }
