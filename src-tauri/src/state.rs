@@ -7,6 +7,7 @@ use paperz_core::arxiv::{ArxivClient, HttpFetch};
 use paperz_core::library::Library;
 use paperz_core::projects::Projects;
 use paperz_llm::KeyStore;
+use paperz_pipeline::latest::Latest;
 use paperz_pipeline::tex::TexInstall;
 use tokio::sync::{Mutex, watch};
 
@@ -28,6 +29,8 @@ pub struct AppState {
     pub tex: Mutex<Option<Option<TexInstall>>>,
     /// The LaTeX projects, in `<data-dir>/projects/`.
     pub projects: Projects,
+    /// One compile per project; a new one stops the one running.
+    pub compiles: Latest,
 }
 
 impl AppState {
@@ -47,6 +50,7 @@ impl AppState {
             writing: Mutex::new(()),
             stop_translation: watch::channel(0).0,
             tex: Mutex::new(None),
+            compiles: Latest::default(),
         }
     }
 }

@@ -1,6 +1,6 @@
 // Typed wrappers over the app's Tauri commands (src-tauri/src/commands.rs).
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import type {
   ImportSummary,
   PageProgress,
@@ -18,6 +18,7 @@ import type {
   Engine,
   FileEntry,
   ProjectMeta,
+  ProjectCompile,
   LlmSettings,
   TranslateEvent,
   TranslationMode,
@@ -260,4 +261,36 @@ export function importProjectFile(projectId: string, source: string, dir: string
 export async function pickUpload(): Promise<string | null> {
   const path = await open({ multiple: false, directory: false });
   return typeof path === "string" ? path : null;
+}
+
+/** Compiles a project; rejects `no_tex`, `main_missing`, `tool_missing:<program>`, or
+ *  `cancelled` when a newer compile of the same project started. Save its files first. */
+export function compileProject(projectId: string): Promise<ProjectCompile> {
+  return invoke("compile_project", { projectId });
+}
+
+export function setProjectEngine(projectId: string, engine: Engine): Promise<ProjectMeta> {
+  return invoke("set_project_engine", { projectId, engine });
+}
+
+/** The last PDF that compiled without errors, or `null` before the first one. */
+export async function projectPreview(projectId: string): Promise<Uint8Array | null> {
+  const bytes = await invoke<ArrayBuffer>("project_preview", { projectId });
+  return bytes.byteLength > 0 ? new Uint8Array(bytes) : null;
+}
+
+/** A project file's bytes (an image or a PDF for the preview pane). */
+export async function readProjectBytes(projectId: string, path: string): Promise<Uint8Array> {
+  return new Uint8Array(await invoke<ArrayBuffer>("read_project_bytes", { projectId, path }));
+}
+
+/** Saves a copy of the preview PDF at `dest`. */
+export function exportProjectPdf(projectId: string, dest: string): Promise<void> {
+  return invoke("export_project_pdf", { projectId, dest });
+}
+
+/** Asks the user where to save a PDF; `name` is the suggested file name. */
+export async function pickSavePdf(name: string): Promise<string | null> {
+  const path = await save({ defaultPath: name, filters: [{ name: "PDF", extensions: ["pdf"] }] });
+  return path ?? null;
 }

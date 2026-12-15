@@ -18,6 +18,7 @@ use paperz_core::search::SearchResults;
 use paperz_core::translation::TranslationMode;
 use paperz_pipeline::config::LlmSettings;
 use paperz_pipeline::pdf::PageProgress;
+use paperz_pipeline::projects::ProjectCompile;
 use paperz_pipeline::summary::ImportSummary;
 use paperz_pipeline::terminology::TermsReport;
 use paperz_pipeline::tex::config::TexSettings;
@@ -47,6 +48,7 @@ struct Api {
     tex_settings: TexSettings,
     project_meta: ProjectMeta,
     file_entry: FileEntry,
+    project_compile: ProjectCompile,
 }
 
 fn main() -> anyhow::Result<()> {

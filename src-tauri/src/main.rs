@@ -125,6 +125,11 @@ fn main() -> anyhow::Result<()> {
             commands::rename_project_path,
             commands::delete_project_path,
             commands::import_project_file,
+            commands::compile_project,
+            commands::set_project_engine,
+            commands::project_preview,
+            commands::read_project_bytes,
+            commands::export_project_pdf,
         ])
         .run(tauri::generate_context!())
         .context("the app stopped with an error")

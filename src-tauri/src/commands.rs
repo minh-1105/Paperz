@@ -2,6 +2,7 @@
 //! (agents.md: no business logic here). Errors reach the UI as their message.
 
 use std::path::Path;
+use std::time::Duration;
 
 use paperz_core::edits::{self, HumanSave, HumanTranslation, SetAside};
 use paperz_core::glossary::storage::{self as glossary, GlossaryError, StoredTerm, TermInput};
@@ -17,14 +18,17 @@ use paperz_pipeline::config::{self, ConfigError, LlmSettings};
 use paperz_pipeline::pdf::{
     PageProgress, PdfError, Sidecar, SidecarError, import_pdf as import_file,
 };
-use paperz_pipeline::projects::new_project as create_project;
+use paperz_pipeline::projects::{
+    ProjectCompile, ProjectCompileError, compile_project as compile, new_project as create_project,
+};
 use paperz_pipeline::summary::ImportSummary;
 use paperz_pipeline::terminology::{self, TermsReport};
+use paperz_pipeline::tex::compile::CompileError;
 use paperz_pipeline::tex::config::{self as tex_config, TexSettings};
-use paperz_pipeline::tex::discover;
+use paperz_pipeline::tex::{TexInstall, discover};
 use paperz_pipeline::{BlockReport, TranslateEvent, TranslateOptions};
 use tauri::State;
-use tauri::ipc::Channel;
+use tauri::ipc::{Channel, Response};
 use tokio::sync::watch;
 
 use crate::state::AppState;
@@ -427,14 +431,17 @@ pub async fn search_library(
 
 /// The TeX status and timeout. TeX is looked for on the first call (or when `again`), and
 /// the answer is kept for the app's run.
+/// The TeX on this machine, looked for on first use (and again when `again`).
+async fn tex_install(state: &AppState, again: bool) -> Option<TexInstall> {
+    let mut cached = state.tex.lock().await;
+    if again || cached.is_none() {
+        *cached = Some(discover::discover().await);
+    }
+    cached.clone().flatten()
+}
+
 async fn tex_settings_of(state: &AppState, again: bool) -> Result<TexSettings, String> {
-    let install = {
-        let mut cached = state.tex.lock().await;
-        if again || cached.is_none() {
-            *cached = Some(discover::discover().await);
-        }
-        cached.clone().flatten()
-    };
+    let install = tex_install(state, again).await;
     Ok(TexSettings {
         status: tex_config::status_of(install),
         timeout_secs: tex_config::compile_timeout(state.library.store())
@@ -597,6 +604,98 @@ pub async fn import_project_file(
         .map_err(project_error)
 }
 
+/// A compile error; the ones the user can act on are codes the UI words itself.
+fn compile_failure(error: ProjectCompileError) -> String {
+    match error {
+        ProjectCompileError::Project(e) => project_error(e),
+        ProjectCompileError::Compile(CompileError::MainMissing(_)) => "main_missing".to_owned(),
+        ProjectCompileError::Compile(CompileError::ToolMissing(program)) => {
+            format!("tool_missing:{program}")
+        }
+        other => message(other),
+    }
+}
+
+/// Compiles a project (the UI saves its files first). Rejects with `no_tex` when no TeX was
+/// found, and with `cancelled` when a newer compile of the same project started.
+#[tauri::command]
+pub async fn compile_project(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<ProjectCompile, String> {
+    let tex = tex_install(&state, false)
+        .await
+        .ok_or_else(|| "no_tex".to_owned())?;
+    let secs = tex_config::compile_timeout(state.library.store())
+        .await
+        .map_err(message)?;
+    let work = compile(
+        &state.projects,
+        &tex,
+        &project_id,
+        Duration::from_secs(secs),
+    );
+    state
+        .compiles
+        .run(&project_id, work)
+        .await
+        .ok_or_else(|| CANCELLED.to_owned())?
+        .map_err(compile_failure)
+}
+
+/// Sets the engine a project compiles with.
+#[tauri::command]
+pub async fn set_project_engine(
+    state: State<'_, AppState>,
+    project_id: String,
+    engine: Engine,
+) -> Result<ProjectMeta, String> {
+    state
+        .projects
+        .set_engine(&project_id, engine)
+        .map_err(project_error)
+}
+
+/// The last PDF that compiled without errors, as raw bytes; empty when there is none yet.
+#[tauri::command]
+pub async fn project_preview(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<Response, String> {
+    let bytes = state
+        .projects
+        .read_preview(&project_id)
+        .map_err(project_error)?;
+    Ok(Response::new(bytes.unwrap_or_default()))
+}
+
+/// A file of a project as raw bytes, for an image or a PDF shown in the preview pane.
+#[tauri::command]
+pub async fn read_project_bytes(
+    state: State<'_, AppState>,
+    project_id: String,
+    path: String,
+) -> Result<Response, String> {
+    let bytes = state
+        .projects
+        .read_bytes(&project_id, &path)
+        .map_err(project_error)?;
+    Ok(Response::new(bytes))
+}
+
+/// Saves a copy of the preview PDF where the user chose.
+#[tauri::command]
+pub async fn export_project_pdf(
+    state: State<'_, AppState>,
+    project_id: String,
+    dest: String,
+) -> Result<(), String> {
+    state
+        .projects
+        .export_preview(&project_id, Path::new(&dest))
+        .map_err(project_error)
+}
+
 #[cfg(test)]
 mod tests {
     use paperz_core::translation::TranslationMode;
@@ -608,9 +707,11 @@ mod tests {
     use paperz_core::glossary::storage::GlossaryError;
 
     use paperz_core::projects::ProjectError;
+    use paperz_pipeline::tex::compile::CompileError;
 
     use super::{
-        CANCELLED, config_error_code, edit_error, glossary_error, project_error, until_cancelled,
+        CANCELLED, compile_failure, config_error_code, edit_error, glossary_error, project_error,
+        until_cancelled,
     };
 
     #[test]
@@ -625,6 +726,16 @@ mod tests {
         assert_eq!(code(ProjectError::NotText("a".into())), "not_text");
         assert_eq!(code(ProjectError::TooLarge("a".into())), "too_large");
         assert_eq!(code(ProjectError::NotFound("a".into())), "not_found");
+    }
+
+    #[test]
+    fn compile_failures_become_codes() {
+        let main = CompileError::MainMissing("main.tex".into());
+        assert_eq!(compile_failure(main.into()), "main_missing");
+        let tool = CompileError::ToolMissing("xelatex".into());
+        assert_eq!(compile_failure(tool.into()), "tool_missing:xelatex");
+        let project = ProjectError::NotFound("p".into());
+        assert_eq!(compile_failure(project.into()), "not_found");
     }
 
     #[test]

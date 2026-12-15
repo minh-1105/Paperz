@@ -203,6 +203,18 @@ export type Engine = ("pdf_latex" | "xe_latex" | "lua_latex")
  * via the `definition` "EntryKind".
  */
 export type EntryKind = ("file" | "dir")
+/**
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "CompileStatus".
+ */
+export type CompileStatus = ("success" | "failed" | "timed_out")
+/**
+ * How serious a message is.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "Severity".
+ */
+export type Severity = ("error" | "warning" | "info")
 
 /**
  * Every type the app sends to its UI. Only its `$defs` are used by the UI; the struct
@@ -227,6 +239,7 @@ search_results: SearchResults
 tex_settings: TexSettings
 project_meta: ProjectMeta
 file_entry: FileEntry
+project_compile: ProjectCompile
 }
 /**
  * One paper in the library, with translation progress.
@@ -687,4 +700,40 @@ kind: EntryKind
  * Bytes; 0 for a folder.
  */
 size: number
+}
+/**
+ * What the write pane shows after a compile.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "ProjectCompile".
+ */
+export interface ProjectCompile {
+status: CompileStatus
+/**
+ * The log's messages; `file` is relative to the project folder (parts joined by `/`),
+ * or `None` when the message is about a file outside it.
+ */
+messages: LogMessage[]
+/**
+ * The engine's last log, whole.
+ */
+log: string
+millis: number
+/**
+ * A PDF that compiled without errors is there to show: this one, or an earlier one.
+ */
+preview: boolean
+}
+/**
+ * One message from the log. `file` is as TeX wrote it (often `./main.tex`, or the bare
+ * file name on MiKTeX); `line` is the line in that file when the log gives one.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "LogMessage".
+ */
+export interface LogMessage {
+severity: Severity
+file?: (string | null)
+line?: (number | null)
+message: string
 }
