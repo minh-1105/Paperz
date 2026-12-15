@@ -1,6 +1,7 @@
 import { useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { readerColumns } from "../Reader";
+import { Icon } from "../shell/icons";
 import { ResizeHandle } from "../shell/ResizeHandle";
 import { SPLIT_MAX, SPLIT_MIN, clampSplit, type Layout } from "../shell/layout";
 
@@ -11,10 +12,12 @@ interface Props {
   onSplit: (pct: number) => void;
   left: ReactNode;
   right: ReactNode;
+  /** SyncTeX jumps, as two arrows on the divider; left out when `synctex` is missing. */
+  sync?: { toPdf: () => void; toSource: () => void };
 }
 
 /** Write mode's two panes (source, PDF) with a divider to drag or move with ← / →. */
-export function WritePanes({ layout, split, onSplit, left, right }: Props) {
+export function WritePanes({ layout, split, onSplit, left, right, sync }: Props) {
   const { t } = useTranslation();
   const box = useRef<HTMLDivElement>(null);
   const toPct = (clientX: number) => {
@@ -39,7 +42,30 @@ export function WritePanes({ layout, split, onSplit, left, right }: Props) {
           step={2}
           toValue={toPct}
           onChange={(pct) => onSplit(clampSplit(pct))}
-        />
+        >
+          {sync && (
+            <div className="sync-arrows">
+              <button
+                type="button"
+                className="swap"
+                aria-label={t("write.toPdf")}
+                title={t("write.toPdf")}
+                onClick={sync.toPdf}
+              >
+                <Icon name="toRight" size={14} />
+              </button>
+              <button
+                type="button"
+                className="swap"
+                aria-label={t("write.toSource")}
+                title={t("write.toSource")}
+                onClick={sync.toSource}
+              >
+                <Icon name="toLeft" size={14} />
+              </button>
+            </div>
+          )}
+        </ResizeHandle>
       ) : (
         <div className="pane-divider" aria-hidden />
       )}

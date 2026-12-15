@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import type { Engine, ProjectMeta } from "../api/generated";
+import type { Engine, PdfSpot, ProjectMeta } from "../api/generated";
 import { Icon } from "../shell/icons";
 import { useAsync } from "../useAsync";
 import { CompileLog } from "./CompileLog";
-import { PdfView } from "./PdfView";
+import { PdfView, type PagePoint } from "./PdfView";
 import type { Compile } from "./useCompile";
 
 /** What the pane reads; App passes the Tauri commands. */
@@ -55,6 +55,14 @@ interface Props {
   /** A project image or PDF picked in Files, shown instead of the compiled PDF. */
   viewing: string | null;
   onBack: () => void;
+  /** SyncTeX: the place to show in the compiled PDF. */
+  syncTarget?: { spot: PdfSpot; seq: number } | null;
+  /** SyncTeX: a double-click on the compiled PDF. */
+  onPick?: (point: PagePoint) => void;
+  /** SyncTeX: reads the visible point of the compiled PDF. */
+  pointRef?: RefObject<(() => PagePoint | null) | null>;
+  /** A short message about the last jump (nothing found there, say). */
+  note?: string | null;
 }
 
 /** Write mode's right pane: compile controls, the compiled PDF (the last good one stays after
@@ -127,6 +135,11 @@ export function PdfPane(props: Props) {
         </button>
       </div>
       <StatusLine run={run} hasPdf={bytes !== null} noTex={noTex} onSettings={props.onSettings} />
+      {props.note && (
+        <p className="compile-status" role="status">
+          {props.note}
+        </p>
+      )}
       {saveError && (
         <p className="notice" role="alert">
           {t("compile.saveFailed", { message: saveError })}
@@ -134,7 +147,12 @@ export function PdfPane(props: Props) {
       )}
       <div className="pdf-body">
         {bytes ? (
-          <PdfView bytes={bytes} />
+          <PdfView
+            bytes={bytes}
+            target={props.syncTarget}
+            onPick={props.onPick}
+            pointRef={props.pointRef}
+          />
         ) : (
           preview.status !== "loading" &&
           !noTex && (

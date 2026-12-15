@@ -55,4 +55,15 @@ describe("LatexEditor", () => {
     view.dispatch({ changes: { from: 0, insert: "x\n" } });
     expect(markedLines(view.state)).toEqual([3]);
   });
+
+  it("reports the cursor's line", () => {
+    const onCursor = vi.fn();
+    render(
+      <LatexEditor value={"a\nb\nc"} onChange={() => {}} onSave={() => {}} onCursor={onCursor} label="x.tex" />,
+    );
+    const views = [...document.querySelectorAll(".cm-content")].map((el) => EditorView.findFromDOM(el as HTMLElement));
+    const view = views[views.length - 1];
+    view?.dispatch({ selection: { anchor: 4 } });
+    expect(onCursor).toHaveBeenLastCalledWith(3);
+  });
 });

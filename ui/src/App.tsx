@@ -45,10 +45,13 @@ import {
   exportProjectPdf,
   pickSavePdf,
   newProjectFromPaper,
+  syncToPdf,
+  syncToSource,
   type TranslateOptions,
 } from "./api/commands";
 import { AddPaper, pickPdf } from "./AddPaper";
 import type {
+  PdfSpot,
   PaperOverview,
   SearchHit,
   SectionView,
@@ -67,6 +70,7 @@ import { EditorPane } from "./write/EditorPane";
 import { outline } from "./write/outline";
 import { ProjectFiles } from "./write/ProjectFiles";
 import { PdfPane, previewKind, type PdfPaneApi } from "./write/PdfPane";
+import type { PagePoint } from "./write/PdfView";
 import { useAutoCompile, useCompile, type CompileApi } from "./write/useCompile";
 import {
   loadProjectState,
@@ -276,6 +280,36 @@ export function App() {
         .map((m) => m.line ?? 1),
     [lastCompile, project.file],
   );
+  // SyncTeX: the editor's cursor line, the PDF's visible point, the place to show.
+  const cursorLine = useRef(1);
+  const pdfPoint = useRef<(() => PagePoint | null) | null>(null);
+  const [syncTarget, setSyncTarget] = useState<{ spot: PdfSpot; seq: number } | null>(null);
+  const [syncNote, setSyncNote] = useState<string | null>(null);
+  const [texInfo] = useAsync(
+    () => (shell.mode === "write" ? texSettings() : Promise.resolve(null)),
+    `tex:${shell.mode}`,
+  );
+  const synctexReady = texInfo.status === "done" && texInfo.value?.status.synctex === true;
+  const syncFailed = (e: unknown) =>
+    setSyncNote(String(e) === "no_synctex" ? t("write.noSynctex") : String(e));
+  const toPdf = () => {
+    if (!projectId || !project.file) return;
+    setViewing(null);
+    setSyncNote(null);
+    syncToPdf(projectId, project.file, cursorLine.current).then((spot) => {
+      if (spot) setSyncTarget((s) => ({ spot, seq: (s?.seq ?? 0) + 1 }));
+      else setSyncNote(t("write.syncNotFound"));
+    }, syncFailed);
+  };
+  const toSource = (point?: PagePoint) => {
+    const at = point ?? pdfPoint.current?.();
+    if (!projectId || !at) return;
+    setSyncNote(null);
+    syncToSource(projectId, at.page, at.x, at.y).then((spot) => {
+      if (spot) openAt(spot.file, spot.line);
+      else setSyncNote(t("write.syncNotFound"));
+    }, syncFailed);
+  };
   /** Opens a project file at a line (from the compile log). */
   const openAt = (file: string, line: number) => {
     if (previewKind(file)) return;
@@ -691,6 +725,7 @@ export function App() {
               layout={shell.layout}
               split={shell.split.write}
               onSplit={(pct) => update({ split: { ...shell.split, write: clampSplit(pct) } })}
+              sync={synctexReady && project.file ? { toPdf, toSource: () => toSource() } : undefined}
               left={
                 <EditorPane
                   projectId={projectId}
@@ -699,6 +734,9 @@ export function App() {
                   gotoLine={gotoLine}
                   onCompile={compile.compile}
                   marks={errorLines}
+                  onCursor={(line) => {
+                    cursorLine.current = line;
+                  }}
                 />
               }
               right={
@@ -721,6 +759,10 @@ export function App() {
                     onSettings={() => setScreen("settings")}
                     viewing={viewingPath}
                     onBack={() => setViewing(null)}
+                    syncTarget={syncTarget}
+                    onPick={synctexReady ? toSource : undefined}
+                    pointRef={pdfPoint}
+                    note={syncNote}
                   />
                 ) : null
               }

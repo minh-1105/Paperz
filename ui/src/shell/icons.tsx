@@ -27,7 +27,9 @@ export type IconName =
   | "minus"
   | "play"
   | "download"
-  | "back";
+  | "back"
+  | "toRight"
+  | "toLeft";
 
 const PATHS: Record<IconName, React.ReactNode> = {
   search: (
@@ -122,6 +124,8 @@ const PATHS: Record<IconName, React.ReactNode> = {
   play: <path d="M8 5v14l11-7z" />,
   download: <path d="M12 4v11M7 10l5 5 5-5M5 19h14" />,
   back: <path d="M10 6 4 12l6 6M4 12h16" />,
+  toRight: <path d="M5 12h14M13 6l6 6-6 6" />,
+  toLeft: <path d="M19 12H5M11 6l-6 6 6 6" />,
   settings: (
     <>
       <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />

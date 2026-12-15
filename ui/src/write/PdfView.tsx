@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type RefObject } from "react";
+import type { PdfSpot } from "../api/generated";
 import { useTranslation } from "react-i18next";
 import { Icon } from "../shell/icons";
 import { loadPdf, type PdfDoc, type PdfPage } from "./pdfjs";
@@ -18,13 +19,26 @@ export function stepZoom(scale: number, dir: 1 | -1): number {
   return steps.find((s) => (dir === 1 ? s > scale + 0.01 : s < scale - 0.01)) ?? (dir === 1 ? last : first);
 }
 
+/** A point on a page, in PDF points from its top-left corner. */
+export interface PagePoint {
+  page: number;
+  x: number;
+  y: number;
+}
+
 interface Props {
   bytes: Uint8Array;
+  /** A place to show (SyncTeX): scrolled to and outlined; a new `seq` does it again. */
+  target?: { spot: PdfSpot; seq: number } | null;
+  /** A double-click on a page (to jump to the source). */
+  onPick?: (point: PagePoint) => void;
+  /** Set to a function giving the point a third of the way down the visible pages. */
+  pointRef?: RefObject<(() => PagePoint | null) | null>;
 }
 
 /** The pages of a PDF, one canvas each, with zoom. A new `bytes` replaces the pages once it
  *  has loaded, so the old ones stay (and the scroll position with them) until then. */
-export function PdfView({ bytes }: Props) {
+export function PdfView({ bytes, target, onPick, pointRef }: Props) {
   const { t } = useTranslation();
   const [shown, setShown] = useState<{ pages: PdfPage[] } | null>(null);
   const [error, setError] = useState<{ bytes: Uint8Array; message: string } | null>(null);
@@ -78,6 +92,40 @@ export function PdfView({ bytes }: Props) {
   const scale =
     zoom !== "fit" ? zoom : first && width > FIT_MARGIN ? (width - FIT_MARGIN) / first.width : 1;
   const failed = error?.bytes === bytes ? error.message : null;
+  const pageCount = shown?.pages.length ?? 0;
+
+  // Scroll to a SyncTeX place once its page is there.
+  useEffect(() => {
+    const el = box.current;
+    if (!el || !target || target.spot.page > pageCount) return;
+    const wrap = el.querySelector<HTMLElement>(`[data-page="${target.spot.page}"]`);
+    if (!wrap) return;
+    const top = wrap.offsetTop + (target.spot.v - target.spot.height) * scale;
+    el.scrollTo?.({ top: Math.max(0, top - el.clientHeight / 3) });
+  }, [target, pageCount, scale]);
+
+  useEffect(() => {
+    if (!pointRef) return;
+    pointRef.current = () => {
+      const el = box.current;
+      if (!el || !shown) return null;
+      const probe = el.scrollTop + el.clientHeight / 3;
+      const wraps = [...el.querySelectorAll<HTMLElement>("[data-page]")];
+      const wrap = wraps.find((w) => w.offsetTop + w.offsetHeight > probe) ?? wraps[wraps.length - 1];
+      if (!wrap) return null;
+      const page = Number(wrap.dataset.page);
+      return { page, x: (wrap.offsetWidth / 2) / scale, y: Math.max(0, probe - wrap.offsetTop) / scale };
+    };
+    return () => {
+      pointRef.current = null;
+    };
+  }, [pointRef, shown, scale]);
+
+  const pick = (page: number) => (e: MouseEvent<HTMLDivElement>) => {
+    if (!onPick) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    onPick({ page, x: (e.clientX - rect.left) / scale, y: (e.clientY - rect.top) / scale });
+  };
 
   return (
     <div className="pdf-view">
@@ -100,7 +148,17 @@ export function PdfView({ bytes }: Props) {
           </p>
         )}
         {shown?.pages.map((page, i) => (
-          <PageCanvas key={i} page={page} scale={scale} n={i + 1} />
+          <div
+            key={i}
+            className="pdf-page-wrap"
+            data-page={i + 1}
+            onDoubleClick={pick(i + 1)}
+          >
+            <PageCanvas page={page} scale={scale} n={i + 1} />
+            {target && target.spot.page === i + 1 && (
+              <SyncMark key={target.seq} spot={target.spot} scale={scale} pageWidth={page.width} />
+            )}
+          </div>
         ))}
       </div>
     </div>
@@ -123,6 +181,24 @@ function PageCanvas({ page, scale, n }: { page: PdfPage; scale: number; n: numbe
       role="img"
       aria-label={t("compile.page", { n })}
       style={{ width: `${page.width * scale}px`, height: `${page.height * scale}px` }}
+    />
+  );
+}
+
+/** The outline around a SyncTeX place: its box, or a full-width band when it has none. */
+function SyncMark({ spot, scale, pageWidth }: { spot: PdfSpot; scale: number; pageWidth: number }) {
+  const height = Math.max(spot.height, 8);
+  const boxless = spot.width <= 0;
+  return (
+    <span
+      className="sync-mark"
+      aria-hidden
+      style={{
+        left: `${(boxless ? 0 : spot.h) * scale}px`,
+        top: `${(spot.v - height) * scale}px`,
+        width: `${(boxless ? pageWidth : spot.width) * scale}px`,
+        height: `${(height + 3) * scale}px`,
+      }}
     />
   );
 }

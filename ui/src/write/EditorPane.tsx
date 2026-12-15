@@ -12,10 +12,11 @@ interface Props {
   onCompile?: () => void;
   /** Lines of this file with compile errors. */
   marks?: number[];
+  onCursor?: (line: number) => void;
 }
 
 /** The open file in the editor, or why it is not there. */
-export function EditorPane({ projectId, path, file, gotoLine, onCompile, marks }: Props) {
+export function EditorPane({ projectId, path, file, gotoLine, onCompile, marks, onCursor }: Props) {
   const { t } = useTranslation();
   if (!path) return <p className="muted center">{t("write.pickFile")}</p>;
   const { text } = file;
@@ -44,6 +45,7 @@ export function EditorPane({ projectId, path, file, gotoLine, onCompile, marks }
         gotoLine={gotoLine?.path === path ? gotoLine : undefined}
         onCompile={onCompile}
         marks={marks}
+        onCursor={onCursor}
         label={path}
       />
     </div>

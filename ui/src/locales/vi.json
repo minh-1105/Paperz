@@ -80,7 +80,11 @@
     "editor": "Trình soạn",
     "pdf": "PDF",
     "pickFile": "Chọn một tệp trong bảng Tệp để mở.",
-    "editorOf": "Mã nguồn {{name}}"
+    "editorOf": "Mã nguồn {{name}}",
+    "toPdf": "Đến chỗ này trong PDF",
+    "toSource": "Đến mã nguồn của chỗ đang xem trong PDF",
+    "syncNotFound": "Không tìm thấy chỗ tương ứng. Thử biên dịch lại.",
+    "noSynctex": "Bản TeX trên máy không có synctex."
   },
   "translate": {
     "mode": "Chế độ dịch",

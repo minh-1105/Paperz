@@ -71,6 +71,8 @@ interface Props {
   onSave: () => void;
   /** Ctrl+Enter. */
   onCompile?: () => void;
+  /** The line (from 1) the cursor moved to. */
+  onCursor?: (line: number) => void;
   /** Lines (from 1) with compile errors, marked with a hatched gutter. */
   marks?: number[];
   /** Moves the cursor to a line and scrolls to it; a new `seq` does it again. */
@@ -87,6 +89,7 @@ export function LatexEditor({
   onChange,
   onSave,
   onCompile,
+  onCursor,
   marks = NO_MARKS,
   gotoLine,
   label,
@@ -95,9 +98,9 @@ export function LatexEditor({
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   // The latest callbacks, read by the editor's listeners.
-  const handlers = useRef({ onChange, onSave, onCompile });
+  const handlers = useRef({ onChange, onSave, onCompile, onCursor });
   useEffect(() => {
-    handlers.current = { onChange, onSave, onCompile };
+    handlers.current = { onChange, onSave, onCompile, onCursor };
   });
 
   useEffect(() => {
@@ -145,6 +148,10 @@ export function LatexEditor({
           ]),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) handlers.current.onChange(update.state.doc.toString());
+            if (update.selectionSet || update.docChanged) {
+              const head = update.state.selection.main.head;
+              handlers.current.onCursor?.(update.state.doc.lineAt(head).number);
+            }
           }),
           EditorView.contentAttributes.of({ "aria-label": t("write.editorOf", { name: label }) }),
         ],

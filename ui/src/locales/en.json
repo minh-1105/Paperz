@@ -80,7 +80,11 @@
     "editor": "Editor",
     "pdf": "PDF",
     "pickFile": "Pick a file in the Files panel to open it.",
-    "editorOf": "Source of {{name}}"
+    "editorOf": "Source of {{name}}",
+    "toPdf": "Go to this place in the PDF",
+    "toSource": "Go to the source of the PDF place in view",
+    "syncNotFound": "No matching place found. Try compiling again.",
+    "noSynctex": "The TeX on this machine has no synctex."
   },
   "translate": {
     "mode": "Translation mode",
