@@ -254,14 +254,13 @@ Each step runnable; ask before each commit.
 
 Then the trials with real connections, as already agreed.
 
-## 9. New dependencies to approve
+## 9. New dependencies
 
 - `@codemirror/state`, `@codemirror/view`, `@codemirror/commands`, `@codemirror/language`,
-  `@codemirror/search`, `@codemirror/legacy-modes` (all MIT).
-- Noto Serif TTF files as an app resource for generated projects (OFL-1.1; the app already
-  bundles Noto Serif as woff2 for the UI).
-- Rust: none expected (`std::process` plus `tokio::process` already in use). If killing a process
-  tree on Windows needs it, `process-wrap` is already a dependency of `paperz-pipeline`.
+  `@codemirror/search`, `@codemirror/legacy-modes` (all MIT). Approved by the user on 2026-12-15.
+- Noto Serif TTF files for generated projects (OFL-1.1): done, embedded in `paperz_pipeline::tex::fonts`.
+- Rust: `process-wrap` 11.1 in `paperz-pipeline` (Apache-2.0 OR MIT, already in the tree via
+  `rmcp`), to kill a compile's process tree: done.
 
 ## 10. Calls made by the builder (Claude), open to correction
 
