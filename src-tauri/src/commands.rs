@@ -72,6 +72,28 @@ pub async fn section_view(
         .map_err(message)
 }
 
+/// The bytes of a figure file of a paper, for the reader. Codes: `not_found`, `too_large`.
+#[tauri::command]
+pub async fn paper_asset(
+    state: State<'_, AppState>,
+    doc_id: String,
+    asset: String,
+) -> Result<Response, String> {
+    let file = state.library.asset(&doc_id, &asset).map_err(|e| match e {
+        LibraryError::AssetNotFound { .. } => "not_found".to_owned(),
+        other => message(other),
+    })?;
+    let size = tokio::fs::metadata(&file.path)
+        .await
+        .map_err(message)?
+        .len();
+    if size > paperz_core::projects::MAX_FILE_BYTES {
+        return Err("too_large".to_owned());
+    }
+    let bytes = tokio::fs::read(&file.path).await.map_err(message)?;
+    Ok(Response::new(bytes))
+}
+
 /// Starts the PDF reader, if the app found it.
 async fn start_sidecar(state: &AppState) -> Result<Sidecar, SidecarError> {
     let program = state.pdf_parser.as_ref().ok_or(SidecarError::NotSetUp)?;

@@ -6,6 +6,7 @@ import { BlockEditor } from "./edit/BlockEditor";
 import type { EditTarget } from "./read/editing";
 import { ReplaceBar } from "./read/ReplaceBar";
 import type { TranslateProgress } from "./read/translate";
+import { AssetContext, type AssetLoader, FigureView } from "./read/FigureView";
 import { Formula, RichText } from "./richText";
 import { Icon } from "./shell/icons";
 import { SPLIT_MAX, SPLIT_MIN, clampSplit, type Layout } from "./shell/layout";
@@ -49,6 +50,8 @@ interface Props {
   focus?: { blockId: string; seq: number };
   /** A question asked inline under one unit's translation. */
   question?: { blockId: string; message: string; onReplace: () => void; onCancel: () => void };
+  /** Gets a figure's file; without it figures show as boxes. */
+  loadAsset?: AssetLoader;
 }
 
 /** A failed save, in the user's language; `set_aside_not_found` comes as a code. */
@@ -78,6 +81,7 @@ export function Reader({
   onPick,
   question,
   focus,
+  loadAsset,
 }: Props) {
   const { t } = useTranslation();
   const [selected, setSelected] = useState<string | null>(null);
@@ -272,53 +276,55 @@ export function Reader({
     shows(position) ? <span>{content}</span> : <span aria-hidden />;
 
   return (
-    <div
-      className={picking ? "sheet picking" : "sheet"}
-      style={{ "--cols": readerColumns(layout, split) } as React.CSSProperties}>
-      <div className="row labels" ref={labelsRef}>
-        {label("left", leftLabel)}
-        <ResizeHandle
-          className="mid"
-          label={t("shell.resizePanes")}
-          value={split}
-          min={SPLIT_MIN}
-          max={SPLIT_MAX}
-          step={5}
-          toValue={toPct}
-          onChange={(pct) => onSplit(clampSplit(pct))}
-        >
-          <button
-            type="button"
-            className="swap"
-            aria-label={t("shell.swap")}
-            title={t("shell.swap")}
-            onClick={onSwap}
+    <AssetContext.Provider value={loadAsset ?? null}>
+      <div
+        className={picking ? "sheet picking" : "sheet"}
+        style={{ "--cols": readerColumns(layout, split) } as React.CSSProperties}>
+        <div className="row labels" ref={labelsRef}>
+          {label("left", leftLabel)}
+          <ResizeHandle
+            className="mid"
+            label={t("shell.resizePanes")}
+            value={split}
+            min={SPLIT_MIN}
+            max={SPLIT_MAX}
+            step={5}
+            toValue={toPct}
+            onChange={(pct) => onSplit(clampSplit(pct))}
           >
-            <Icon name="swap" size={14} />
-          </button>
-        </ResizeHandle>
-        {label("right", rightLabel)}
-      </div>
-      {view.heading.trim() !== "" &&
-        row(
-          `${view.section_id}.h`,
-          <h2>
-            <RichText text={view.heading} view={view} />
-          </h2>,
-          <Translated translation={view.heading_translation ?? null} view={view}>
-            {(text) => <h2>{text}</h2>}
-          </Translated>,
-          true,
+            <button
+              type="button"
+              className="swap"
+              aria-label={t("shell.swap")}
+              title={t("shell.swap")}
+              onClick={onSwap}
+            >
+              <Icon name="swap" size={14} />
+            </button>
+          </ResizeHandle>
+          {label("right", rightLabel)}
+        </div>
+        {view.heading.trim() !== "" &&
+          row(
+            `${view.section_id}.h`,
+            <h2>
+              <RichText text={view.heading} view={view} />
+            </h2>,
+            <Translated translation={view.heading_translation ?? null} view={view}>
+              {(text) => <h2>{text}</h2>}
+            </Translated>,
+            true,
+          )}
+        {view.blocks.map(({ block, translation }) =>
+          row(
+            block.id,
+            <Original block={block} view={view} />,
+            <TranslatedBlock block={block} translation={translation ?? null} view={view} />,
+            translatable(block),
+          ),
         )}
-      {view.blocks.map(({ block, translation }) =>
-        row(
-          block.id,
-          <Original block={block} view={view} />,
-          <TranslatedBlock block={block} translation={translation ?? null} view={view} />,
-          translatable(block),
-        ),
-      )}
-    </div>
+      </div>
+    </AssetContext.Provider>
   );
 }
 
@@ -337,7 +343,6 @@ function translatable(block: Block): boolean {
 }
 
 function Original({ block, view }: { block: Block; view: SectionView }) {
-  const { t } = useTranslation();
   switch (block.type) {
     case "paragraph":
       return (
@@ -352,7 +357,7 @@ function Original({ block, view }: { block: Block; view: SectionView }) {
     case "figure":
       return (
         <figure>
-          <div className="figure-box">{t("reader.figure")}</div>
+          <FigureView asset={block.asset} />
           {block.caption && (
             <figcaption>
               <RichText text={block.caption} view={view} />
@@ -384,7 +389,6 @@ function TranslatedBlock({
   translation: StoredTranslation | null;
   view: SectionView;
 }) {
-  const { t } = useTranslation();
   switch (block.type) {
     case "equation":
     case "code":
@@ -398,7 +402,7 @@ function TranslatedBlock({
     case "figure":
       return (
         <figure>
-          <div className="figure-box">{t("reader.figure")}</div>
+          <FigureView asset={block.asset} />
           {block.caption && (
             <Translated translation={translation} view={view}>
               {(text) => <figcaption>{text}</figcaption>}

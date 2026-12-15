@@ -108,6 +108,7 @@ const oldOne: SetAside = {
 };
 
 vi.mock("./api/commands", () => ({
+  paperAsset: vi.fn(() => Promise.reject(new Error("not_found"))),
   listPapers: () => Promise.resolve([paper]),
   paperOverview: () => Promise.resolve(overview),
   sectionView: () => Promise.resolve(saved),

@@ -12,6 +12,7 @@ import {
   paperOverview,
   cancelTranslation,
   sectionView,
+  paperAsset,
   translateSection,
   saveTranslation,
   setAsideList,
@@ -90,6 +91,7 @@ import {
   startProgress,
   type TranslateProgress,
 } from "./read/translate";
+import { cachedLoader } from "./read/FigureView";
 import { Reader, type Side } from "./Reader";
 import { Settings } from "./settings/Settings";
 import { clampPanelWidth, clampSplit, loadShell, panelForMode, saveShell } from "./shell/layout";
@@ -227,6 +229,12 @@ export function App() {
   const [view, reloadView] = useAsync<SectionView | null>(
     () => (docId && sectionId ? sectionView(docId, sectionId) : Promise.resolve(null)),
     `section:${docId}:${sectionId}:${imports}`,
+  );
+  // Figures of the open paper; a new import may change them, so the cache goes with it.
+  const loadAsset = useMemo(
+    () => (docId ? cachedLoader((asset) => paperAsset(docId, asset)) : undefined),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `imports` is the reason to refetch
+    [docId, imports],
   );
 
   const [asides, reloadAsides] = useAsync<SetAside[]>(
@@ -848,6 +856,7 @@ export function App() {
             <Reader
               key={view.value.section_id}
               view={view.value}
+              loadAsset={loadAsset}
               focus={focus ?? undefined}
               summary={sections.find((s) => s.id === sectionId)}
               translationSide={side}

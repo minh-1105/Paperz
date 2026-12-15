@@ -19,7 +19,12 @@
     "untranslated": "Not translated",
     "needsReview": "Needs review: this translation failed an automatic check",
     "human": "You edited this translation",
-    "figure": "Figure"
+    "figure": "Figure",
+    "figureWhy": {
+      "missing": "Figure file not found",
+      "postscript": "EPS/PS figures cannot be shown here",
+      "broken": "This figure could not be drawn"
+    }
   },
   "add": {
     "title": "Add a paper",

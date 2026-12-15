@@ -40,6 +40,11 @@ export function sectionView(docId: string, sectionId: string): Promise<SectionVi
   return invoke("section_view", { docId, sectionId });
 }
 
+/** The bytes of a figure file of a paper. Fails with `not_found` or `too_large`. */
+export async function paperAsset(docId: string, asset: string): Promise<Uint8Array> {
+  return new Uint8Array(await invoke<ArrayBuffer>("paper_asset", { docId, asset }));
+}
+
 /** Downloads a paper from arXiv. `onPages` reports pages read, for a PDF-only paper. */
 export function importArxiv(
   id: string,

@@ -132,6 +132,7 @@ fn main() -> anyhow::Result<()> {
             commands::set_project_engine,
             commands::project_preview,
             commands::read_project_bytes,
+            commands::paper_asset,
             commands::export_project_pdf,
         ])
         .run(tauri::generate_context!())

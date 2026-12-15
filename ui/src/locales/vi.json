@@ -19,7 +19,12 @@
     "untranslated": "Chưa dịch",
     "needsReview": "Cần xem lại: bản dịch chưa qua bước kiểm tra tự động",
     "human": "Bạn đã sửa bản dịch này",
-    "figure": "Hình"
+    "figure": "Hình",
+    "figureWhy": {
+      "missing": "Không tìm thấy file hình",
+      "postscript": "Hình EPS/PS không hiển thị được ở đây",
+      "broken": "Không vẽ được hình này"
+    }
   },
   "add": {
     "title": "Thêm paper",

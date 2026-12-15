@@ -250,7 +250,7 @@ Each step runnable; ask before each commit.
 7. Compile runner, log list, PDF preview (pdf.js). Done.
 8. Generator and New project from a paper. Done.
 9. SyncTeX arrows; read-only "Trực quan". Done.
-10. PDF figures in the reader with pdf.js (old part 8).
+10. PDF figures in the reader with pdf.js (old part 8). Done.
 
 Then the trials with real connections, as already agreed.
 
