@@ -7,6 +7,7 @@ import { Reader, type Side } from "./Reader";
 import { Sidebar } from "./Sidebar";
 import { useAsync } from "./useAsync";
 import { WindowControls, appWindow } from "./WindowControls";
+import { Brand } from "./Brand";
 
 const SIDE_KEY = "paperz.translationSide";
 const windowActions = appWindow();
@@ -65,12 +66,13 @@ export function App() {
     <div className="app">
       {/* The window has no title bar: this bar moves it (drag) and zooms it (double-click). */}
       <header className="topbar" data-tauri-drag-region>
+        <Brand />
         <span className="topbar-title" data-tauri-drag-region>
           {adding
             ? t("add.title")
             : overview.status === "done" && overview.value
               ? overview.value.title
-              : "PaperZ"}
+              : ""}
         </span>
         {!adding && (source === "pdf_basic" || source === "pdf_full") && (
           <span className="tag" title={t("topbar.pdfHint")}>

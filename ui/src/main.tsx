@@ -2,6 +2,7 @@ import "@fontsource/inter/400.css";
 import "@fontsource/inter/600.css";
 import "@fontsource/noto-serif/400.css";
 import "@fontsource/noto-serif/700.css";
+import "@fontsource/dm-sans/600.css";
 import "./i18n";
 import "katex/dist/katex.min.css";
 import "./styles.css";

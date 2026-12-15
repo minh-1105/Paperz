@@ -49,6 +49,32 @@ button {
   flex: none;
 }
 
+/* The name is set in DM Sans (bundled, OFL): a geometric sans close to OpenAI Sans, which
+   may not be bundled. Used for the wordmark only. */
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  padding-right: 14px;
+  border-right: var(--rule);
+  height: 20px;
+}
+
+.brand-mark {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+
+.brand-name {
+  font-family: "DM Sans", var(--sans);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1;
+}
+
 .topbar-title {
   flex: 1;
   font-weight: 600;
