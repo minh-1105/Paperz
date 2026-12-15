@@ -49,5 +49,10 @@
     "noPdfParser": "The PDF reader was not found. In development, run `uv sync` in sidecars/pdf-parser or set PAPERZ_PDF_PARSER.",
     "emptyId": "Enter an arXiv ID.",
     "failed": "Import failed: {{message}}"
+  },
+  "window": {
+    "close": "Close",
+    "minimize": "Minimize",
+    "maximize": "Zoom"
   }
 }

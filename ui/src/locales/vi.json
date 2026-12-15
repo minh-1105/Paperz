@@ -49,5 +49,10 @@
     "noPdfParser": "Không tìm thấy chương trình đọc PDF. Khi chạy thử, hãy chạy `uv sync` trong sidecars/pdf-parser hoặc đặt biến PAPERZ_PDF_PARSER.",
     "emptyId": "Hãy nhập mã arXiv.",
     "failed": "Không nhập được: {{message}}"
+  },
+  "window": {
+    "close": "Đóng",
+    "minimize": "Thu nhỏ",
+    "maximize": "Phóng to"
   }
 }

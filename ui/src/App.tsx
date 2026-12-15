@@ -6,8 +6,10 @@ import type { PaperOverview, SectionView } from "./api/generated";
 import { Reader, type Side } from "./Reader";
 import { Sidebar } from "./Sidebar";
 import { useAsync } from "./useAsync";
+import { WindowControls, appWindow } from "./WindowControls";
 
 const SIDE_KEY = "paperz.translationSide";
+const windowActions = appWindow();
 
 function savedSide(): Side {
   return localStorage.getItem(SIDE_KEY) === "left" ? "left" : "right";
@@ -61,8 +63,9 @@ export function App() {
 
   return (
     <div className="app">
-      <header className="topbar">
-        <span className="topbar-title">
+      {/* The window has no title bar: this bar moves it (drag) and zooms it (double-click). */}
+      <header className="topbar" data-tauri-drag-region>
+        <span className="topbar-title" data-tauri-drag-region>
           {adding
             ? t("add.title")
             : overview.status === "done" && overview.value
@@ -79,6 +82,7 @@ export function App() {
             ⇄ {t("topbar.swap")}
           </button>
         )}
+        <WindowControls actions={windowActions} />
       </header>
       <div className="workspace">
         <Sidebar
