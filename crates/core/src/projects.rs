@@ -23,6 +23,13 @@ const META_FILE: &str = "project.json";
 /// Largest file the editor opens.
 pub const MAX_TEXT_BYTES: u64 = 5 * 1024 * 1024;
 
+/// Largest file shown in the preview pane (an image or a PDF).
+pub const MAX_FILE_BYTES: u64 = 50 * 1024 * 1024;
+
+/// The last PDF that compiled without errors, relative to the project folder. The preview
+/// shows it, so a failed compile does not take the page away.
+pub const PREVIEW_FILE: &str = ".paperz/preview.pdf";
+
 const MAX_ID_LEN: usize = 40;
 
 /// A TeX engine. The program names are `pdflatex`, `xelatex` and `lualatex`.
@@ -90,7 +97,7 @@ pub enum ProjectError {
     Exists(String),
     #[error("{0:?} is not a UTF-8 text file")]
     NotText(String),
-    #[error("{0:?} is larger than 5 MiB")]
+    #[error("{0:?} is too large")]
     TooLarge(String),
     #[error("file error: {0}")]
     Io(#[from] io::Error),
@@ -192,6 +199,14 @@ impl Projects {
         Ok(meta)
     }
 
+    /// Sets the engine a project compiles with.
+    pub fn set_engine(&self, id: &str, engine: Engine) -> Result<ProjectMeta, ProjectError> {
+        let mut meta = self.meta(id)?;
+        meta.engine = engine;
+        self.save_meta(&meta)?;
+        Ok(meta)
+    }
+
     /// Files and folders of a project: folders first, then files, by name, depth first.
     pub fn tree(&self, id: &str) -> Result<Vec<FileEntry>, ProjectError> {
         let dir = self.project_dir(id)?;
@@ -220,6 +235,49 @@ impl Projects {
             .strip_prefix('\u{feff}')
             .map(str::to_owned)
             .unwrap_or(text))
+    }
+
+    /// The bytes of a file of at most [`MAX_FILE_BYTES`], for the preview pane.
+    pub fn read_bytes(&self, id: &str, path: &str) -> Result<Vec<u8>, ProjectError> {
+        let file = self.resolve(id, path)?;
+        let meta = fs::metadata(&file).map_err(|e| not_found(e, path))?;
+        if !meta.is_file() {
+            return Err(ProjectError::NotFound(path.to_owned()));
+        }
+        if meta.len() > MAX_FILE_BYTES {
+            return Err(ProjectError::TooLarge(path.to_owned()));
+        }
+        Ok(fs::read(&file)?)
+    }
+
+    /// Makes `pdf` (a compile's output) the project's preview, atomically.
+    pub fn save_preview(&self, id: &str, pdf: &Path) -> Result<(), ProjectError> {
+        let dir = self.project_dir(id)?;
+        let app = dir.join(APP_DIR);
+        fs::create_dir_all(&app)?;
+        let bytes = fs::read(pdf).map_err(|e| not_found(e, &pdf.display().to_string()))?;
+        write_atomic(&app, &dir.join(PREVIEW_FILE), &bytes)?;
+        Ok(())
+    }
+
+    /// The preview PDF, or `None` before the first good compile.
+    pub fn read_preview(&self, id: &str) -> Result<Option<Vec<u8>>, ProjectError> {
+        let file = self.project_dir(id)?.join(PREVIEW_FILE);
+        match fs::read(file) {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    /// Copies the preview PDF to `dest`, a path the user chose to save it at.
+    pub fn export_preview(&self, id: &str, dest: &Path) -> Result<(), ProjectError> {
+        let file = self.project_dir(id)?.join(PREVIEW_FILE);
+        if !file.is_file() {
+            return Err(ProjectError::NotFound(PREVIEW_FILE.to_owned()));
+        }
+        fs::copy(&file, dest)?;
+        Ok(())
     }
 
     /// Replaces (or creates) a text file, atomically. Its folder must exist.

@@ -16,6 +16,7 @@
 
 pub mod arxiv;
 pub mod config;
+pub mod latest;
 pub mod pdf;
 pub mod projects;
 pub mod summary;

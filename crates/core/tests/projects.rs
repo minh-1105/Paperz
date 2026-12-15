@@ -248,3 +248,65 @@ fn delete_removes_folders() {
         Err(ProjectError::NotFound(_))
     ));
 }
+
+#[test]
+fn set_engine_is_saved() {
+    let (_dir, projects, id) = setup();
+    let meta = ok(projects.set_engine(&id, Engine::LuaLatex));
+    assert_eq!(meta.engine, Engine::LuaLatex);
+    assert_eq!(ok(projects.meta(&id)).engine, Engine::LuaLatex);
+}
+
+#[test]
+fn bytes_of_a_file() {
+    let (_dir, projects, id) = setup();
+    ok(std::fs::write(
+        projects.dir(&id).join("fig.png"),
+        [0u8, 1, 2, 255],
+    ));
+    assert_eq!(
+        ok(projects.read_bytes(&id, "fig.png")),
+        vec![0u8, 1, 2, 255]
+    );
+    assert!(matches!(
+        projects.read_bytes(&id, "missing.png"),
+        Err(ProjectError::NotFound(_))
+    ));
+}
+
+#[test]
+fn bytes_refuse_paths_outside() {
+    let (_dir, projects, id) = setup();
+    for path in ["../x.png", ".paperz/project.json", "C:/x.png"] {
+        assert!(
+            matches!(
+                projects.read_bytes(&id, path),
+                Err(ProjectError::InvalidPath(_))
+            ),
+            "{path}"
+        );
+    }
+}
+
+#[test]
+fn preview_round_trip() {
+    let (dir, projects, id) = setup();
+    assert_eq!(ok(projects.read_preview(&id)), None);
+    let dest = dir.path().join("out.pdf");
+    assert!(matches!(
+        projects.export_preview(&id, &dest),
+        Err(ProjectError::NotFound(_))
+    ));
+    let built = dir.path().join("built.pdf");
+    ok(std::fs::write(&built, b"%PDF-1.5 x"));
+    ok(projects.save_preview(&id, &built));
+    assert_eq!(ok(projects.read_preview(&id)), Some(b"%PDF-1.5 x".to_vec()));
+    ok(projects.export_preview(&id, &dest));
+    assert_eq!(ok(std::fs::read(&dest)), b"%PDF-1.5 x");
+    // The preview is the app's file: it is not in the tree.
+    assert!(
+        ok(projects.tree(&id))
+            .iter()
+            .all(|e| !e.path.contains("preview"))
+    );
+}
