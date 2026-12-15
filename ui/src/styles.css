@@ -1006,3 +1006,79 @@ button {
   max-width: none;
   margin: 6px 0 0;
 }
+
+/* Rail count badge: white disc, black outline, number (prototype). */
+.rail button {
+  position: relative;
+}
+
+.rail .badge {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 7px;
+  background: var(--paper);
+  color: var(--ink);
+  border: var(--rule);
+  font-size: 9.5px;
+  line-height: 12px;
+  font-weight: 600;
+}
+
+/* Set-aside panel. */
+.intro {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+}
+
+.aside-item {
+  border: 1px solid var(--ink);
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+}
+
+.aside-item .v {
+  font-family: var(--serif);
+  margin-top: 3px;
+}
+
+.aside-item .ctx {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 3px;
+}
+
+.aside-item .acts {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.mini {
+  height: 24px;
+  padding: 0 8px;
+  border: var(--rule);
+  border-radius: 5px;
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mini:hover {
+  background: var(--wash);
+}
+
+/* Picking a block for a set-aside translation: rows read as targets. */
+.sheet.picking .row:not(.labels) {
+  cursor: crosshair;
+}
+
+.sheet.picking .row:not(.labels):hover .cell {
+  outline: 1px dashed var(--ink);
+  outline-offset: -1px;
+}
