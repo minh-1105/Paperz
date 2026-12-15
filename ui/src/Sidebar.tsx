@@ -1,14 +1,18 @@
 import { useTranslation } from "react-i18next";
-import type { PaperSummary } from "./api/generated";
+import type { PaperOverview, PaperSummary } from "./api/generated";
 import type { AsyncState } from "./useAsync";
 
 interface Props {
   papers: AsyncState<PaperSummary[]>;
   selected: string | null;
   onSelect: (docId: string) => void;
+  /** The open paper's table of contents, once a paper is selected. */
+  overview?: AsyncState<PaperOverview>;
+  section?: string | null;
+  onSection?: (sectionId: string) => void;
 }
 
-export function Sidebar({ papers, selected, onSelect }: Props) {
+export function Sidebar({ papers, selected, onSelect, overview, section, onSection }: Props) {
   const { t } = useTranslation();
   return (
     <nav className="sidebar">
@@ -38,6 +42,29 @@ export function Sidebar({ papers, selected, onSelect }: Props) {
           ))}
         </ul>
       )}
+      {overview?.status === "done" && (
+        <>
+          <div className="sidebar-label">{t("sidebar.contents")}</div>
+          <ul className="sidebar-list">
+            {overview.value.sections.map((s) => (
+              <li key={s.id}>
+                <button
+                  type="button"
+                  className={s.id === section ? "sidebar-item on" : "sidebar-item"}
+                  style={{ paddingLeft: 6 + (Math.max(s.level, 1) - 1) * 12 }}
+                  onClick={() => onSection?.(s.id)}
+                >
+                  {s.heading.trim() === "" ? t("sidebar.untitled") : s.heading}
+                  {s.translatable_blocks > 0 && s.translated_blocks === s.translatable_blocks && (
+                    <span className="done-mark"> ✓</span>
+                  )}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {overview?.status === "failed" && <p className="muted">{overview.message}</p>}
     </nav>
   );
 }

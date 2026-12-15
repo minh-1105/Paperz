@@ -180,6 +180,13 @@ heading: string
 heading_translation?: (StoredTranslation | null)
 level: number
 /**
+ * How each placeholder except inline math reads as plain text, for display: citations
+ * numbered by the reference list (`[1, 3]`), as in the Markdown export.
+ */
+placeholder_text: {
+[k: string]: string | undefined
+}
+/**
  * The placeholders used in this section, to restore `⟦…⟧` tokens.
  */
 placeholders: {

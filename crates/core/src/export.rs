@@ -95,12 +95,7 @@ pub fn markdown(
         doc,
         translations,
         options,
-        citation_numbers: doc
-            .references
-            .iter()
-            .enumerate()
-            .map(|(i, r)| (r.key.as_str(), i + 1))
-            .collect(),
+        citation_numbers: citation_numbers(doc),
         out: String::new(),
         untranslated: Vec::new(),
     };
@@ -292,16 +287,7 @@ impl Writer<'_> {
         match p.kind {
             PlaceholderKind::MathInline => format!("${value}$"),
             PlaceholderKind::Citation => {
-                let keys = last_group(value).unwrap_or(value);
-                let labels: Vec<String> = keys
-                    .split(',')
-                    .map(str::trim)
-                    .filter(|k| !k.is_empty())
-                    .map(|k| match self.citation_numbers.get(k) {
-                        Some(n) => n.to_string(),
-                        None => escape(k),
-                    })
-                    .collect();
+                let labels = citation_labels(value, &self.citation_numbers, escape);
                 format!("\\[{}\\]", labels.join(", "))
             }
             PlaceholderKind::Ref => {
@@ -326,6 +312,51 @@ impl Writer<'_> {
                 format!("{ticks}{pad}{code}{pad}{ticks}")
             }
         }
+    }
+}
+
+/// Each reference key's number in the reference list, from 1.
+pub fn citation_numbers(doc: &Document) -> BTreeMap<&str, usize> {
+    doc.references
+        .iter()
+        .enumerate()
+        .map(|(i, r)| (r.key.as_str(), i + 1))
+        .collect()
+}
+
+/// The labels of a citation's keys: their numbers, or the key itself (through `unknown`) if the
+/// reference list does not have it.
+fn citation_labels(
+    value: &str,
+    numbers: &BTreeMap<&str, usize>,
+    unknown: impl Fn(&str) -> String,
+) -> Vec<String> {
+    let keys = last_group(value).unwrap_or(value);
+    keys.split(',')
+        .map(str::trim)
+        .filter(|k| !k.is_empty())
+        .map(|k| match numbers.get(k) {
+            Some(n) => n.to_string(),
+            None => unknown(k),
+        })
+        .collect()
+}
+
+/// How a placeholder reads as plain text, for display: a citation as its numbers in the
+/// reference list (`[1, 3]`), a cross-reference as its label (`[sec:intro]`), a URL as written
+/// and inline code unescaped. Inline math has no plain form (`None`); it is rendered from its
+/// LaTeX.
+pub fn placeholder_text(p: &Placeholder, numbers: &BTreeMap<&str, usize>) -> Option<String> {
+    let value = p.value.trim();
+    match p.kind {
+        PlaceholderKind::MathInline => None,
+        PlaceholderKind::Citation => Some(format!(
+            "[{}]",
+            citation_labels(value, numbers, str::to_owned).join(", ")
+        )),
+        PlaceholderKind::Ref => Some(format!("[{}]", last_group(value).unwrap_or(value).trim())),
+        PlaceholderKind::Url => Some(value.to_owned()),
+        PlaceholderKind::CodeInline => Some(unescape_latex(value)),
     }
 }
 

@@ -414,6 +414,13 @@
           "minimum": 0,
           "type": "integer"
         },
+        "placeholder_text": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "How each placeholder except inline math reads as plain text, for display: citations\nnumbered by the reference list (`[1, 3]`), as in the Markdown export.",
+          "type": "object"
+        },
         "placeholders": {
           "additionalProperties": {
             "$ref": "#/$defs/Placeholder"
@@ -431,7 +438,8 @@
         "heading",
         "level",
         "blocks",
-        "placeholders"
+        "placeholders",
+        "placeholder_text"
       ],
       "type": "object"
     },

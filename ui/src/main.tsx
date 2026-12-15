@@ -3,6 +3,7 @@ import "@fontsource/inter/600.css";
 import "@fontsource/noto-serif/400.css";
 import "@fontsource/noto-serif/700.css";
 import "./i18n";
+import "katex/dist/katex.min.css";
 import "./styles.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

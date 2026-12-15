@@ -3,9 +3,24 @@
     "library": "Thư viện",
     "empty": "Chưa có paper nào.",
     "progress": "{{done}}/{{total}} đoạn đã dịch",
-    "loadFailed": "Không đọc được thư viện: {{message}}"
+    "loadFailed": "Không đọc được thư viện: {{message}}",
+    "contents": "Mục lục",
+    "untitled": "(Không tên)"
   },
   "main": {
     "pickPaper": "Chọn một paper ở cột trái để đọc."
+  },
+  "topbar": {
+    "swap": "Đổi bên",
+    "swapHint": "Chuyển bản dịch sang bên kia"
+  },
+  "reader": {
+    "original": "Bản gốc",
+    "translation": "Bản dịch",
+    "count": "{{done}}/{{total}} đoạn",
+    "untranslated": "Chưa dịch",
+    "needsReview": "Cần xem lại: bản dịch chưa qua bước kiểm tra tự động",
+    "human": "Bạn đã sửa bản dịch này",
+    "figure": "Hình"
   }
 }

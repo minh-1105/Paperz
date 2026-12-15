@@ -248,9 +248,8 @@ impl Library {
         doc_id: &str,
         section_id: &str,
     ) -> Result<SectionView, LibraryError> {
-        let doc = self.load_document(doc_id).await?;
-        let section = doc
-            .sections
+        let mut doc = self.load_document(doc_id).await?;
+        let section = std::mem::take(&mut doc.sections)
             .into_iter()
             .find(|s| s.id == section_id)
             .ok_or_else(|| LibraryError::SectionNotFound {
@@ -267,9 +266,20 @@ impl Library {
                 block,
             })
             .collect::<Vec<BlockView>>();
-        let mut placeholders = doc.placeholders;
+        let numbers = crate::export::citation_numbers(&doc);
         let used = used_placeholders(&section.heading, heading_translation.as_ref(), &blocks);
-        placeholders.retain(|id, _| used.contains(id));
+        let placeholders: BTreeMap<String, crate::schema::Placeholder> = doc
+            .placeholders
+            .iter()
+            .filter(|(id, _)| used.contains(*id))
+            .map(|(id, p)| (id.clone(), p.clone()))
+            .collect();
+        let placeholder_text = placeholders
+            .iter()
+            .filter_map(|(id, p)| {
+                crate::export::placeholder_text(p, &numbers).map(|text| (id.clone(), text))
+            })
+            .collect();
         Ok(SectionView {
             doc_id: doc_id.to_owned(),
             section_id: section.id,
@@ -278,6 +288,7 @@ impl Library {
             level: section.level,
             blocks,
             placeholders,
+            placeholder_text,
         })
     }
 }
@@ -366,6 +377,9 @@ pub struct SectionView {
     pub blocks: Vec<BlockView>,
     /// The placeholders used in this section, to restore `⟦…⟧` tokens.
     pub placeholders: BTreeMap<String, crate::schema::Placeholder>,
+    /// How each placeholder except inline math reads as plain text, for display: citations
+    /// numbered by the reference list (`[1, 3]`), as in the Markdown export.
+    pub placeholder_text: BTreeMap<String, String>,
 }
 
 /// A block and its current translation.

@@ -356,6 +356,56 @@ async fn a_section_view_has_only_the_placeholders_it_uses() {
 }
 
 #[tokio::test]
+async fn a_section_view_says_how_placeholders_read() {
+    let mut doc = document();
+    let placeholder = |kind, value: &str| Placeholder {
+        kind,
+        value: value.into(),
+    };
+    doc.references = vec![
+        paperz_core::schema::Reference {
+            key: "first".into(),
+            text: "First.".into(),
+        },
+        paperz_core::schema::Reference {
+            key: "second".into(),
+            text: "Second.".into(),
+        },
+    ];
+    doc.placeholders.insert("M1".into(), math("x^2"));
+    let cite = placeholder(PlaceholderKind::Citation, r"\cite{second, first,gone}");
+    doc.placeholders.insert("C1".into(), cite);
+    let reference = placeholder(PlaceholderKind::Ref, r"\ref{sec:intro}");
+    doc.placeholders.insert("R1".into(), reference);
+    let code = placeholder(PlaceholderKind::CodeInline, r"fast\_attn");
+    doc.placeholders.insert("K1".into(), code);
+    doc.sections[0].blocks[2] = Block::Paragraph {
+        id: "s1.b3".into(),
+        text: "See ⟦C1⟧, ⟦R1⟧ and ⟦K1⟧.".into(),
+        page: None,
+    };
+    let (_dir, library) = open_with(&doc).await;
+    let view = library
+        .section_view(DOC_ID, "s1")
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let text: Vec<(&str, &str)> = view
+        .placeholder_text
+        .iter()
+        .map(|(id, text)| (id.as_str(), text.as_str()))
+        .collect();
+    // Inline math has no plain form; an unknown key stays as written.
+    assert_eq!(
+        text,
+        [
+            ("C1", "[2, 1, gone]"),
+            ("K1", "fast_attn"),
+            ("R1", "[sec:intro]")
+        ]
+    );
+}
+
+#[tokio::test]
 async fn exported_files_never_replace_a_different_file() {
     let (_dir, library) = open_with(&document()).await;
     let export = |language| library.export_markdown_file(DOC_ID, language);

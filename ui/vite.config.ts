@@ -7,5 +7,5 @@ export default defineConfig({
   clearScreen: false,
   server: { port: 5173, strictPort: true },
   build: { target: "es2022" },
-  test: { environment: "jsdom" },
+  test: { environment: "jsdom", setupFiles: ["src/testSetup.ts"] },
 });

@@ -305,7 +305,7 @@ Lets external agents use the user's paper library.
 |---|---|---|
 | `list_papers` | List papers in the library | No |
 | `get_paper` | Metadata + table of contents | No |
-| `get_section` | Content of a section: original, translations and the placeholders used in it | No |
+| `get_section` | Content of a section: original, translations, the placeholders used in it and how each reads as plain text (citations numbered by the reference list) | No |
 | `search_papers` | Search titles, original text and translations (all words must match; `core::search`) | No |
 | `import_arxiv` | Import a paper by arXiv ID, from LaTeX or else from the PDF (`from_pdf`; needs `--pdf-parser`); reports translations moved or set aside by a re-import | Yes |
 | `translate_section` | Translate a section (`mode`: draft/careful) with the LLM the user configured; may cost money. Skips translated blocks unless `retranslate`; never replaces a human translation | Yes |

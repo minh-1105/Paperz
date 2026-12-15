@@ -3,9 +3,24 @@
     "library": "Library",
     "empty": "No papers yet.",
     "progress": "{{done}}/{{total}} blocks translated",
-    "loadFailed": "Cannot read the library: {{message}}"
+    "loadFailed": "Cannot read the library: {{message}}",
+    "contents": "Contents",
+    "untitled": "(Untitled)"
   },
   "main": {
     "pickPaper": "Pick a paper on the left to read it."
+  },
+  "topbar": {
+    "swap": "Swap sides",
+    "swapHint": "Move the translation to the other side"
+  },
+  "reader": {
+    "original": "Original",
+    "translation": "Translation",
+    "count": "{{done}}/{{total}} blocks",
+    "untranslated": "Not translated",
+    "needsReview": "Needs review: this translation failed an automatic check",
+    "human": "You edited this translation",
+    "figure": "Figure"
   }
 }

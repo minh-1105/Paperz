@@ -120,3 +120,166 @@ button {
   text-align: center;
   margin-top: 30vh;
 }
+
+.btn {
+  border: var(--rule);
+  border-radius: 4px;
+  padding: 3px 10px;
+  font-size: 12px;
+}
+
+.btn:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.done-mark {
+  font-size: 11px;
+}
+
+/* Reader: one grid row per block, original and translation side by side. */
+.sheet {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 0 24px 40vh;
+  font-family: var(--serif);
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 40px;
+  padding: 0 12px;
+}
+
+.row.labels {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--paper);
+  border-bottom: var(--rule);
+  padding-top: 14px;
+  padding-bottom: 6px;
+  margin-bottom: 10px;
+  font-family: var(--sans);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.row.labels .count {
+  float: right;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.cell {
+  min-width: 0;
+  padding: 2px 8px;
+  margin: 2px -8px;
+  border: 1.5px solid transparent;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.row:hover .cell {
+  border-color: #ddd;
+}
+
+.row.on .cell {
+  border-color: var(--ink);
+}
+
+.cell h2 {
+  font-size: 20px;
+  margin: 18px 0 8px;
+}
+
+.cell p {
+  margin: 6px 0;
+}
+
+.cell figure {
+  margin: 8px 0;
+}
+
+.cell figcaption {
+  font-size: 13.5px;
+}
+
+.figure-box {
+  border: 1px dashed var(--ink);
+  font-family: var(--sans);
+  font-size: 11px;
+  color: var(--muted);
+  padding: 18px;
+  text-align: center;
+  margin-bottom: 6px;
+}
+
+.code {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12.5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-left: 2px solid var(--ink);
+  padding-left: 10px;
+  margin: 6px 0;
+}
+
+.math.display {
+  display: block;
+  overflow-x: auto;
+  margin: 6px 0;
+}
+
+/* KaTeX shows a bad formula in red; this app has no colour. */
+.katex-error {
+  color: var(--ink) !important;
+  border-bottom: 1px dashed var(--ink);
+}
+
+.label {
+  white-space: nowrap;
+}
+
+.untranslated {
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 12px;
+  font-style: italic;
+}
+
+.translated {
+  position: relative;
+}
+
+.translated.needs-review {
+  outline: 1.5px dashed var(--ink);
+  outline-offset: 3px;
+}
+
+.mark {
+  position: absolute;
+  left: -20px;
+  top: 4px;
+  font-family: var(--sans);
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.mark.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink);
+  top: 12px;
+  left: -14px;
+}
+
+.translated.needs-review .mark.dot {
+  left: -28px;
+}
