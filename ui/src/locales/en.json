@@ -134,6 +134,11 @@
       "unknown": "Not in the original:",
       "altered": "Changed:",
       "malformed": "Broken token:"
-    }
+    },
+    "replaceTitle": "Replace translation",
+    "replace": "Replace",
+    "changedMeanwhile": "Your translation of this block was just changed elsewhere. Replace it with the one you are writing?",
+    "setAsideGone": "This set-aside translation is gone (the paper may have just been imported again).",
+    "failed": "Could not save: {{message}}"
   }
 }

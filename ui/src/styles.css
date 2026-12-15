@@ -1000,3 +1000,9 @@ button {
   border-radius: 4px;
   font-size: 12.5px;
 }
+
+/* Notices and questions under a block, inside its cell. */
+.notice.inline {
+  max-width: none;
+  margin: 6px 0 0;
+}

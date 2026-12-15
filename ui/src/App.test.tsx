@@ -1,7 +1,7 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "./i18n";
-import { cancelTranslation, translateSection } from "./api/commands";
+import { cancelTranslation, saveTranslation, translateSection } from "./api/commands";
 import type { PaperOverview, PaperSummary, SectionView, TranslateEvent } from "./api/generated";
 import { App } from "./App";
 
@@ -70,6 +70,7 @@ vi.mock("./api/commands", () => ({
   deleteApiKey: vi.fn(),
   importArxiv: vi.fn(),
   importPdf: vi.fn(),
+  saveTranslation: vi.fn(),
 }));
 
 const savedShell = () => JSON.parse(localStorage.getItem("paperz.shell") ?? "null");
@@ -79,6 +80,7 @@ beforeEach(() => {
   saved = view;
   vi.mocked(translateSection).mockReset();
   vi.mocked(cancelTranslation).mockReset();
+  vi.mocked(saveTranslation).mockReset();
 });
 
 async function openPaper() {
@@ -308,5 +310,86 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cài đặt" }));
     expect(screen.queryByRole("heading", { name: "Cài đặt" })).toBeNull();
     expect(await screen.findByText("Recurrent models.")).toBeTruthy();
+  });
+
+  describe("editing a translation", () => {
+    const machine: SectionView = {
+      ...view,
+      blocks: [
+        {
+          block: { type: "paragraph", id: "s1.b1", text: "Recurrent models." },
+          translation: { origin: "machine", status: "ok", text: "Mô hình hồi quy." },
+        },
+      ],
+    };
+    const human = (text: string): SectionView => ({
+      ...view,
+      blocks: [
+        {
+          block: { type: "paragraph", id: "s1.b1", text: "Recurrent models." },
+          translation: { origin: "human", status: "ok", text },
+        },
+      ],
+    });
+    const translationCell = () =>
+      document.querySelector('[data-block="s1.b1"] .cell.translation') as HTMLElement;
+
+    it("double-click edits in place; Lưu saves and shows your translation", async () => {
+      saved = machine;
+      vi.mocked(saveTranslation).mockImplementation(() => {
+        saved = human("Mô hình hồi quy.");
+        return Promise.resolve({ outcome: "saved" });
+      });
+      await openPaper();
+      await screen.findByText("Mô hình hồi quy.");
+      fireEvent.doubleClick(translationCell());
+      fireEvent.click(await screen.findByRole("button", { name: "Lưu" }));
+      expect(saveTranslation).toHaveBeenCalledWith("d1", "s1.b1", "Mô hình hồi quy.", {
+        replaces: null,
+        fromSetAside: null,
+      });
+      await vi.waitFor(() => expect(document.querySelector(".block-editor")).toBeNull());
+      await vi.waitFor(() =>
+        expect(translationCell().querySelector(".mark.dot")).not.toBeNull(),
+      );
+    });
+
+    it("asks before replacing your translation changed meanwhile", async () => {
+      saved = human("Của tôi.");
+      vi.mocked(saveTranslation)
+        .mockResolvedValueOnce({ outcome: "kept_human", current: "Đổi ở chỗ khác." })
+        .mockResolvedValueOnce({ outcome: "saved" });
+      await openPaper();
+      await screen.findByText("Của tôi.");
+      fireEvent.doubleClick(translationCell());
+      fireEvent.click(await screen.findByRole("button", { name: "Lưu" }));
+      expect(saveTranslation).toHaveBeenLastCalledWith("d1", "s1.b1", "Của tôi.", {
+        replaces: "Của tôi.",
+        fromSetAside: null,
+      });
+      const bar = await screen.findByRole("group", { name: "Thay bản dịch" });
+      fireEvent.click(within(bar).getByRole("button", { name: "Thay" }));
+      expect(saveTranslation).toHaveBeenLastCalledWith("d1", "s1.b1", "Của tôi.", {
+        replaces: "Đổi ở chỗ khác.",
+        fromSetAside: null,
+      });
+      await vi.waitFor(() => expect(document.querySelector(".block-editor")).toBeNull());
+    });
+
+    it("Escape in the editor closes only the editor", async () => {
+      saved = machine;
+      await openPaper();
+      await screen.findByText("Mô hình hồi quy.");
+      fireEvent.doubleClick(translationCell());
+      const editor = await vi.waitFor(() => {
+        const el = document.querySelector(".ProseMirror");
+        if (!el) throw new Error("no editor");
+        return el;
+      });
+      fireEvent.keyDown(editor, { key: "Escape" });
+      expect(document.querySelector(".block-editor")).toBeNull();
+      expect(screen.getByText("Recurrent models.")).toBeTruthy();
+      expect(saveTranslation).not.toHaveBeenCalled();
+    });
   });
 });

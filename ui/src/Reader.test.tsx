@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import "./i18n";
@@ -187,5 +187,69 @@ describe("Reader", () => {
       />,
     );
     expect(screen.getByText("Đã dừng ở 1/3")).toBeTruthy();
+  });
+
+  describe("editing", () => {
+    const translationCell = (container: HTMLElement, id: string) =>
+      container.querySelector(`[data-block="${id}"] .cell.translation`) as HTMLElement;
+    const originalCell = (container: HTMLElement, id: string) =>
+      container.querySelector(`[data-block="${id}"] .cell.original`) as HTMLElement;
+
+    it("a double-click on a translation asks to edit that unit", () => {
+      const onEdit = vi.fn();
+      const { container } = render(<Reader {...props({ onEdit })} />);
+      fireEvent.doubleClick(translationCell(container, "s1.b1"));
+      expect(onEdit).toHaveBeenCalledWith("s1.b1");
+      fireEvent.doubleClick(translationCell(container, "s1.h"));
+      expect(onEdit).toHaveBeenLastCalledWith("s1.h");
+    });
+
+    it("a double-click on the original or an equation does not", () => {
+      const onEdit = vi.fn();
+      const { container } = render(<Reader {...props({ onEdit })} />);
+      fireEvent.doubleClick(originalCell(container, "s1.b1"));
+      fireEvent.doubleClick(translationCell(container, "s1.b2"));
+      expect(onEdit).not.toHaveBeenCalled();
+    });
+
+    const editing = {
+      docId: "d",
+      sectionId: "s1",
+      blockId: "s1.b3",
+      source: "Untranslated.",
+      initial: "Chưa có.",
+      replaces: null,
+      fromSetAside: null,
+      issues: [],
+      saving: false,
+      conflict: null,
+      error: null,
+    };
+
+    it("shows the editor in the row being edited", () => {
+      const { container } = render(<Reader {...props({ editing })} />);
+      const cell = translationCell(container, "s1.b3");
+      expect(cell.querySelector(".block-editor")).not.toBeNull();
+      expect(cell.classList.contains("editing")).toBe(true);
+      expect(container.querySelectorAll(".block-editor")).toHaveLength(1);
+    });
+
+    it("asks under the editor before replacing a translation changed meanwhile", () => {
+      const onConfirmReplace = vi.fn();
+      const onCancelEdit = vi.fn();
+      render(
+        <Reader {...props({ editing: { ...editing, conflict: "Khác." }, onConfirmReplace, onCancelEdit })} />,
+      );
+      const bar = screen.getByRole("group", { name: "Thay bản dịch" });
+      fireEvent.click(within(bar).getByRole("button", { name: "Thay" }));
+      expect(onConfirmReplace).toHaveBeenCalledTimes(1);
+      fireEvent.click(within(bar).getByRole("button", { name: "Huỷ" }));
+      expect(onCancelEdit).toHaveBeenCalledTimes(1);
+    });
+
+    it("shows a failed save as a notice under the editor", () => {
+      render(<Reader {...props({ editing: { ...editing, error: "set_aside_not_found" } })} />);
+      expect(screen.getByRole("alert").textContent).toContain("không còn");
+    });
   });
 });

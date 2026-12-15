@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   deleteApiKey,
@@ -13,11 +13,13 @@ import {
   cancelTranslation,
   sectionView,
   translateSection,
+  saveTranslation,
   type TranslateOptions,
 } from "./api/commands";
 import { AddPaper, pickPdf } from "./AddPaper";
 import type { PaperOverview, SectionView, TranslationMode } from "./api/generated";
 import { ContentsPanel } from "./read/ContentsPanel";
+import { applySave, startEdit, type EditTarget } from "./read/editing";
 import { LibraryPanel } from "./read/LibraryPanel";
 import { OverwriteBar } from "./read/OverwriteBar";
 import { TranslateActions, savedMode } from "./read/TranslateActions";
@@ -89,6 +91,10 @@ export function App() {
   const [askOverwrite, setAskOverwrite] = useState<{ docId: string; sectionId: string } | null>(
     null,
   );
+
+  // The unit whose translation is open in the editor, and the text last sent to be saved.
+  const [editing, setEditing] = useState<EditTarget | null>(null);
+  const lastSaved = useRef("");
 
   useEffect(() => saveShell(shell), [shell]);
 
@@ -182,6 +188,35 @@ export function App() {
     if (edited > 0) setAskOverwrite({ docId, sectionId });
     else translate({ retranslate: true, overwriteHuman: false });
   };
+  const save = (target: EditTarget, text: string, replaces: string | null) => {
+    lastSaved.current = text;
+    setEditing({ ...target, saving: true, error: null });
+    const same = (e: EditTarget | null) =>
+      e !== null && e.docId === target.docId && e.blockId === target.blockId;
+    saveTranslation(target.docId, target.blockId, text, {
+      replaces,
+      fromSetAside: target.fromSetAside,
+    }).then(
+      (result) => {
+        setEditing((e) => (same(e) && e ? applySave(e, result) : e));
+        if (result.outcome === "saved") {
+          reloadView();
+          reloadOverview();
+          reloadPapers();
+        }
+      },
+      (error: unknown) =>
+        setEditing((e) => (same(e) && e ? { ...e, saving: false, error: String(error) } : e)),
+    );
+  };
+  const editAt = (blockId: string) => {
+    if (view.status === "done" && view.value) setEditing(startEdit(view.value, blockId));
+  };
+  // The editor belongs to the section on screen; another section, paper or screen closes it.
+  const shownEditing =
+    editing && !screen && editing.docId === docId && editing.sectionId === sectionId
+      ? editing
+      : undefined;
   const setMode = (mode: Mode) => update({ mode, panel: panelForMode(shell.panel, mode) });
 
   const source = overview.status === "done" ? overview.value?.source.kind : undefined;
@@ -353,6 +388,13 @@ export function App() {
               onSplit={(pct) => update({ split: { ...shell.split, read: clampSplit(pct) } })}
               onSwap={swap}
               progress={shownProgress}
+              editing={shownEditing}
+              onEdit={editAt}
+              onSave={(text) => editing && save(editing, text, editing.replaces)}
+              onCancelEdit={() => setEditing(null)}
+              onConfirmReplace={() =>
+                editing && editing.conflict !== null && save(editing, lastSaved.current, editing.conflict)
+              }
             />
           )}
         </main>

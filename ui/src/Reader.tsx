@@ -1,6 +1,10 @@
 import { useRef, useState, type PointerEvent, type ReactNode } from "react";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import type { Block, SectionSummary, SectionView, StoredTranslation } from "./api/generated";
+import { BlockEditor } from "./edit/BlockEditor";
+import type { EditTarget } from "./read/editing";
+import { ReplaceBar } from "./read/ReplaceBar";
 import type { TranslateProgress } from "./read/translate";
 import { Formula, RichText } from "./richText";
 import { Icon } from "./shell/icons";
@@ -30,6 +34,21 @@ interface Props {
   onSwap: () => void;
   /** A translation of this section, running or just ended. */
   progress?: TranslateProgress;
+  /** The unit whose translation is open in the editor. */
+  editing?: EditTarget;
+  /** A double-click on a translatable unit's translation. */
+  onEdit?: (blockId: string) => void;
+  onSave?: (text: string) => void;
+  onCancelEdit?: () => void;
+  /** Save again over the translation changed meanwhile (`editing.conflict`). */
+  onConfirmReplace?: () => void;
+}
+
+/** A failed save, in the user's language; `set_aside_not_found` comes as a code. */
+function editError(error: string, t: TFunction): string {
+  return error === "set_aside_not_found"
+    ? t("edit.setAsideGone")
+    : t("edit.failed", { message: error });
 }
 
 /** One original block and its translation share a row, so the two panes stay level. A
@@ -43,6 +62,11 @@ export function Reader({
   onSplit,
   onSwap,
   progress,
+  editing,
+  onEdit,
+  onSave,
+  onCancelEdit,
+  onConfirmReplace,
 }: Props) {
   const { t } = useTranslation();
   const [selected, setSelected] = useState<string | null>(null);
@@ -86,14 +110,61 @@ export function Reader({
   const byPosition = <T,>(original: T, translation: T): [T, T] =>
     translationSide === "left" ? [translation, original] : [original, translation];
 
-  const cell = (position: Side, kind: "original" | "translation", content: ReactNode) =>
-    shows(position) ? (
-      <div key={position} className={`cell ${kind}`}>
-        {content}
+  const cell = (
+    position: Side,
+    kind: "original" | "translation",
+    content: ReactNode,
+    id: string,
+    translatable: boolean,
+  ) => {
+    if (!shows(position)) {
+      return <div key={position} className={`cell ${kind} hidden`} aria-hidden />;
+    }
+    if (kind === "original") {
+      return (
+        <div key={position} className="cell original">
+          {content}
+        </div>
+      );
+    }
+    const open = editing?.blockId === id;
+    return (
+      <div
+        key={position}
+        className={open ? "cell translation editing" : "cell translation"}
+        onDoubleClick={translatable && !open ? () => onEdit?.(id) : undefined}
+      >
+        {open ? editor(editing) : content}
       </div>
-    ) : (
-      <div key={position} className={`cell ${kind} hidden`} aria-hidden />
     );
+  };
+
+  const editor = (target: EditTarget) => (
+    <>
+      <BlockEditor
+        key={`${target.blockId}:${target.initial}`}
+        initial={target.initial}
+        source={target.source}
+        view={view}
+        saving={target.saving}
+        issues={target.issues}
+        onSave={(text) => onSave?.(text)}
+        onCancel={() => onCancelEdit?.()}
+      />
+      {target.error !== null && (
+        <p className="notice inline" role="alert">
+          {editError(target.error, t)}
+        </p>
+      )}
+      {target.conflict !== null && (
+        <ReplaceBar
+          message={t("edit.changedMeanwhile")}
+          onReplace={() => onConfirmReplace?.()}
+          onCancel={() => onCancelEdit?.()}
+        />
+      )}
+    </>
+  );
 
   /** A unit the running translation has not reached yet. */
   const waiting = (id: string, translatable: boolean) =>
@@ -113,9 +184,9 @@ export function Reader({
         data-block={id}
         onClick={() => setSelected(id === selected ? null : id)}
       >
-        {cell("left", left[0], left[1])}
+        {cell("left", left[0], left[1], id, translatable)}
         <div className="mid" aria-hidden {...midDrag} />
-        {cell("right", right[0], right[1])}
+        {cell("right", right[0], right[1], id, translatable)}
       </div>
     );
   };
