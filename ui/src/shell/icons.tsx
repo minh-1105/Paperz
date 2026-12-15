@@ -11,7 +11,8 @@ export type IconName =
   | "layout"
   | "chevron"
   | "swap"
-  | "plus";
+  | "plus"
+  | "settings";
 
 const PATHS: Record<IconName, React.ReactNode> = {
   panel: (
@@ -53,6 +54,13 @@ const PATHS: Record<IconName, React.ReactNode> = {
   chevron: <path d="m6 9 6 6 6-6" />,
   swap: <path d="M7 4 3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7" />,
   plus: <path d="M12 5v14M5 12h14" />,
+  settings: (
+    <>
+      <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+      <circle cx="15" cy="7" r="2" />
+      <circle cx="9" cy="17" r="2" />
+    </>
+  ),
 };
 
 export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {

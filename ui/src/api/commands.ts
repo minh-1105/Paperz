@@ -7,6 +7,7 @@ import type {
   PaperSummary,
   SectionView,
   BlockReport,
+  LlmSettings,
   TranslateEvent,
   TranslationMode,
 } from "./generated";
@@ -76,4 +77,27 @@ export function translateSection(
 /** Stops the running translation; its promise then rejects with `cancelled`. */
 export function cancelTranslation(): Promise<void> {
   return invoke("cancel_translation");
+}
+
+/** The models, the Ollama address and which API keys are set (never the keys). */
+export function llmSettings(): Promise<LlmSettings> {
+  return invoke("llm_settings");
+}
+
+/** Chooses the model for `mode`, written `provider::model`. */
+export function setModel(mode: TranslationMode, model: string): Promise<void> {
+  return invoke("set_model", { mode, model });
+}
+
+export function setOllamaUrl(url: string): Promise<void> {
+  return invoke("set_ollama_url", { url });
+}
+
+/** Stores an API key in the OS keychain. */
+export function setApiKey(provider: string, key: string): Promise<void> {
+  return invoke("set_api_key", { providerName: provider, key });
+}
+
+export function deleteApiKey(provider: string): Promise<void> {
+  return invoke("delete_api_key", { providerName: provider });
 }

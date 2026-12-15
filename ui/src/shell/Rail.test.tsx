@@ -20,10 +20,12 @@ describe("railClick", () => {
   });
 });
 
+const settings = { settingsOpen: false, onSettings: () => {} };
+
 describe("Rail", () => {
   it("shows Library and Contents in read mode, the open one pressed", () => {
     const onPanel = vi.fn();
-    render(<Rail mode="read" panel="contents" panelOpen onPanel={onPanel} />);
+    render(<Rail mode="read" panel="contents" panelOpen onPanel={onPanel} {...settings} />);
     expect(screen.getByRole("button", { name: "Thư viện" }).getAttribute("aria-pressed")).toBe(
       "false",
     );
@@ -35,11 +37,22 @@ describe("Rail", () => {
   });
 
   it("shows Project files in write mode", () => {
-    render(<Rail mode="write" panel="files" panelOpen={false} onPanel={vi.fn()} />);
+    render(<Rail mode="write" panel="files" panelOpen={false} onPanel={vi.fn()} {...settings} />);
     expect(screen.getByRole("button", { name: "Thư viện" })).toBeTruthy();
     expect(
       screen.getByRole("button", { name: "Tệp của dự án" }).getAttribute("aria-pressed"),
     ).toBe("false");
     expect(screen.queryByRole("button", { name: "Mục lục" })).toBeNull();
+  });
+
+  it("has Settings at the bottom in both modes", () => {
+    const onSettings = vi.fn();
+    render(
+      <Rail mode="write" panel="files" panelOpen onPanel={vi.fn()} settingsOpen onSettings={onSettings} />,
+    );
+    const button = screen.getByRole("button", { name: "Cài đặt" });
+    expect(button.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(button);
+    expect(onSettings).toHaveBeenCalledTimes(1);
   });
 });

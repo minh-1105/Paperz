@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  deleteApiKey,
   importArxiv,
   importPdf,
+  llmSettings,
+  setApiKey,
+  setModel,
+  setOllamaUrl,
   listPapers,
   paperOverview,
   cancelTranslation,
@@ -23,6 +28,7 @@ import {
   type TranslateProgress,
 } from "./read/translate";
 import { Reader, type Side } from "./Reader";
+import { Settings } from "./settings/Settings";
 import { clampPanelWidth, clampSplit, loadShell, panelForMode, saveShell } from "./shell/layout";
 import type { Layout, Mode, PanelId, ShellState } from "./shell/layout";
 import { Rail, railClick } from "./shell/Rail";
@@ -45,6 +51,11 @@ const PANEL_TITLE: Record<PanelId, string> = {
   files: "shell.files",
 };
 
+/** A missing setting reported by `translate_section`, which Settings can fix. */
+function needsSettings(error: string): boolean {
+  return error.startsWith("model_not_set:") || error.startsWith("missing_key:");
+}
+
 /** A failed translation, in the user's language: missing settings come as codes. */
 function translateError(error: string, t: TFunction): string {
   const [code, value = ""] = error.split(":", 2);
@@ -63,7 +74,10 @@ export function App() {
   const [shell, setShell] = useState<ShellState>(() => loadShell());
   const [papers, reloadPapers] = useAsync(listPapers, "papers");
   const [docId, setDocId] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
+  // A view that replaces the panes (no modals): Add paper or Settings.
+  const [screen, setScreen] = useState<"add" | "settings" | null>(null);
+  const adding = screen === "add";
+  const setAdding = (on: boolean) => setScreen(on ? "add" : null);
   // Bumped after an import, so an open paper that was re-imported is read again.
   const [imports, setImports] = useState(0);
   const [chosenSection, setChosenSection] = useState<string | null>(null);
@@ -84,8 +98,8 @@ export function App() {
   );
   const togglePanel = useCallback(() => setShell((s) => ({ ...s, panelOpen: !s.panelOpen })), []);
 
-  // Ctrl/Cmd+B toggles the side panel; Escape closes Add paper. The Layout menu handles its
-  // own Escape first and stops it, so one press closes only the menu.
+  // Ctrl/Cmd+B toggles the side panel; Escape closes the overwrite question, else Add paper or
+  // Settings. Menus handle their own Escape first and stop it, so one press closes only the menu.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "b") {
@@ -93,7 +107,7 @@ export function App() {
         togglePanel();
       } else if (e.key === "Escape") {
         if (askOverwrite !== null) setAskOverwrite(null);
-        else setAdding(false);
+        else setScreen(null);
       }
     };
     window.addEventListener("keydown", key);
@@ -150,7 +164,7 @@ export function App() {
           p
             ? text === "cancelled"
               ? finishProgress(p, undefined, true)
-              : finishProgress(p, translateError(text, t))
+              : finishProgress(p, text)
             : p,
         );
         reloadPapers();
@@ -186,14 +200,17 @@ export function App() {
       ? [original, translation]
       : [translation, original]
     : [t("write.editor"), t("write.pdf")];
-  const title = !reading
+  const title =
+    screen === "settings"
+      ? t("settings.title")
+      : !reading
     ? ""
     : adding
       ? t("add.title")
       : overview.status === "done" && overview.value
         ? overview.value.title
         : "";
-  const pdfTag = reading && !adding && (source === "pdf_basic" || source === "pdf_full") && (
+  const pdfTag = reading && !screen && (source === "pdf_basic" || source === "pdf_full") && (
     <span className="tag" title={t("topbar.pdfHint")}>
       {t("topbar.pdf")}
     </span>
@@ -209,7 +226,7 @@ export function App() {
       onRetranslate={translateAgain}
       onStop={() => void cancelTranslation()}
       running={progress?.running === true}
-      disabled={adding || !docId || !sectionId}
+      disabled={screen !== null || !docId || !sectionId}
     />
   );
 
@@ -263,6 +280,8 @@ export function App() {
           panel={shell.panel}
           panelOpen={shell.panelOpen}
           onPanel={(id) => update(railClick(shell, id))}
+          settingsOpen={screen === "settings"}
+          onSettings={() => setScreen((s) => (s === "settings" ? null : "settings"))}
         />
         {shell.panelOpen && (
           <SidePanel
@@ -274,7 +293,20 @@ export function App() {
           </SidePanel>
         )}
         <main className="reader">
-          {!reading && <p className="muted center">{t("write.noProject")}</p>}
+          {screen === "settings" && (
+            <Settings
+              api={{
+                load: llmSettings,
+                setModel,
+                setOllamaUrl,
+                setKey: setApiKey,
+                deleteKey: deleteApiKey,
+              }}
+            />
+          )}
+          {!reading && screen !== "settings" && (
+            <p className="muted center">{t("write.noProject")}</p>
+          )}
           {reading && adding && (
             <AddPaper
               importers={{ arxiv: importArxiv, pdf: importPdf, pickPdf }}
@@ -282,11 +314,11 @@ export function App() {
               onOpen={openPaper}
             />
           )}
-          {reading && !adding && docId === null && (
+          {reading && !screen && docId === null && (
             <p className="muted center">{t("main.pickPaper")}</p>
           )}
           {reading &&
-            !adding &&
+            !screen &&
             askOverwrite &&
             askOverwrite.docId === docId &&
             askOverwrite.sectionId === sectionId && (
@@ -297,15 +329,20 @@ export function App() {
                 onCancel={() => setAskOverwrite(null)}
               />
             )}
-          {reading && !adding && shownProgress?.error && (
-            <p className="notice" role="alert">
-              {shownProgress.error}
-            </p>
+          {reading && !screen && shownProgress?.error && (
+            <div className="notice" role="alert">
+              <p>{translateError(shownProgress.error, t)}</p>
+              {needsSettings(shownProgress.error) && (
+                <button type="button" className="tbtn" onClick={() => setScreen("settings")}>
+                  {t("translate.openSettings")}
+                </button>
+              )}
+            </div>
           )}
-          {reading && !adding && view.status === "failed" && (
+          {reading && !screen && view.status === "failed" && (
             <p className="muted center">{view.message}</p>
           )}
-          {reading && !adding && view.status === "done" && view.value && (
+          {reading && !screen && view.status === "done" && view.value && (
             <Reader
               key={view.value.section_id}
               view={view.value}

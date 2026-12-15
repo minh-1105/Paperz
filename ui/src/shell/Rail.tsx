@@ -27,10 +27,13 @@ interface Props {
   panel: PanelId;
   panelOpen: boolean;
   onPanel: (panel: PanelId) => void;
+  /** Settings is open in the main area. */
+  settingsOpen: boolean;
+  onSettings: () => void;
 }
 
 /** The 48 px column of panel icons at the left edge. */
-export function Rail({ mode, panel, panelOpen, onPanel }: Props) {
+export function Rail({ mode, panel, panelOpen, onPanel, settingsOpen, onSettings }: Props) {
   const { t } = useTranslation();
   return (
     <nav className="rail" aria-label={t("shell.tools")}>
@@ -46,6 +49,16 @@ export function Rail({ mode, panel, panelOpen, onPanel }: Props) {
           <Icon name={entry.icon} size={18} />
         </button>
       ))}
+      <span className="sp" />
+      <button
+        type="button"
+        aria-pressed={settingsOpen}
+        aria-label={t("settings.title")}
+        title={t("settings.title")}
+        onClick={onSettings}
+      >
+        <Icon name="settings" size={18} />
+      </button>
     </nav>
   );
 }

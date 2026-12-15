@@ -86,8 +86,8 @@
     "running": "Đang dịch {{done}}/{{total}}",
     "failed_one": "{{count}} đoạn không dịch được",
     "failed_other": "{{count}} đoạn không dịch được",
-    "modelNotSet": "Chưa chọn model cho chế độ {{mode}}. Màn Cài đặt sẽ có ở bước sau; tạm thời chọn bằng lệnh: mcp-server set-model {{key}} <provider>::<model> --data-dir <thư mục dữ liệu>",
-    "missingKey": "Chưa có API key cho {{provider}}. Màn Cài đặt sẽ có ở bước sau; tạm thời lưu key bằng lệnh: mcp-server set-key {{provider}}",
+    "modelNotSet": "Chưa chọn model cho chế độ {{mode}}. Chọn model trong Cài đặt.",
+    "missingKey": "Chưa có API key cho {{provider}}. Lưu key trong Cài đặt.",
     "stopped": "Dừng giữa chừng: {{message}}",
     "stop": "Dừng",
     "stoppedAt": "Đã dừng ở {{done}}/{{total}}",
@@ -98,6 +98,27 @@
     "editedAsk_other": "Mục này có {{count}} đoạn bạn đã sửa. Dịch lại thì giữ hay thay các đoạn đó?",
     "keepEdited": "Giữ bản bạn sửa",
     "replaceEdited": "Thay cả bản bạn sửa",
-    "cancel": "Huỷ"
+    "cancel": "Huỷ",
+    "openSettings": "Mở Cài đặt"
+  },
+  "settings": {
+    "title": "Cài đặt",
+    "models": "Model dịch",
+    "modelsHint": "Nháp dùng model rẻ hoặc chạy trên máy; Cẩn thận dùng model mạnh và kiểm tra lại từng đoạn. Ví dụ tên model: gpt-4.1-mini, claude-sonnet-4-5, gemini-2.5-flash, qwen3:8b.",
+    "provider": "Nhà cung cấp cho chế độ {{mode}}",
+    "modelName": "Tên model cho chế độ {{mode}}",
+    "modelPlaceholder": "tên model",
+    "noModel": "Chưa chọn",
+    "keys": "API key",
+    "keysHint": "Key được lưu trong keychain của hệ điều hành và không hiện lại. Ollama chạy trên máy nên không cần key.",
+    "keyFor": "API key cho {{provider}}",
+    "keyPlaceholder": "Dán key vào đây",
+    "keyReplace": "Dán key mới để thay",
+    "keySet": "Đã lưu",
+    "keyMissing": "Chưa có",
+    "ollamaUrl": "Địa chỉ Ollama",
+    "save": "Lưu",
+    "saved": "Đã lưu",
+    "delete": "Xoá"
   }
 }

@@ -86,8 +86,8 @@
     "running": "Translating {{done}}/{{total}}",
     "failed_one": "{{count}} block could not be translated",
     "failed_other": "{{count}} blocks could not be translated",
-    "modelNotSet": "No model is set for {{mode}} mode. Settings come in a later step; for now set one with: mcp-server set-model {{key}} <provider>::<model> --data-dir <data folder>",
-    "missingKey": "No API key is set for {{provider}}. Settings come in a later step; for now store it with: mcp-server set-key {{provider}}",
+    "modelNotSet": "No model is set for {{mode}} mode. Choose one in Settings.",
+    "missingKey": "No API key is set for {{provider}}. Store it in Settings.",
     "stopped": "Stopped: {{message}}",
     "stop": "Stop",
     "stoppedAt": "Stopped at {{done}}/{{total}}",
@@ -98,6 +98,27 @@
     "editedAsk_other": "This section has {{count}} blocks you edited. Keep them or replace them when translating again?",
     "keepEdited": "Keep your edits",
     "replaceEdited": "Replace your edits too",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "openSettings": "Open Settings"
+  },
+  "settings": {
+    "title": "Settings",
+    "models": "Translation models",
+    "modelsHint": "Draft uses a cheap or local model; Careful uses a strong model and checks each block. Model names look like gpt-4.1-mini, claude-sonnet-4-5, gemini-2.5-flash, qwen3:8b.",
+    "provider": "Provider for {{mode}} mode",
+    "modelName": "Model name for {{mode}} mode",
+    "modelPlaceholder": "model name",
+    "noModel": "Not chosen",
+    "keys": "API keys",
+    "keysHint": "Keys are kept in the operating system's keychain and never shown again. Ollama runs on this computer and needs no key.",
+    "keyFor": "API key for {{provider}}",
+    "keyPlaceholder": "Paste the key here",
+    "keyReplace": "Paste a new key to replace it",
+    "keySet": "Saved",
+    "keyMissing": "Not set",
+    "ollamaUrl": "Ollama address",
+    "save": "Save",
+    "saved": "Saved",
+    "delete": "Delete"
   }
 }

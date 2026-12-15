@@ -856,3 +856,73 @@ button {
   flex-wrap: wrap;
   gap: 6px;
 }
+
+.rail .sp {
+  flex: 1;
+}
+
+.notice p {
+  margin: 0;
+}
+
+.notice .tbtn {
+  margin-top: 8px;
+}
+
+/* Settings: one bordered-less group per model, key or address; result under the row. */
+.settings h2.field-label {
+  font-weight: 400;
+}
+
+.setting-row {
+  border: 0;
+  margin: 0 0 14px;
+  padding: 0;
+  min-width: 0;
+}
+
+.setting-row legend {
+  font-weight: 600;
+  font-size: 13px;
+  padding: 0;
+  margin-bottom: 6px;
+}
+
+.setting-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.setting-line .tsel {
+  height: auto;
+  align-self: stretch;
+}
+
+.setting-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  white-space: nowrap;
+  min-width: 64px;
+}
+
+/* Key state by shape: full disc = saved, empty ring = not set. */
+.key-mark {
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--ink);
+  border-radius: 50%;
+}
+
+.key-mark.on {
+  background: var(--ink);
+}
+
+.setting-error {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  padding-left: 10px;
+  border-left: 3px solid var(--ink);
+}

@@ -57,6 +57,17 @@ vi.mock("./api/commands", () => ({
   sectionView: () => Promise.resolve(saved),
   translateSection: vi.fn(),
   cancelTranslation: vi.fn(),
+  llmSettings: () =>
+    Promise.resolve({
+      draft: null,
+      careful: null,
+      ollama_url: "http://localhost:11434/",
+      keys: [{ provider: "openai", set: false }],
+    }),
+  setModel: vi.fn(),
+  setOllamaUrl: vi.fn(),
+  setApiKey: vi.fn(),
+  deleteApiKey: vi.fn(),
   importArxiv: vi.fn(),
   importPdf: vi.fn(),
 }));
@@ -277,5 +288,25 @@ describe("App", () => {
       { retranslate: true, overwriteHuman: false },
       expect.any(Function),
     );
+  });
+
+  it("the rail's Settings button opens Settings; Escape closes it", async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Cài đặt" }));
+    expect(screen.getByRole("heading", { name: "Cài đặt" })).toBeTruthy();
+    expect(await screen.findByRole("group", { name: "Nháp" })).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("heading", { name: "Cài đặt" })).toBeNull();
+  });
+
+  it("a missing model opens Settings from the message, and the reader comes back after", async () => {
+    vi.mocked(translateSection).mockRejectedValue("model_not_set:draft");
+    await openPaper();
+    fireEvent.click(screen.getByRole("button", { name: "Dịch mục này" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Mở Cài đặt" }));
+    expect(screen.getByRole("heading", { name: "Cài đặt" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Cài đặt" }));
+    expect(screen.queryByRole("heading", { name: "Cài đặt" })).toBeNull();
+    expect(await screen.findByText("Recurrent models.")).toBeTruthy();
   });
 });
