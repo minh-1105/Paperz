@@ -1,0 +1,121 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  DEFAULT_SHELL,
+  SHELL_KEY,
+  type ShellState,
+  clampPanelWidth,
+  clampSplit,
+  loadShell,
+  panelForMode,
+  saveShell,
+} from "./layout";
+
+class MemoryStorage implements Storage {
+  private items = new Map<string, string>();
+  get length() {
+    return this.items.size;
+  }
+  clear() {
+    this.items.clear();
+  }
+  getItem(key: string) {
+    return this.items.get(key) ?? null;
+  }
+  key(index: number) {
+    return [...this.items.keys()][index] ?? null;
+  }
+  removeItem(key: string) {
+    this.items.delete(key);
+  }
+  setItem(key: string, value: string) {
+    this.items.set(key, value);
+  }
+}
+
+let storage: MemoryStorage;
+beforeEach(() => {
+  storage = new MemoryStorage();
+});
+
+describe("loadShell", () => {
+  it("gives the defaults when nothing is stored", () => {
+    expect(loadShell(storage)).toEqual(DEFAULT_SHELL);
+  });
+
+  it("round-trips a saved state", () => {
+    const state: ShellState = {
+      mode: "write",
+      panel: "files",
+      panelOpen: false,
+      panelWidth: 333,
+      split: { read: 30, write: 70 },
+      layout: "right",
+    };
+    saveShell(state, storage);
+    expect(loadShell(storage)).toEqual(state);
+  });
+
+  it("gives the defaults for a value that is not a JSON object", () => {
+    for (const bad of ["{oops", "null", "[]", "42"]) {
+      storage.setItem(SHELL_KEY, bad);
+      expect(loadShell(storage)).toEqual(DEFAULT_SHELL);
+    }
+  });
+
+  it("repairs each bad field on its own", () => {
+    storage.setItem(
+      SHELL_KEY,
+      JSON.stringify({
+        mode: "edit",
+        panelWidth: 9999,
+        split: { read: -5 },
+        layout: "middle",
+        panelOpen: "yes",
+      }),
+    );
+    const state = loadShell(storage);
+    expect(state.mode).toBe("read");
+    expect(state.panelWidth).toBe(420);
+    expect(state.split).toEqual({ read: 20, write: 50 });
+    expect(state.layout).toBe("both");
+    expect(state.panelOpen).toBe(true);
+  });
+
+  it("keeps the panel in step with the mode", () => {
+    storage.setItem(SHELL_KEY, JSON.stringify({ mode: "write", panel: "contents" }));
+    expect(loadShell(storage).panel).toBe("files");
+  });
+});
+
+describe("clamps", () => {
+  it("clamps the panel width", () => {
+    expect(clampPanelWidth(100)).toBe(180);
+    expect(clampPanelWidth(500)).toBe(420);
+    expect(clampPanelWidth(250.6)).toBe(251);
+    expect(clampPanelWidth(NaN)).toBe(260);
+  });
+
+  it("clamps the split", () => {
+    expect(clampSplit(10)).toBe(20);
+    expect(clampSplit(95)).toBe(80);
+    expect(clampSplit(NaN)).toBe(50);
+  });
+});
+
+describe("panelForMode", () => {
+  it("swaps contents and files, keeps the library", () => {
+    expect(panelForMode("contents", "write")).toBe("files");
+    expect(panelForMode("files", "read")).toBe("contents");
+    expect(panelForMode("library", "write")).toBe("library");
+  });
+});
+
+describe("saveShell", () => {
+  it("does not throw when storage refuses", () => {
+    const full = new MemoryStorage();
+    full.setItem = () => {
+      throw new Error("quota");
+    };
+    expect(() => saveShell(DEFAULT_SHELL, full)).not.toThrow();
+  });
+});
