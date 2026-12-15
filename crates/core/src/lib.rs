@@ -14,6 +14,7 @@ pub mod latex;
 pub mod library;
 pub mod paths;
 pub mod placeholder;
+pub mod projects;
 pub mod schema;
 pub mod search;
 pub mod settings;

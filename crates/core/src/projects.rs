@@ -1,0 +1,585 @@
+//! LaTeX projects: folders under `<data-dir>/projects/<id>/` holding the user's files, with
+//! the app's own data in `<id>/.paperz/` (`project.json`, and build output written by the
+//! compile runner).
+//!
+//! Every path from the UI is relative to a project folder. It is refused when it is absolute,
+//! has a drive, `.` or `..` parts, names a character Windows forbids, points into `.paperz/`,
+//! or (following links) ends up outside the project folder. Nothing here overwrites a file the
+//! user did not ask to write: create, rename and import refuse or number around a name that
+//! is taken.
+
+use std::fs;
+use std::io::{self, Write};
+use std::path::{Component, Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+/// The app's folder inside a project; hidden from the file tree and closed to file commands.
+pub const APP_DIR: &str = ".paperz";
+const META_FILE: &str = "project.json";
+
+/// Largest file the editor opens.
+pub const MAX_TEXT_BYTES: u64 = 5 * 1024 * 1024;
+
+const MAX_ID_LEN: usize = 40;
+
+/// A TeX engine. The program names are `pdflatex`, `xelatex` and `lualatex`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Engine {
+    PdfLatex,
+    XeLatex,
+    LuaLatex,
+}
+
+impl Engine {
+    /// The engine's program name, without `.exe`.
+    pub fn program(self) -> &'static str {
+        match self {
+            Engine::PdfLatex => "pdflatex",
+            Engine::XeLatex => "xelatex",
+            Engine::LuaLatex => "lualatex",
+        }
+    }
+}
+
+/// A project's `.paperz/project.json`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ProjectMeta {
+    /// The folder name; lowercase ASCII letters, digits and `-`.
+    pub id: String,
+    pub name: String,
+    /// UTC, `YYYY-MM-DDTHH:MM:SS.mmmZ`.
+    pub created_at: String,
+    /// The file compiled, relative to the project folder.
+    pub main_file: String,
+    pub engine: Engine,
+    /// The paper the project was generated from, if any.
+    #[serde(default)]
+    pub source_doc: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum EntryKind {
+    File,
+    Dir,
+}
+
+/// A file or folder of a project.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct FileEntry {
+    /// Relative to the project folder, parts separated by `/`.
+    pub path: String,
+    pub kind: EntryKind,
+    /// Bytes; 0 for a folder.
+    pub size: u64,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ProjectError {
+    #[error("invalid project id {0:?}")]
+    InvalidId(String),
+    #[error("{0:?} is not a path inside the project")]
+    InvalidPath(String),
+    #[error("{0:?} does not exist")]
+    NotFound(String),
+    #[error("{0:?} already exists")]
+    Exists(String),
+    #[error("{0:?} is not a UTF-8 text file")]
+    NotText(String),
+    #[error("{0:?} is larger than 5 MiB")]
+    TooLarge(String),
+    #[error("file error: {0}")]
+    Io(#[from] io::Error),
+    #[error("project.json: {0}")]
+    Json(#[from] serde_json::Error),
+}
+
+/// The projects folder of a library.
+#[derive(Debug, Clone)]
+pub struct Projects {
+    root: PathBuf,
+}
+
+impl Projects {
+    pub fn new(root: impl Into<PathBuf>) -> Self {
+        Self { root: root.into() }
+    }
+
+    /// The folder of project `id` (not checked).
+    pub fn dir(&self, id: &str) -> PathBuf {
+        self.root.join(id)
+    }
+
+    /// Creates an empty project folder with its metadata. The id comes from `name`, numbered
+    /// when taken.
+    pub fn create(&self, name: &str, engine: Engine) -> Result<ProjectMeta, ProjectError> {
+        fs::create_dir_all(&self.root)?;
+        let base = slug(name);
+        let mut n = 1;
+        let (id, dir) = loop {
+            let id = if n == 1 {
+                base.clone()
+            } else {
+                format!("{base}-{n}")
+            };
+            let dir = self.dir(&id);
+            match fs::create_dir(&dir) {
+                Ok(()) => break (id, dir),
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => n += 1,
+                Err(e) => return Err(e.into()),
+            }
+        };
+        fs::create_dir(dir.join(APP_DIR))?;
+        let meta = ProjectMeta {
+            id,
+            name: name.trim().to_owned(),
+            created_at: now_utc(),
+            main_file: "main.tex".to_owned(),
+            engine,
+            source_doc: None,
+        };
+        self.save_meta(&meta)?;
+        Ok(meta)
+    }
+
+    /// Writes `meta` to its project's `project.json`.
+    pub fn save_meta(&self, meta: &ProjectMeta) -> Result<(), ProjectError> {
+        let dir = self.project_dir(&meta.id)?;
+        let json = serde_json::to_vec_pretty(meta)?;
+        write_atomic(
+            &dir.join(APP_DIR),
+            &dir.join(APP_DIR).join(META_FILE),
+            &json,
+        )?;
+        Ok(())
+    }
+
+    /// Every project with a readable `project.json`, newest first.
+    pub fn list(&self) -> Result<Vec<ProjectMeta>, ProjectError> {
+        let entries = match fs::read_dir(&self.root) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(e.into()),
+        };
+        let mut projects = Vec::new();
+        for entry in entries {
+            let entry = entry?;
+            let Some(id) = entry.file_name().to_str().map(str::to_owned) else {
+                continue;
+            };
+            match self.meta(&id) {
+                Ok(meta) => projects.push(meta),
+                Err(e) => {
+                    tracing::debug!(%id, error = %e, "skipped a folder that is not a project")
+                }
+            }
+        }
+        projects.sort_by(|a, b| b.created_at.cmp(&a.created_at).then(b.id.cmp(&a.id)));
+        Ok(projects)
+    }
+
+    /// The metadata of project `id`.
+    pub fn meta(&self, id: &str) -> Result<ProjectMeta, ProjectError> {
+        let dir = self.project_dir(id)?;
+        let bytes = fs::read(dir.join(APP_DIR).join(META_FILE)).map_err(|e| not_found(e, id))?;
+        let mut meta: ProjectMeta = serde_json::from_slice(&bytes)?;
+        // The folder name is the id, whatever the file says.
+        meta.id = id.to_owned();
+        Ok(meta)
+    }
+
+    /// Files and folders of a project: folders first, then files, by name, depth first.
+    pub fn tree(&self, id: &str) -> Result<Vec<FileEntry>, ProjectError> {
+        let dir = self.project_dir(id)?;
+        let mut out = Vec::new();
+        walk(&dir, "", &mut out)?;
+        Ok(out)
+    }
+
+    /// The text of a UTF-8 file of at most [`MAX_TEXT_BYTES`]; a leading byte-order mark is
+    /// left out.
+    pub fn read_text(&self, id: &str, path: &str) -> Result<String, ProjectError> {
+        let file = self.resolve(id, path)?;
+        let meta = fs::metadata(&file).map_err(|e| not_found(e, path))?;
+        if !meta.is_file() {
+            return Err(ProjectError::NotText(path.to_owned()));
+        }
+        if meta.len() > MAX_TEXT_BYTES {
+            return Err(ProjectError::TooLarge(path.to_owned()));
+        }
+        let bytes = fs::read(&file)?;
+        let text = String::from_utf8(bytes).map_err(|_| ProjectError::NotText(path.to_owned()))?;
+        if text.contains('\0') {
+            return Err(ProjectError::NotText(path.to_owned()));
+        }
+        Ok(text
+            .strip_prefix('\u{feff}')
+            .map(str::to_owned)
+            .unwrap_or(text))
+    }
+
+    /// Replaces (or creates) a text file, atomically. Its folder must exist.
+    pub fn write_text(&self, id: &str, path: &str, text: &str) -> Result<(), ProjectError> {
+        let file = self.resolve(id, path)?;
+        if file.is_dir() {
+            return Err(ProjectError::Exists(path.to_owned()));
+        }
+        match file.parent() {
+            Some(parent) if parent.is_dir() => {}
+            _ => return Err(ProjectError::NotFound(path.to_owned())),
+        }
+        let dir = self.project_dir(id)?;
+        let tmp_dir = dir.join(APP_DIR);
+        fs::create_dir_all(&tmp_dir)?;
+        write_atomic(&tmp_dir, &file, text.as_bytes())?;
+        Ok(())
+    }
+
+    /// Creates an empty file; refuses a name that is taken.
+    pub fn create_file(&self, id: &str, path: &str) -> Result<(), ProjectError> {
+        let file = self.resolve(id, path)?;
+        fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&file)
+            .map_err(|e| match e.kind() {
+                io::ErrorKind::AlreadyExists => ProjectError::Exists(path.to_owned()),
+                io::ErrorKind::NotFound => ProjectError::NotFound(path.to_owned()),
+                _ => e.into(),
+            })?;
+        Ok(())
+    }
+
+    /// Creates a folder; refuses a name that is taken.
+    pub fn create_dir(&self, id: &str, path: &str) -> Result<(), ProjectError> {
+        let dir = self.resolve(id, path)?;
+        fs::create_dir(&dir).map_err(|e| match e.kind() {
+            io::ErrorKind::AlreadyExists => ProjectError::Exists(path.to_owned()),
+            io::ErrorKind::NotFound => ProjectError::NotFound(path.to_owned()),
+            _ => e.into(),
+        })
+    }
+
+    /// Moves or renames a file or folder; refuses a target that exists.
+    pub fn rename(&self, id: &str, from: &str, to: &str) -> Result<(), ProjectError> {
+        let source = self.resolve(id, from)?;
+        let target = self.resolve(id, to)?;
+        if fs::symlink_metadata(&source).is_err() {
+            return Err(ProjectError::NotFound(from.to_owned()));
+        }
+        // Renaming only the letter case of a name is the same entry on Windows and macOS.
+        let same =
+            source.to_string_lossy().to_lowercase() == target.to_string_lossy().to_lowercase();
+        if fs::symlink_metadata(&target).is_ok() && !same {
+            return Err(ProjectError::Exists(to.to_owned()));
+        }
+        fs::rename(&source, &target).map_err(|e| not_found(e, to))?;
+        Ok(())
+    }
+
+    /// Deletes a file, or a folder with everything in it.
+    pub fn delete(&self, id: &str, path: &str) -> Result<(), ProjectError> {
+        let target = self.resolve(id, path)?;
+        let meta = fs::symlink_metadata(&target).map_err(|e| not_found(e, path))?;
+        if meta.is_dir() {
+            fs::remove_dir_all(&target)?;
+        } else {
+            fs::remove_file(&target)?;
+        }
+        Ok(())
+    }
+
+    /// Copies `source` (a file anywhere on the machine, chosen by the user) into folder `dir`
+    /// of the project (`""` = the project folder). A taken name gets ` (2)`, ` (3)`…
+    pub fn import_file(
+        &self,
+        id: &str,
+        source: &Path,
+        dir: &str,
+    ) -> Result<FileEntry, ProjectError> {
+        let folder = if dir.is_empty() {
+            self.project_dir(id)?
+        } else {
+            self.resolve(id, dir)?
+        };
+        if !folder.is_dir() {
+            return Err(ProjectError::NotFound(dir.to_owned()));
+        }
+        let name = source
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or_else(|| ProjectError::NotFound(source.display().to_string()))?;
+        let (stem, ext) = match name.rfind('.') {
+            Some(at) if at > 0 => (&name[..at], &name[at..]),
+            _ => (name, ""),
+        };
+        let mut n = 1;
+        loop {
+            let candidate = if n == 1 {
+                name.to_owned()
+            } else {
+                format!("{stem} ({n}){ext}")
+            };
+            let rel = if dir.is_empty() {
+                candidate
+            } else {
+                format!("{dir}/{candidate}")
+            };
+            let target = self.resolve(id, &rel)?;
+            match fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&target)
+            {
+                Ok(mut out) => {
+                    let mut input = fs::File::open(source)
+                        .map_err(|e| not_found(e, &source.display().to_string()))?;
+                    let size = io::copy(&mut input, &mut out)?;
+                    out.flush()?;
+                    return Ok(FileEntry {
+                        path: rel,
+                        kind: EntryKind::File,
+                        size,
+                    });
+                }
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => n += 1,
+                Err(e) => return Err(e.into()),
+            }
+        }
+    }
+
+    /// The folder of project `id`, which must be a valid id of an existing project.
+    fn project_dir(&self, id: &str) -> Result<PathBuf, ProjectError> {
+        let valid = !id.is_empty()
+            && id.len() <= MAX_ID_LEN + 8
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+        if !valid {
+            return Err(ProjectError::InvalidId(id.to_owned()));
+        }
+        let dir = self.dir(id);
+        if !dir.is_dir() {
+            return Err(ProjectError::NotFound(id.to_owned()));
+        }
+        Ok(dir)
+    }
+
+    /// `path` inside project `id`, refused if it could reach outside it or into `.paperz/`.
+    fn resolve(&self, id: &str, path: &str) -> Result<PathBuf, ProjectError> {
+        let dir = self.project_dir(id)?;
+        let invalid = || ProjectError::InvalidPath(path.to_owned());
+        let parts: Vec<&str> = path.split(['/', '\\']).collect();
+        if parts.iter().any(|p| !valid_name(p)) || parts[0].eq_ignore_ascii_case(APP_DIR) {
+            return Err(invalid());
+        }
+        let mut target = dir.clone();
+        for part in &parts {
+            target.push(part);
+        }
+        // Belt and braces: only plain names may have been added.
+        if target
+            .strip_prefix(&dir)
+            .map_err(|_| invalid())?
+            .components()
+            .any(|c| !matches!(c, Component::Normal(_)))
+        {
+            return Err(invalid());
+        }
+        // Links: the nearest existing ancestor (or the path itself) must stay inside.
+        let root = fs::canonicalize(&dir)?;
+        let mut existing = target.as_path();
+        while fs::symlink_metadata(existing).is_err() {
+            existing = existing.parent().ok_or_else(invalid)?;
+        }
+        let real = fs::canonicalize(existing).map_err(|_| invalid())?;
+        if !real.starts_with(&root) || real.starts_with(root.join(APP_DIR)) {
+            return Err(invalid());
+        }
+        Ok(target)
+    }
+}
+
+/// A file or folder name that is the same on every system: not empty, not `.`/`..`, no
+/// characters Windows forbids, no trailing dot or space.
+fn valid_name(name: &str) -> bool {
+    !name.is_empty()
+        && name != "."
+        && name != ".."
+        && !name.ends_with(['.', ' '])
+        && !name
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*'))
+}
+
+fn walk(dir: &Path, prefix: &str, out: &mut Vec<FileEntry>) -> Result<(), ProjectError> {
+    let mut entries: Vec<(bool, String, u64)> = Vec::new();
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        if prefix.is_empty() && name.eq_ignore_ascii_case(APP_DIR) {
+            continue;
+        }
+        // Links are listed as what they point to, but never followed into folders.
+        let meta = entry.metadata()?;
+        let is_dir = meta.is_dir() && !entry.file_type()?.is_symlink();
+        entries.push((is_dir, name, if is_dir { 0 } else { meta.len() }));
+    }
+    entries.sort_by(|a, b| {
+        b.0.cmp(&a.0)
+            .then_with(|| a.1.to_lowercase().cmp(&b.1.to_lowercase()))
+            .then_with(|| a.1.cmp(&b.1))
+    });
+    for (is_dir, name, size) in entries {
+        let path = if prefix.is_empty() {
+            name.clone()
+        } else {
+            format!("{prefix}/{name}")
+        };
+        out.push(FileEntry {
+            path: path.clone(),
+            kind: if is_dir {
+                EntryKind::Dir
+            } else {
+                EntryKind::File
+            },
+            size,
+        });
+        if is_dir {
+            walk(&dir.join(&name), &path, out)?;
+        }
+    }
+    Ok(())
+}
+
+fn not_found(error: io::Error, what: &str) -> ProjectError {
+    if error.kind() == io::ErrorKind::NotFound {
+        ProjectError::NotFound(what.to_owned())
+    } else {
+        error.into()
+    }
+}
+
+/// Writes `bytes` to a temporary file in `tmp_dir`, then moves it onto `target`.
+fn write_atomic(tmp_dir: &Path, target: &Path, bytes: &[u8]) -> io::Result<()> {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let tmp = tmp_dir.join(format!("write-{}-{nanos}.tmp", std::process::id()));
+    let result = (|| {
+        let mut file = fs::File::create(&tmp)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        drop(file);
+        fs::rename(&tmp, target)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    result
+}
+
+/// A project id from its name: ASCII letters (Vietnamese letters without their marks),
+/// digits and `-`, at most 40 characters; `project` when nothing is left.
+fn slug(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.chars().flat_map(char::to_lowercase) {
+        let c = fold_vietnamese(c);
+        if c.is_ascii_alphanumeric() {
+            out.push(c);
+        } else if !out.is_empty() && !out.ends_with('-') {
+            out.push('-');
+        }
+        if out.len() >= MAX_ID_LEN {
+            break;
+        }
+    }
+    let out = out.trim_end_matches('-').to_owned();
+    if out.is_empty() {
+        "project".to_owned()
+    } else {
+        out
+    }
+}
+
+/// A lowercase Vietnamese letter without its marks; other characters unchanged.
+fn fold_vietnamese(c: char) -> char {
+    const GROUPS: [(char, &str); 6] = [
+        ('a', "àáảãạăằắẳẵặâầấẩẫậ"),
+        ('e', "èéẻẽẹêềếểễệ"),
+        ('i', "ìíỉĩị"),
+        ('o', "òóỏõọôồốổỗộơờớởỡợ"),
+        ('u', "ùúủũụưừứửữự"),
+        ('y', "ỳýỷỹỵ"),
+    ];
+    if c == 'đ' {
+        return 'd';
+    }
+    GROUPS
+        .iter()
+        .find(|(_, marked)| marked.contains(c))
+        .map_or(c, |(plain, _)| *plain)
+}
+
+/// Now in UTC, `YYYY-MM-DDTHH:MM:SS.mmmZ`.
+fn now_utc() -> String {
+    let since = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    let secs = since.as_secs();
+    let (days, rest) = (secs / 86_400, secs % 86_400);
+    let (y, m, d) = civil_from_days(i64::try_from(days).unwrap_or(0));
+    format!(
+        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}.{:03}Z",
+        rest / 3600,
+        rest % 3600 / 60,
+        rest % 60,
+        since.subsec_millis()
+    )
+}
+
+/// Year, month, day of a count of days since 1970-01-01 (Howard Hinnant's algorithm).
+fn civil_from_days(days: i64) -> (i64, u32, u32) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    // `d` is 1..=31 and `m` is 1..=12, so the casts cannot truncate.
+    (
+        y,
+        u32::try_from(m).unwrap_or(1),
+        u32::try_from(d).unwrap_or(1),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dates_from_days() {
+        assert_eq!(civil_from_days(0), (1970, 1, 1));
+        assert_eq!(civil_from_days(20_437), (2025, 12, 15));
+        assert_eq!(civil_from_days(11_016), (2000, 2, 29));
+    }
+
+    #[test]
+    fn slugs() {
+        assert_eq!(slug("Luận văn — Chương 2"), "luan-van-chuong-2");
+        assert_eq!(slug("Đồ án"), "do-an");
+        assert_eq!(slug("!!"), "project");
+        assert!(slug(&"x".repeat(100)).len() <= MAX_ID_LEN);
+    }
+}

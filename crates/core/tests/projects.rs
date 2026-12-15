@@ -1,0 +1,241 @@
+//! LaTeX project folders and their files (`paperz_core::projects`).
+
+use paperz_core::projects::{Engine, EntryKind, MAX_TEXT_BYTES, ProjectError, Projects};
+
+fn ok<T, E: std::fmt::Display>(result: Result<T, E>) -> T {
+    result.unwrap_or_else(|e| panic!("{e}"))
+}
+
+fn setup() -> (tempfile::TempDir, Projects, String) {
+    let dir = ok(tempfile::tempdir());
+    let projects = Projects::new(dir.path().join("projects"));
+    let meta = ok(projects.create("Paper", Engine::PdfLatex));
+    (dir, projects, meta.id)
+}
+
+#[test]
+fn create_lists_and_reads_meta() {
+    let dir = ok(tempfile::tempdir());
+    let projects = Projects::new(dir.path().join("projects"));
+    assert!(ok(projects.list()).is_empty());
+    let first = ok(projects.create("Luận văn chương 2", Engine::XeLatex));
+    let second = ok(projects.create("Luận văn chương 2", Engine::PdfLatex));
+    assert_eq!(first.id, "luan-van-chuong-2");
+    assert_eq!(second.id, "luan-van-chuong-2-2");
+    assert_eq!(first.name, "Luận văn chương 2");
+    assert_eq!(first.main_file, "main.tex");
+    assert_eq!(first.engine, Engine::XeLatex);
+    assert!(
+        projects
+            .dir(&first.id)
+            .join(".paperz/project.json")
+            .is_file()
+    );
+    let ids: Vec<String> = ok(projects.list()).into_iter().map(|m| m.id).collect();
+    assert_eq!(ids, ["luan-van-chuong-2-2", "luan-van-chuong-2"]);
+    assert_eq!(ok(projects.meta(&first.id)), first);
+    let odd = ok(projects.create("  ###  ", Engine::PdfLatex));
+    assert_eq!(odd.id, "project");
+    assert!(matches!(
+        projects.meta("../x"),
+        Err(ProjectError::InvalidId(_))
+    ));
+}
+
+#[test]
+fn tree_skips_paperz_and_sorts() {
+    let (_dir, projects, id) = setup();
+    ok(projects.create_dir(&id, "sections"));
+    ok(projects.create_file(&id, "sections/b.tex"));
+    ok(projects.create_file(&id, "sections/a.tex"));
+    ok(projects.create_file(&id, "main.tex"));
+    ok(projects.create_file(&id, "refs.bib"));
+    let tree = ok(projects.tree(&id));
+    let paths: Vec<(&str, EntryKind)> = tree.iter().map(|e| (e.path.as_str(), e.kind)).collect();
+    assert_eq!(
+        paths,
+        [
+            ("sections", EntryKind::Dir),
+            ("sections/a.tex", EntryKind::File),
+            ("sections/b.tex", EntryKind::File),
+            ("main.tex", EntryKind::File),
+            ("refs.bib", EntryKind::File),
+        ]
+    );
+}
+
+#[test]
+fn paths_outside_are_refused() {
+    let (_dir, projects, id) = setup();
+    let bad = [
+        "",
+        "../x",
+        "a/../../x",
+        "/x",
+        "\\x",
+        "C:/x",
+        "C:x",
+        ".paperz/project.json",
+        ".PaperZ",
+        "a/./b",
+        "a//b",
+        "con?.tex",
+        "trailing.",
+    ];
+    for path in bad {
+        let invalid = |r: Result<_, ProjectError>| matches!(r, Err(ProjectError::InvalidPath(_)));
+        assert!(
+            invalid(projects.read_text(&id, path).map(|_| ())),
+            "read {path:?}"
+        );
+        assert!(
+            invalid(projects.write_text(&id, path, "x")),
+            "write {path:?}"
+        );
+        assert!(invalid(projects.create_file(&id, path)), "create {path:?}");
+        assert!(invalid(projects.create_dir(&id, path)), "mkdir {path:?}");
+        assert!(invalid(projects.delete(&id, path)), "delete {path:?}");
+        assert!(
+            invalid(projects.rename(&id, path, "ok.tex")),
+            "rename from {path:?}"
+        );
+    }
+    ok(projects.create_file(&id, "ok.tex"));
+    assert!(matches!(
+        projects.rename(&id, "ok.tex", "../out.tex"),
+        Err(ProjectError::InvalidPath(_))
+    ));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_leaving_the_project_is_refused() {
+    let (dir, projects, id) = setup();
+    let outside = dir.path().join("outside");
+    ok(std::fs::create_dir(&outside));
+    ok(std::fs::write(outside.join("secret.tex"), "secret"));
+    ok(std::os::unix::fs::symlink(
+        &outside,
+        projects.dir(&id).join("link"),
+    ));
+    assert!(matches!(
+        projects.read_text(&id, "link/secret.tex"),
+        Err(ProjectError::InvalidPath(_))
+    ));
+    assert!(matches!(
+        projects.write_text(&id, "link/new.tex", "x"),
+        Err(ProjectError::InvalidPath(_))
+    ));
+}
+
+#[test]
+fn rename_and_create_never_overwrite() {
+    let (_dir, projects, id) = setup();
+    ok(projects.write_text(&id, "a.tex", "A"));
+    ok(projects.write_text(&id, "b.tex", "B"));
+    assert!(matches!(
+        projects.create_file(&id, "a.tex"),
+        Err(ProjectError::Exists(_))
+    ));
+    assert!(matches!(
+        projects.create_dir(&id, "a.tex"),
+        Err(ProjectError::Exists(_))
+    ));
+    assert!(matches!(
+        projects.rename(&id, "a.tex", "b.tex"),
+        Err(ProjectError::Exists(_))
+    ));
+    assert_eq!(ok(projects.read_text(&id, "b.tex")), "B");
+    ok(projects.create_dir(&id, "sub"));
+    ok(projects.rename(&id, "a.tex", "sub/c.tex"));
+    assert_eq!(ok(projects.read_text(&id, "sub/c.tex")), "A");
+    assert!(matches!(
+        projects.read_text(&id, "a.tex"),
+        Err(ProjectError::NotFound(_))
+    ));
+    assert!(matches!(
+        projects.rename(&id, "nope.tex", "x.tex"),
+        Err(ProjectError::NotFound(_))
+    ));
+}
+
+#[test]
+fn write_text_round_trips_utf8() {
+    let (_dir, projects, id) = setup();
+    let text = "\\section{Giới thiệu}\nCông thức $\\alpha$.\n";
+    ok(projects.write_text(&id, "main.tex", text));
+    assert_eq!(ok(projects.read_text(&id, "main.tex")), text);
+    // Writing needs the folder to exist.
+    assert!(matches!(
+        projects.write_text(&id, "missing/x.tex", "x"),
+        Err(ProjectError::NotFound(_))
+    ));
+    // A byte-order mark is not shown in the editor.
+    ok(std::fs::write(
+        projects.dir(&id).join("bom.tex"),
+        "\u{feff}abc",
+    ));
+    assert_eq!(ok(projects.read_text(&id, "bom.tex")), "abc");
+}
+
+#[test]
+fn read_text_refuses_binary_and_large() {
+    let (_dir, projects, id) = setup();
+    let root = projects.dir(&id);
+    ok(std::fs::write(
+        root.join("fig.png"),
+        [0x89, b'P', b'N', b'G', 0, 1, 2],
+    ));
+    assert!(matches!(
+        projects.read_text(&id, "fig.png"),
+        Err(ProjectError::NotText(_))
+    ));
+    ok(std::fs::write(root.join("latin1.tex"), [b'a', 0xe9, b'b']));
+    assert!(matches!(
+        projects.read_text(&id, "latin1.tex"),
+        Err(ProjectError::NotText(_))
+    ));
+    let big = vec![b'a'; usize::try_from(MAX_TEXT_BYTES).unwrap_or(usize::MAX) + 1];
+    ok(std::fs::write(root.join("big.tex"), big));
+    assert!(matches!(
+        projects.read_text(&id, "big.tex"),
+        Err(ProjectError::TooLarge(_))
+    ));
+    ok(projects.create_dir(&id, "dir"));
+    assert!(matches!(
+        projects.read_text(&id, "dir"),
+        Err(ProjectError::NotText(_))
+    ));
+}
+
+#[test]
+fn import_file_keeps_name_and_numbers_clashes() {
+    let (dir, projects, id) = setup();
+    let source = dir.path().join("plot.pdf");
+    ok(std::fs::write(&source, b"%PDF-1.5"));
+    ok(projects.create_dir(&id, "figures"));
+    let first = ok(projects.import_file(&id, &source, "figures"));
+    let second = ok(projects.import_file(&id, &source, "figures"));
+    let root = ok(projects.import_file(&id, &source, ""));
+    assert_eq!(first.path, "figures/plot.pdf");
+    assert_eq!(second.path, "figures/plot (2).pdf");
+    assert_eq!(root.path, "plot.pdf");
+    assert_eq!(first.size, 8);
+    assert!(matches!(
+        projects.import_file(&id, &source, "../x"),
+        Err(ProjectError::InvalidPath(_))
+    ));
+}
+
+#[test]
+fn delete_removes_folders() {
+    let (_dir, projects, id) = setup();
+    ok(projects.create_dir(&id, "sections"));
+    ok(projects.write_text(&id, "sections/a.tex", "A"));
+    ok(projects.delete(&id, "sections"));
+    assert!(ok(projects.tree(&id)).is_empty());
+    assert!(matches!(
+        projects.delete(&id, "sections"),
+        Err(ProjectError::NotFound(_))
+    ));
+}

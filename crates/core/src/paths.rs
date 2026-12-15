@@ -59,6 +59,11 @@ impl LibraryPaths {
         self.root.join("library.db")
     }
 
+    /// The directory holding every LaTeX project.
+    pub fn projects(&self) -> PathBuf {
+        self.root.join("projects")
+    }
+
     /// The directory holding every paper.
     pub fn papers(&self) -> PathBuf {
         self.root.join("papers")

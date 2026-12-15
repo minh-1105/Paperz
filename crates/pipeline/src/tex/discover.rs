@@ -16,25 +16,7 @@ use serde::{Deserialize, Serialize};
 /// How long `pdflatex --version` may take. MiKTeX's first run can be slow.
 const VERSION_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// A TeX engine. The program names are `pdflatex`, `xelatex` and `lualatex`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum Engine {
-    PdfLatex,
-    XeLatex,
-    LuaLatex,
-}
-
-impl Engine {
-    /// The engine's program name, without `.exe`.
-    pub fn program(self) -> &'static str {
-        match self {
-            Engine::PdfLatex => "pdflatex",
-            Engine::XeLatex => "xelatex",
-            Engine::LuaLatex => "lualatex",
-        }
-    }
-}
+pub use paperz_core::projects::Engine;
 
 /// The TeX distribution; their engines take different flags.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
