@@ -259,7 +259,8 @@ Until the app has a settings screen, the binary also has commands for the user: 
 - Binary `paperz` (crate `paperz-app`). Opens the library in the OS app-data directory, or in `PAPERZ_DATA_DIR`.
 - Registers Tauri commands (a thin layer calling into `paperz-pipeline`), in `src/commands.rs`.
 - Holds one write lock over import and translation, like `mcp-server`, and uses the same log filter (`paperz_llm::log::may_log`).
-- Starts/stops the `pdf-parser` sidecar and holds the MCP client connection (`paperz_pipeline::pdf::Sidecar`).
+- Starts the `pdf-parser` sidecar for each PDF import and stops it after (`paperz_pipeline::pdf::Sidecar`). The program is `PAPERZ_PDF_PARSER`, or in a debug build the one in `sidecars/pdf-parser/.venv`; the packaged app will bundle it.
+- Import commands (`import_arxiv`, `import_pdf`) report pages read over a Tauri channel and return `paperz_pipeline::summary::ImportSummary`.
 - Stores API keys in the OS keychain (`paperz_llm::Keychain`), never in config files.
 
 ### 6.6 `ui`

@@ -77,7 +77,7 @@ pub enum PdfError {
 }
 
 /// Pages parsed so far.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 pub struct PageProgress {
     pub done: u32,
     pub total: u32,

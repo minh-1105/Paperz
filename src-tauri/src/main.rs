@@ -9,6 +9,7 @@ mod state;
 use std::path::PathBuf;
 
 use anyhow::Context;
+use paperz_core::arxiv::ArxivClient;
 use paperz_core::library::Library;
 use paperz_llm::log::may_log;
 use tauri::Manager;
@@ -26,12 +27,41 @@ fn data_dir(app: &tauri::App) -> anyhow::Result<PathBuf> {
     }
 }
 
+/// The PDF reader: `PAPERZ_PDF_PARSER` if set; in a debug build, the one in this repo's
+/// `sidecars/pdf-parser/.venv` (after `uv sync`). The packaged app will bundle it.
+fn pdf_parser() -> Option<PathBuf> {
+    if let Some(program) = std::env::var_os("PAPERZ_PDF_PARSER") {
+        return Some(PathBuf::from(program));
+    }
+    if cfg!(debug_assertions) {
+        let venv =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../sidecars/pdf-parser/.venv");
+        let program = if cfg!(windows) {
+            venv.join("Scripts/pdf-parser.exe")
+        } else {
+            venv.join("bin/pdf-parser")
+        };
+        // Absolute, as a program started on Windows needs one.
+        if let Ok(program) = std::path::absolute(program)
+            && program.is_file()
+        {
+            return Some(program);
+        }
+    }
+    None
+}
+
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let dir = data_dir(app)?;
     let library = tauri::async_runtime::block_on(Library::open(&dir))
         .with_context(|| format!("cannot open the library at {}", dir.display()))?;
     tracing::info!(dir = %dir.display(), "library opened");
-    app.manage(AppState::new(library));
+    let pdf_parser = pdf_parser();
+    match &pdf_parser {
+        Some(program) => tracing::info!(program = %program.display(), "PDF reader found"),
+        None => tracing::warn!("no PDF reader; set PAPERZ_PDF_PARSER to import PDFs"),
+    }
+    app.manage(AppState::new(library, ArxivClient::new()?, pdf_parser));
     Ok(())
 }
 
@@ -55,6 +85,8 @@ fn main() -> anyhow::Result<()> {
             commands::list_papers,
             commands::paper_overview,
             commands::section_view,
+            commands::import_arxiv,
+            commands::import_pdf,
         ])
         .run(tauri::generate_context!())
         .context("the app stopped with an error")

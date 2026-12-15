@@ -5,14 +5,17 @@
     "progress": "{{done}}/{{total}} blocks translated",
     "loadFailed": "Cannot read the library: {{message}}",
     "contents": "Contents",
-    "untitled": "(Untitled)"
+    "untitled": "(Untitled)",
+    "add": "+ Add a paper"
   },
   "main": {
     "pickPaper": "Pick a paper on the left to read it."
   },
   "topbar": {
     "swap": "Swap sides",
-    "swapHint": "Move the translation to the other side"
+    "swapHint": "Move the translation to the other side",
+    "pdf": "PDF",
+    "pdfHint": "This paper was read from a PDF: layout and formulas may be imperfect."
   },
   "reader": {
     "original": "Original",
@@ -22,5 +25,29 @@
     "needsReview": "Needs review: this translation failed an automatic check",
     "human": "You edited this translation",
     "figure": "Figure"
+  },
+  "add": {
+    "title": "Add a paper",
+    "arxivLabel": "From arXiv",
+    "arxivHint": "Enter an arXiv ID (1706.03762) or link. Papers with LaTeX source read better; a PDF-only paper takes longer.",
+    "import": "Import",
+    "pdfLabel": "From a PDF file on this computer",
+    "pickPdf": "Choose a PDF file…",
+    "running": "Importing…",
+    "pages": "Reading page {{done}}/{{total}}…",
+    "added": "Added: {{title}}",
+    "sections_one": "{{count}} section",
+    "sections_other": "{{count}} sections",
+    "fromPdf": "Read from a PDF: layout and formulas may be imperfect.",
+    "moved_one": "{{count}} earlier translation followed its text to a new place.",
+    "moved_other": "{{count}} earlier translations followed their text to a new place.",
+    "outdated_one": "{{count}} earlier translation was set aside because its text changed.",
+    "outdated_other": "{{count}} earlier translations were set aside because their text changed.",
+    "warnings_one": "{{count}} part read poorly",
+    "warnings_other": "{{count}} parts read poorly",
+    "open": "Open the paper",
+    "noPdfParser": "The PDF reader was not found. In development, run `uv sync` in sidecars/pdf-parser or set PAPERZ_PDF_PARSER.",
+    "emptyId": "Enter an arXiv ID.",
+    "failed": "Import failed: {{message}}"
   }
 }

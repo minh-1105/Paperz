@@ -5,14 +5,17 @@
     "progress": "{{done}}/{{total}} đoạn đã dịch",
     "loadFailed": "Không đọc được thư viện: {{message}}",
     "contents": "Mục lục",
-    "untitled": "(Không tên)"
+    "untitled": "(Không tên)",
+    "add": "+ Thêm paper"
   },
   "main": {
     "pickPaper": "Chọn một paper ở cột trái để đọc."
   },
   "topbar": {
     "swap": "Đổi bên",
-    "swapHint": "Chuyển bản dịch sang bên kia"
+    "swapHint": "Chuyển bản dịch sang bên kia",
+    "pdf": "PDF",
+    "pdfHint": "Paper này được đọc từ PDF: bố cục và công thức có thể chưa chuẩn."
   },
   "reader": {
     "original": "Bản gốc",
@@ -22,5 +25,29 @@
     "needsReview": "Cần xem lại: bản dịch chưa qua bước kiểm tra tự động",
     "human": "Bạn đã sửa bản dịch này",
     "figure": "Hình"
+  },
+  "add": {
+    "title": "Thêm paper",
+    "arxivLabel": "Từ arXiv",
+    "arxivHint": "Nhập mã arXiv (1706.03762) hoặc đường link. Paper có mã nguồn LaTeX sẽ đọc chuẩn hơn; nếu chỉ có PDF thì mất lâu hơn.",
+    "import": "Nhập",
+    "pdfLabel": "Từ file PDF trên máy",
+    "pickPdf": "Chọn file PDF…",
+    "running": "Đang nhập…",
+    "pages": "Đang đọc trang {{done}}/{{total}}…",
+    "added": "Đã thêm: {{title}}",
+    "sections_one": "{{count}} mục",
+    "sections_other": "{{count}} mục",
+    "fromPdf": "Đọc từ PDF: bố cục và công thức có thể chưa chuẩn.",
+    "moved_one": "{{count}} bản dịch cũ đã theo đoạn văn sang vị trí mới.",
+    "moved_other": "{{count}} bản dịch cũ đã theo đoạn văn sang vị trí mới.",
+    "outdated_one": "{{count}} bản dịch cũ được gác lại vì đoạn gốc đã đổi.",
+    "outdated_other": "{{count}} bản dịch cũ được gác lại vì đoạn gốc đã đổi.",
+    "warnings_one": "{{count}} chỗ đọc chưa tốt",
+    "warnings_other": "{{count}} chỗ đọc chưa tốt",
+    "open": "Mở paper",
+    "noPdfParser": "Không tìm thấy chương trình đọc PDF. Khi chạy thử, hãy chạy `uv sync` trong sidecars/pdf-parser hoặc đặt biến PAPERZ_PDF_PARSER.",
+    "emptyId": "Hãy nhập mã arXiv.",
+    "failed": "Không nhập được: {{message}}"
   }
 }

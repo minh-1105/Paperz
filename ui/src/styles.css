@@ -283,3 +283,102 @@ button {
 .translated.needs-review .mark.dot {
   left: -28px;
 }
+
+.sidebar-label.spaced {
+  margin-top: 18px;
+}
+
+.btn.solid {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.btn.solid:hover {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+  pointer-events: none;
+}
+
+.tag {
+  border: var(--rule);
+  border-radius: 3px;
+  padding: 0 6px;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+
+/* Forms (Add paper, Settings). */
+.panel {
+  max-width: 620px;
+  margin: 0 auto;
+  padding: 40px 24px;
+}
+
+.panel h1 {
+  font-family: var(--serif);
+  font-size: 24px;
+  margin: 0 0 28px;
+}
+
+.panel section {
+  margin-bottom: 28px;
+}
+
+.field-label {
+  display: block;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.field-row {
+  display: flex;
+  gap: 8px;
+}
+
+.input {
+  flex: 1;
+  font: inherit;
+  border: var(--rule);
+  border-radius: 4px;
+  padding: 6px 10px;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.input:focus {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 12.5px;
+  margin: 8px 0 0;
+}
+
+.status {
+  border-top: var(--rule);
+  padding-top: 16px;
+  min-height: 40px;
+}
+
+.error {
+  border-left: 3px solid var(--ink);
+  padding-left: 10px;
+}
+
+.result ul {
+  padding-left: 18px;
+}
+
+.result details {
+  margin: 8px 0 16px;
+}

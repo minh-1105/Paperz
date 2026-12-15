@@ -6,6 +6,28 @@
  */
 export type SourceKind = ("arxiv_latex" | "pdf_basic" | "pdf_full")
 /**
+ * Who wrote a translation. `Human` translations are never overwritten without
+ * the user's confirmation.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "TranslationOrigin".
+ */
+export type TranslationOrigin = ("machine" | "human")
+/**
+ * How carefully a block is translated (architecture.md, section 5.2).
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "TranslationMode".
+ */
+export type TranslationMode = ("draft" | "careful")
+/**
+ * Whether a translation can be shown as-is.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "TranslationStatus".
+ */
+export type TranslationStatus = ("ok" | "needs_review")
+/**
  * A unit of content. Block IDs are stable (`s{section}.b{block}`); translations,
  * edits and comments attach to them.
  * 
@@ -16,62 +38,40 @@ export type SourceKind = ("arxiv_latex" | "pdf_basic" | "pdf_full")
  * via the `definition` "Block".
  */
 export type Block = ({
+type: "paragraph"
 id: string
-page?: (number | null)
 /**
  * Text with placeholders (`⟦M1⟧`) in place of math, citations, refs, URLs and inline code.
  */
 text: string
-type: "paragraph"
+page?: (number | null)
 } | {
+type: "equation"
 id: string
 latex: string
 page?: (number | null)
-type: "equation"
 } | {
+type: "figure"
+id: string
+caption?: (string | null)
 /**
  * Asset file name under `papers/<doc_id>/assets/`.
  */
 asset?: (string | null)
-caption?: (string | null)
-id: string
 page?: (number | null)
-type: "figure"
 } | {
-caption?: (string | null)
+type: "table"
 id: string
 markdown: string
+caption?: (string | null)
 page?: (number | null)
-type: "table"
 } | {
+type: "code"
 id: string
 lang?: (string | null)
-page?: (number | null)
 text: string
-type: "code"
+page?: (number | null)
 })
-/**
- * How carefully a block is translated (architecture.md, section 5.2).
- * 
- * This interface was referenced by `Api`'s JSON-Schema
- * via the `definition` "TranslationMode".
- */
-export type TranslationMode = ("draft" | "careful")
-/**
- * Who wrote a translation. `Human` translations are never overwritten without
- * the user's confirmation.
- * 
- * This interface was referenced by `Api`'s JSON-Schema
- * via the `definition` "TranslationOrigin".
- */
-export type TranslationOrigin = ("machine" | "human")
-/**
- * Whether a translation can be shown as-is.
- * 
- * This interface was referenced by `Api`'s JSON-Schema
- * via the `definition` "TranslationStatus".
- */
-export type TranslationStatus = ("ok" | "needs_review")
 /**
  * Placeholder kind. Each has a fixed ID prefix, see [`PlaceholderKind::prefix`].
  * 
@@ -85,9 +85,38 @@ export type PlaceholderKind = ("math_inline" | "citation" | "ref" | "url" | "cod
  * itself is a way to put them in one schema.
  */
 export interface Api {
-paper_overview: PaperOverview
 paper_summary: PaperSummary
+paper_overview: PaperOverview
 section_view: SectionView
+import_summary: ImportSummary
+page_progress: PageProgress
+}
+/**
+ * One paper in the library, with translation progress.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "PaperSummary".
+ */
+export interface PaperSummary {
+doc_id: string
+title: string
+authors: string[]
+source_kind: string
+source_ref: string
+created_at: string
+updated_at: string
+/**
+ * Blocks with text to translate.
+ */
+translatable_blocks: number
+/**
+ * Blocks with a current translation.
+ */
+translated_blocks: number
+/**
+ * Translations marked `needs_review`.
+ */
+needs_review: number
 }
 /**
  * Metadata and table of contents of a paper.
@@ -96,36 +125,15 @@ section_view: SectionView
  * via the `definition` "PaperOverview".
  */
 export interface PaperOverview {
-authors: string[]
 doc_id: string
+title: string
+authors: string[]
+source: Source
+sections: SectionSummary[]
 /**
  * Number of bibliography entries.
  */
 references: number
-sections: SectionSummary[]
-source: Source
-title: string
-}
-/**
- * One entry of a paper's table of contents.
- * 
- * This interface was referenced by `Api`'s JSON-Schema
- * via the `definition` "SectionSummary".
- */
-export interface SectionSummary {
-heading: string
-/**
- * The current translation of the heading, if any.
- */
-heading_translation?: (string | null)
-id: string
-level: number
-needs_review: number
-/**
- * Translatable units: the heading (unless untitled) and blocks with text.
- */
-translatable_blocks: number
-translated_blocks: number
 }
 /**
  * Where the document content came from.
@@ -141,31 +149,25 @@ kind: SourceKind
 ref: string
 }
 /**
- * One paper in the library, with translation progress.
+ * One entry of a paper's table of contents.
  * 
  * This interface was referenced by `Api`'s JSON-Schema
- * via the `definition` "PaperSummary".
+ * via the `definition` "SectionSummary".
  */
-export interface PaperSummary {
-authors: string[]
-created_at: string
-doc_id: string
+export interface SectionSummary {
+id: string
+heading: string
 /**
- * Translations marked `needs_review`.
+ * The current translation of the heading, if any.
  */
-needs_review: number
-source_kind: string
-source_ref: string
-title: string
+heading_translation?: (string | null)
+level: number
 /**
- * Blocks with text to translate.
+ * Translatable units: the heading (unless untitled) and blocks with text.
  */
 translatable_blocks: number
-/**
- * Blocks with a current translation.
- */
 translated_blocks: number
-updated_at: string
+needs_review: number
 }
 /**
  * A section with its translations.
@@ -174,11 +176,18 @@ updated_at: string
  * via the `definition` "SectionView".
  */
 export interface SectionView {
-blocks: BlockView[]
 doc_id: string
+section_id: string
 heading: string
 heading_translation?: (StoredTranslation | null)
 level: number
+blocks: BlockView[]
+/**
+ * The placeholders used in this section, to restore `⟦…⟧` tokens.
+ */
+placeholders: {
+[k: string]: Placeholder | undefined
+}
 /**
  * How each placeholder except inline math reads as plain text, for display: citations
  * numbered by the reference list (`[1, 3]`), as in the Markdown export.
@@ -186,13 +195,20 @@ level: number
 placeholder_text: {
 [k: string]: string | undefined
 }
-/**
- * The placeholders used in this section, to restore `⟦…⟧` tokens.
- */
-placeholders: {
-[k: string]: Placeholder | undefined
 }
-section_id: string
+/**
+ * The current translation of a block, as stored.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "StoredTranslation".
+ */
+export interface StoredTranslation {
+text: string
+origin: TranslationOrigin
+model?: (string | null)
+prompt_version?: (string | null)
+mode?: (TranslationMode | null)
+status: TranslationStatus
 }
 /**
  * A block and its current translation.
@@ -203,20 +219,6 @@ section_id: string
 export interface BlockView {
 block: Block
 translation?: (StoredTranslation | null)
-}
-/**
- * The current translation of a block, as stored.
- * 
- * This interface was referenced by `Api`'s JSON-Schema
- * via the `definition` "StoredTranslation".
- */
-export interface StoredTranslation {
-mode?: (TranslationMode | null)
-model?: (string | null)
-origin: TranslationOrigin
-prompt_version?: (string | null)
-status: TranslationStatus
-text: string
 }
 /**
  * Original content hidden behind a `⟦<KIND><n>⟧` placeholder.
@@ -230,4 +232,41 @@ kind: PlaceholderKind
  * The original source text, e.g. `\cite{vaswani2017}`.
  */
 value: string
+}
+/**
+ * The outcome of one import, for display.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "ImportSummary".
+ */
+export interface ImportSummary {
+doc_id: string
+title: string
+/**
+ * The text was read from a PDF, so its layout may be imperfect.
+ */
+from_pdf: boolean
+sections: number
+/**
+ * Translations of an earlier import that followed their text to another block.
+ */
+moved: number
+/**
+ * Translations of an earlier import whose text is gone or changed; set aside, not deleted.
+ */
+outdated: number
+/**
+ * What the parser could not read well.
+ */
+warnings: string[]
+}
+/**
+ * Pages parsed so far.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "PageProgress".
+ */
+export interface PageProgress {
+done: number
+total: number
 }

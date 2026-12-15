@@ -10,9 +10,20 @@ interface Props {
   overview?: AsyncState<PaperOverview>;
   section?: string | null;
   onSection?: (sectionId: string) => void;
+  onAdd?: () => void;
+  adding?: boolean;
 }
 
-export function Sidebar({ papers, selected, onSelect, overview, section, onSection }: Props) {
+export function Sidebar({
+  papers,
+  selected,
+  onSelect,
+  overview,
+  section,
+  onSection,
+  onAdd,
+  adding = false,
+}: Props) {
   const { t } = useTranslation();
   return (
     <nav className="sidebar">
@@ -42,9 +53,12 @@ export function Sidebar({ papers, selected, onSelect, overview, section, onSecti
           ))}
         </ul>
       )}
+      <button type="button" className={adding ? "sidebar-item on" : "sidebar-item"} onClick={onAdd}>
+        {t("sidebar.add")}
+      </button>
       {overview?.status === "done" && (
         <>
-          <div className="sidebar-label">{t("sidebar.contents")}</div>
+          <div className="sidebar-label spaced">{t("sidebar.contents")}</div>
           <ul className="sidebar-list">
             {overview.value.sections.map((s) => (
               <li key={s.id}>

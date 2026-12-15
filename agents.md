@@ -58,6 +58,7 @@ cargo run -p paperz-core --example import_arxiv -- <data-dir> <arxiv-id>...  # m
 cd ui && pnpm install
 cargo tauri dev                        # run the app in dev mode (from the repo root)
 PAPERZ_DATA_DIR=<dir> cargo tauri dev  # ...on another library, e.g. one shared with mcp-server
+# PDF import in dev uses sidecars/pdf-parser/.venv (after `uv sync`), or PAPERZ_PDF_PARSER=<program>
 cargo tauri build                      # package the app
 ```
 

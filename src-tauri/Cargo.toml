@@ -20,9 +20,10 @@ tauri-build = { version = "2.6.3", features = [] }
 anyhow.workspace = true
 paperz-core.workspace = true
 paperz-llm.workspace = true
+paperz-pipeline.workspace = true
 tauri = { version = "2.11.6", features = [] }
 tauri-plugin-dialog = "2.7.3"
-tokio = { workspace = true, features = ["sync"] }
+tokio = { workspace = true, features = ["process", "sync"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
 

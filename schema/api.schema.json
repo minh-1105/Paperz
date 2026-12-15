@@ -1,174 +1,348 @@
 {
+  "type": "object",
+  "properties": {
+    "paper_summary": {
+      "$ref": "#/$defs/PaperSummary"
+    },
+    "paper_overview": {
+      "$ref": "#/$defs/PaperOverview"
+    },
+    "section_view": {
+      "$ref": "#/$defs/SectionView"
+    },
+    "import_summary": {
+      "$ref": "#/$defs/ImportSummary"
+    },
+    "page_progress": {
+      "$ref": "#/$defs/PageProgress"
+    }
+  },
+  "required": [
+    "paper_summary",
+    "paper_overview",
+    "section_view",
+    "import_summary",
+    "page_progress"
+  ],
+  "description": "Every type the app sends to its UI. Only its `$defs` are used by the UI; the struct\nitself is a way to put them in one schema.",
+  "title": "Api",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$defs": {
-    "Block": {
-      "description": "A unit of content. Block IDs are stable (`s{section}.b{block}`); translations,\nedits and comments attach to them.\n\nOnly `paragraph` text and figure/table captions are translated.\n`equation` and `code` blocks are never sent to an LLM.",
-      "oneOf": [
-        {
-          "properties": {
-            "id": {
-              "type": "string"
-            },
-            "page": {
-              "format": "uint32",
-              "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
-            },
-            "text": {
-              "description": "Text with placeholders (`⟦M1⟧`) in place of math, citations, refs, URLs and inline code.",
-              "type": "string"
-            },
-            "type": {
-              "const": "paragraph",
-              "type": "string"
-            }
-          },
-          "required": [
-            "type",
-            "id",
-            "text"
-          ],
-          "type": "object"
+    "PaperSummary": {
+      "type": "object",
+      "properties": {
+        "doc_id": {
+          "type": "string"
         },
-        {
-          "properties": {
-            "id": {
-              "type": "string"
-            },
-            "latex": {
-              "type": "string"
-            },
-            "page": {
-              "format": "uint32",
-              "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
-            },
-            "type": {
-              "const": "equation",
-              "type": "string"
-            }
-          },
-          "required": [
-            "type",
-            "id",
-            "latex"
-          ],
-          "type": "object"
+        "title": {
+          "type": "string"
         },
-        {
-          "properties": {
-            "asset": {
-              "description": "Asset file name under `papers/<doc_id>/assets/`.",
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "caption": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "id": {
-              "type": "string"
-            },
-            "page": {
-              "format": "uint32",
-              "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
-            },
-            "type": {
-              "const": "figure",
-              "type": "string"
-            }
-          },
-          "required": [
-            "type",
-            "id"
-          ],
-          "type": "object"
+        "authors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         },
-        {
-          "properties": {
-            "caption": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "id": {
-              "type": "string"
-            },
-            "markdown": {
-              "type": "string"
-            },
-            "page": {
-              "format": "uint32",
-              "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
-            },
-            "type": {
-              "const": "table",
-              "type": "string"
-            }
-          },
-          "required": [
-            "type",
-            "id",
-            "markdown"
-          ],
-          "type": "object"
+        "source_kind": {
+          "type": "string"
         },
-        {
-          "properties": {
-            "id": {
-              "type": "string"
-            },
-            "lang": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "page": {
-              "format": "uint32",
-              "minimum": 0,
-              "type": [
-                "integer",
-                "null"
-              ]
-            },
-            "text": {
-              "type": "string"
-            },
-            "type": {
-              "const": "code",
-              "type": "string"
-            }
-          },
-          "required": [
-            "type",
-            "id",
-            "text"
-          ],
-          "type": "object"
+        "source_ref": {
+          "type": "string"
+        },
+        "created_at": {
+          "type": "string"
+        },
+        "updated_at": {
+          "type": "string"
+        },
+        "translatable_blocks": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Blocks with text to translate."
+        },
+        "translated_blocks": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Blocks with a current translation."
+        },
+        "needs_review": {
+          "type": "integer",
+          "format": "int64",
+          "description": "Translations marked `needs_review`."
         }
+      },
+      "required": [
+        "doc_id",
+        "title",
+        "authors",
+        "source_kind",
+        "source_ref",
+        "created_at",
+        "updated_at",
+        "translatable_blocks",
+        "translated_blocks",
+        "needs_review"
+      ],
+      "description": "One paper in the library, with translation progress."
+    },
+    "PaperOverview": {
+      "type": "object",
+      "properties": {
+        "doc_id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "authors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "source": {
+          "$ref": "#/$defs/Source"
+        },
+        "sections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SectionSummary"
+          }
+        },
+        "references": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0,
+          "description": "Number of bibliography entries."
+        }
+      },
+      "required": [
+        "doc_id",
+        "title",
+        "authors",
+        "source",
+        "sections",
+        "references"
+      ],
+      "description": "Metadata and table of contents of a paper."
+    },
+    "Source": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/SourceKind"
+        },
+        "ref": {
+          "type": "string",
+          "description": "Source reference, e.g. an arXiv ID (`2401.01234v2`) or a file name."
+        }
+      },
+      "required": [
+        "kind",
+        "ref"
+      ],
+      "description": "Where the document content came from."
+    },
+    "SourceKind": {
+      "type": "string",
+      "enum": [
+        "arxiv_latex",
+        "pdf_basic",
+        "pdf_full"
       ]
     },
+    "SectionSummary": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "heading": {
+          "type": "string"
+        },
+        "heading_translation": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The current translation of the heading, if any."
+        },
+        "level": {
+          "type": "integer",
+          "format": "uint8",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "translatable_blocks": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0,
+          "description": "Translatable units: the heading (unless untitled) and blocks with text."
+        },
+        "translated_blocks": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "needs_review": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "heading",
+        "level",
+        "translatable_blocks",
+        "translated_blocks",
+        "needs_review"
+      ],
+      "description": "One entry of a paper's table of contents."
+    },
+    "SectionView": {
+      "type": "object",
+      "properties": {
+        "doc_id": {
+          "type": "string"
+        },
+        "section_id": {
+          "type": "string"
+        },
+        "heading": {
+          "type": "string"
+        },
+        "heading_translation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StoredTranslation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "level": {
+          "type": "integer",
+          "format": "uint8",
+          "minimum": 0,
+          "maximum": 255
+        },
+        "blocks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BlockView"
+          }
+        },
+        "placeholders": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Placeholder"
+          },
+          "description": "The placeholders used in this section, to restore `⟦…⟧` tokens."
+        },
+        "placeholder_text": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "How each placeholder except inline math reads as plain text, for display: citations\nnumbered by the reference list (`[1, 3]`), as in the Markdown export."
+        }
+      },
+      "required": [
+        "doc_id",
+        "section_id",
+        "heading",
+        "level",
+        "blocks",
+        "placeholders",
+        "placeholder_text"
+      ],
+      "description": "A section with its translations."
+    },
+    "StoredTranslation": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "origin": {
+          "$ref": "#/$defs/TranslationOrigin"
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "prompt_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TranslationMode"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "$ref": "#/$defs/TranslationStatus"
+        }
+      },
+      "required": [
+        "text",
+        "origin",
+        "status"
+      ],
+      "description": "The current translation of a block, as stored."
+    },
+    "TranslationOrigin": {
+      "type": "string",
+      "enum": [
+        "machine",
+        "human"
+      ],
+      "description": "Who wrote a translation. `Human` translations are never overwritten without\nthe user's confirmation."
+    },
+    "TranslationMode": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "draft",
+          "description": "Cheap or local model, no Reviewer."
+        },
+        {
+          "type": "string",
+          "const": "careful",
+          "description": "Strong model, goes through the Reviewer."
+        }
+      ],
+      "description": "How carefully a block is translated (architecture.md, section 5.2)."
+    },
+    "TranslationStatus": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "ok"
+          ]
+        },
+        {
+          "type": "string",
+          "const": "needs_review",
+          "description": "Automatic checks failed; a person must look at it."
+        }
+      ],
+      "description": "Whether a translation can be shown as-is."
+    },
     "BlockView": {
-      "description": "A block and its current translation.",
+      "type": "object",
       "properties": {
         "block": {
           "$ref": "#/$defs/Block"
@@ -187,387 +361,290 @@
       "required": [
         "block"
       ],
-      "type": "object"
+      "description": "A block and its current translation."
     },
-    "PaperOverview": {
-      "description": "Metadata and table of contents of a paper.",
-      "properties": {
-        "authors": {
-          "items": {
-            "type": "string"
+    "Block": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "paragraph"
+            },
+            "id": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string",
+              "description": "Text with placeholders (`⟦M1⟧`) in place of math, citations, refs, URLs and inline code."
+            },
+            "page": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0
+            }
           },
-          "type": "array"
+          "required": [
+            "type",
+            "id",
+            "text"
+          ]
         },
-        "doc_id": {
-          "type": "string"
-        },
-        "references": {
-          "description": "Number of bibliography entries.",
-          "format": "uint",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "sections": {
-          "items": {
-            "$ref": "#/$defs/SectionSummary"
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "equation"
+            },
+            "id": {
+              "type": "string"
+            },
+            "latex": {
+              "type": "string"
+            },
+            "page": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0
+            }
           },
-          "type": "array"
+          "required": [
+            "type",
+            "id",
+            "latex"
+          ]
         },
-        "source": {
-          "$ref": "#/$defs/Source"
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "figure"
+            },
+            "id": {
+              "type": "string"
+            },
+            "caption": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "asset": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Asset file name under `papers/<doc_id>/assets/`."
+            },
+            "page": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "type",
+            "id"
+          ]
         },
-        "title": {
-          "type": "string"
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "table"
+            },
+            "id": {
+              "type": "string"
+            },
+            "markdown": {
+              "type": "string"
+            },
+            "caption": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "page": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "markdown"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "code"
+            },
+            "id": {
+              "type": "string"
+            },
+            "lang": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "text": {
+              "type": "string"
+            },
+            "page": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "text"
+          ]
         }
-      },
-      "required": [
-        "doc_id",
-        "title",
-        "authors",
-        "source",
-        "sections",
-        "references"
       ],
-      "type": "object"
-    },
-    "PaperSummary": {
-      "description": "One paper in the library, with translation progress.",
-      "properties": {
-        "authors": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "created_at": {
-          "type": "string"
-        },
-        "doc_id": {
-          "type": "string"
-        },
-        "needs_review": {
-          "description": "Translations marked `needs_review`.",
-          "format": "int64",
-          "type": "integer"
-        },
-        "source_kind": {
-          "type": "string"
-        },
-        "source_ref": {
-          "type": "string"
-        },
-        "title": {
-          "type": "string"
-        },
-        "translatable_blocks": {
-          "description": "Blocks with text to translate.",
-          "format": "int64",
-          "type": "integer"
-        },
-        "translated_blocks": {
-          "description": "Blocks with a current translation.",
-          "format": "int64",
-          "type": "integer"
-        },
-        "updated_at": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "doc_id",
-        "title",
-        "authors",
-        "source_kind",
-        "source_ref",
-        "created_at",
-        "updated_at",
-        "translatable_blocks",
-        "translated_blocks",
-        "needs_review"
-      ],
-      "type": "object"
+      "description": "A unit of content. Block IDs are stable (`s{section}.b{block}`); translations,\nedits and comments attach to them.\n\nOnly `paragraph` text and figure/table captions are translated.\n`equation` and `code` blocks are never sent to an LLM."
     },
     "Placeholder": {
-      "description": "Original content hidden behind a `⟦<KIND><n>⟧` placeholder.",
+      "type": "object",
       "properties": {
         "kind": {
           "$ref": "#/$defs/PlaceholderKind"
         },
         "value": {
-          "description": "The original source text, e.g. `\\cite{vaswani2017}`.",
-          "type": "string"
+          "type": "string",
+          "description": "The original source text, e.g. `\\cite{vaswani2017}`."
         }
       },
       "required": [
         "kind",
         "value"
       ],
-      "type": "object"
+      "description": "Original content hidden behind a `⟦<KIND><n>⟧` placeholder."
     },
     "PlaceholderKind": {
-      "description": "Placeholder kind. Each has a fixed ID prefix, see [`PlaceholderKind::prefix`].",
       "oneOf": [
         {
+          "type": "string",
           "const": "math_inline",
-          "description": "Inline math, prefix `M`.",
-          "type": "string"
+          "description": "Inline math, prefix `M`."
         },
         {
+          "type": "string",
           "const": "citation",
-          "description": "Citation, prefix `C`.",
-          "type": "string"
+          "description": "Citation, prefix `C`."
         },
         {
+          "type": "string",
           "const": "ref",
-          "description": "Cross-reference or label, prefix `R`.",
-          "type": "string"
+          "description": "Cross-reference or label, prefix `R`."
         },
         {
+          "type": "string",
           "const": "url",
-          "description": "URL, prefix `U`.",
-          "type": "string"
+          "description": "URL, prefix `U`."
         },
         {
+          "type": "string",
           "const": "code_inline",
-          "description": "Inline code, prefix `K`.",
-          "type": "string"
+          "description": "Inline code, prefix `K`."
         }
-      ]
-    },
-    "SectionSummary": {
-      "description": "One entry of a paper's table of contents.",
-      "properties": {
-        "heading": {
-          "type": "string"
-        },
-        "heading_translation": {
-          "description": "The current translation of the heading, if any.",
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "id": {
-          "type": "string"
-        },
-        "level": {
-          "format": "uint8",
-          "maximum": 255,
-          "minimum": 0,
-          "type": "integer"
-        },
-        "needs_review": {
-          "format": "uint",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "translatable_blocks": {
-          "description": "Translatable units: the heading (unless untitled) and blocks with text.",
-          "format": "uint",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "translated_blocks": {
-          "format": "uint",
-          "minimum": 0,
-          "type": "integer"
-        }
-      },
-      "required": [
-        "id",
-        "heading",
-        "level",
-        "translatable_blocks",
-        "translated_blocks",
-        "needs_review"
       ],
-      "type": "object"
+      "description": "Placeholder kind. Each has a fixed ID prefix, see [`PlaceholderKind::prefix`]."
     },
-    "SectionView": {
-      "description": "A section with its translations.",
+    "ImportSummary": {
+      "type": "object",
       "properties": {
-        "blocks": {
-          "items": {
-            "$ref": "#/$defs/BlockView"
-          },
-          "type": "array"
-        },
         "doc_id": {
           "type": "string"
         },
-        "heading": {
+        "title": {
           "type": "string"
         },
-        "heading_translation": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/StoredTranslation"
-            },
-            {
-              "type": "null"
-            }
-          ]
+        "from_pdf": {
+          "type": "boolean",
+          "description": "The text was read from a PDF, so its layout may be imperfect."
         },
-        "level": {
-          "format": "uint8",
-          "maximum": 255,
+        "sections": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "moved": {
+          "type": "integer",
+          "format": "uint",
           "minimum": 0,
-          "type": "integer"
+          "description": "Translations of an earlier import that followed their text to another block."
         },
-        "placeholder_text": {
-          "additionalProperties": {
+        "outdated": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0,
+          "description": "Translations of an earlier import whose text is gone or changed; set aside, not deleted."
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
             "type": "string"
           },
-          "description": "How each placeholder except inline math reads as plain text, for display: citations\nnumbered by the reference list (`[1, 3]`), as in the Markdown export.",
-          "type": "object"
-        },
-        "placeholders": {
-          "additionalProperties": {
-            "$ref": "#/$defs/Placeholder"
-          },
-          "description": "The placeholders used in this section, to restore `⟦…⟧` tokens.",
-          "type": "object"
-        },
-        "section_id": {
-          "type": "string"
+          "description": "What the parser could not read well."
         }
       },
       "required": [
         "doc_id",
-        "section_id",
-        "heading",
-        "level",
-        "blocks",
-        "placeholders",
-        "placeholder_text"
+        "title",
+        "from_pdf",
+        "sections",
+        "moved",
+        "outdated",
+        "warnings"
       ],
-      "type": "object"
+      "description": "The outcome of one import, for display."
     },
-    "Source": {
-      "description": "Where the document content came from.",
+    "PageProgress": {
+      "type": "object",
       "properties": {
-        "kind": {
-          "$ref": "#/$defs/SourceKind"
+        "done": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
         },
-        "ref": {
-          "description": "Source reference, e.g. an arXiv ID (`2401.01234v2`) or a file name.",
-          "type": "string"
+        "total": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
         }
       },
       "required": [
-        "kind",
-        "ref"
+        "done",
+        "total"
       ],
-      "type": "object"
-    },
-    "SourceKind": {
-      "enum": [
-        "arxiv_latex",
-        "pdf_basic",
-        "pdf_full"
-      ],
-      "type": "string"
-    },
-    "StoredTranslation": {
-      "description": "The current translation of a block, as stored.",
-      "properties": {
-        "mode": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/TranslationMode"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "model": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "origin": {
-          "$ref": "#/$defs/TranslationOrigin"
-        },
-        "prompt_version": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "status": {
-          "$ref": "#/$defs/TranslationStatus"
-        },
-        "text": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "text",
-        "origin",
-        "status"
-      ],
-      "type": "object"
-    },
-    "TranslationMode": {
-      "description": "How carefully a block is translated (architecture.md, section 5.2).",
-      "oneOf": [
-        {
-          "const": "draft",
-          "description": "Cheap or local model, no Reviewer.",
-          "type": "string"
-        },
-        {
-          "const": "careful",
-          "description": "Strong model, goes through the Reviewer.",
-          "type": "string"
-        }
-      ]
-    },
-    "TranslationOrigin": {
-      "description": "Who wrote a translation. `Human` translations are never overwritten without\nthe user's confirmation.",
-      "enum": [
-        "machine",
-        "human"
-      ],
-      "type": "string"
-    },
-    "TranslationStatus": {
-      "description": "Whether a translation can be shown as-is.",
-      "oneOf": [
-        {
-          "enum": [
-            "ok"
-          ],
-          "type": "string"
-        },
-        {
-          "const": "needs_review",
-          "description": "Automatic checks failed; a person must look at it.",
-          "type": "string"
-        }
-      ]
+      "description": "Pages parsed so far."
     }
-  },
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "Every type the app sends to its UI. Only its `$defs` are used by the UI; the struct\nitself is a way to put them in one schema.",
-  "properties": {
-    "paper_overview": {
-      "$ref": "#/$defs/PaperOverview"
-    },
-    "paper_summary": {
-      "$ref": "#/$defs/PaperSummary"
-    },
-    "section_view": {
-      "$ref": "#/$defs/SectionView"
-    }
-  },
-  "required": [
-    "paper_summary",
-    "paper_overview",
-    "section_view"
-  ],
-  "title": "Api",
-  "type": "object"
+  }
 }

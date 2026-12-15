@@ -5,12 +5,14 @@
 //!
 //! `schema/document.schema.json` is the Document contract shared with the PDF sidecar.
 //! `schema/api.schema.json` holds the types the desktop app returns to its UI; `ui` generates
-//! its TypeScript types from both (`pnpm gen-types`).
+//! its TypeScript types from it (`pnpm gen-types`).
 
 use std::path::PathBuf;
 
 use anyhow::{Context, bail};
 use paperz_core::library::{PaperOverview, PaperSummary, SectionView};
+use paperz_pipeline::pdf::PageProgress;
+use paperz_pipeline::summary::ImportSummary;
 use schemars::JsonSchema;
 
 /// Every type the app sends to its UI. Only its `$defs` are used by the UI; the struct
@@ -21,6 +23,8 @@ struct Api {
     paper_summary: PaperSummary,
     paper_overview: PaperOverview,
     section_view: SectionView,
+    import_summary: ImportSummary,
+    page_progress: PageProgress,
 }
 
 fn main() -> anyhow::Result<()> {

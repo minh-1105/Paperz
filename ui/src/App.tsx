@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { listPapers, paperOverview, sectionView } from "./api/commands";
+import { importArxiv, importPdf, listPapers, paperOverview, sectionView } from "./api/commands";
+import { AddPaper, pickPdf } from "./AddPaper";
 import type { PaperOverview, SectionView } from "./api/generated";
 import { Reader, type Side } from "./Reader";
 import { Sidebar } from "./Sidebar";
@@ -14,14 +15,17 @@ function savedSide(): Side {
 
 export function App() {
   const { t } = useTranslation();
-  const [papers] = useAsync(listPapers, "papers");
+  const [papers, reloadPapers] = useAsync(listPapers, "papers");
   const [docId, setDocId] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  // Bumped after an import, so an open paper that was re-imported is read again.
+  const [imports, setImports] = useState(0);
   const [chosenSection, setChosenSection] = useState<string | null>(null);
   const [side, setSide] = useState<Side>(savedSide);
 
   const [overview] = useAsync<PaperOverview | null>(
     () => (docId ? paperOverview(docId) : Promise.resolve(null)),
-    `overview:${docId}`,
+    `overview:${docId}:${imports}`,
   );
   const sections = overview.status === "done" ? (overview.value?.sections ?? []) : [];
   // The chosen section if it belongs to this paper, else the first one.
@@ -30,7 +34,7 @@ export function App() {
     : (sections[0]?.id ?? null);
   const [view] = useAsync<SectionView | null>(
     () => (docId && sectionId ? sectionView(docId, sectionId) : Promise.resolve(null)),
-    `section:${docId}:${sectionId}`,
+    `section:${docId}:${sectionId}:${imports}`,
   );
 
   const swap = () => {
@@ -39,9 +43,15 @@ export function App() {
     setSide(next);
   };
   const openPaper = (id: string) => {
+    setAdding(false);
     setDocId(id);
     setChosenSection(null);
   };
+  const imported = () => {
+    reloadPapers();
+    setImports((n) => n + 1);
+  };
+  const source = overview.status === "done" ? overview.value?.source.kind : undefined;
   const paperOverviewState =
     overview.status === "done"
       ? overview.value
@@ -53,9 +63,18 @@ export function App() {
     <div className="app">
       <header className="topbar">
         <span className="topbar-title">
-          {overview.status === "done" && overview.value ? overview.value.title : "PaperZ"}
+          {adding
+            ? t("add.title")
+            : overview.status === "done" && overview.value
+              ? overview.value.title
+              : "PaperZ"}
         </span>
-        {docId && (
+        {!adding && (source === "pdf_basic" || source === "pdf_full") && (
+          <span className="tag" title={t("topbar.pdfHint")}>
+            {t("topbar.pdf")}
+          </span>
+        )}
+        {docId && !adding && (
           <button type="button" className="btn" onClick={swap} title={t("topbar.swapHint")}>
             ⇄ {t("topbar.swap")}
           </button>
@@ -68,12 +87,24 @@ export function App() {
           onSelect={openPaper}
           overview={docId ? paperOverviewState : undefined}
           section={sectionId}
-          onSection={setChosenSection}
+          onSection={(id) => {
+            setAdding(false);
+            setChosenSection(id);
+          }}
+          onAdd={() => setAdding(true)}
+          adding={adding}
         />
         <main className="reader">
-          {docId === null && <p className="muted center">{t("main.pickPaper")}</p>}
-          {view.status === "failed" && <p className="muted center">{view.message}</p>}
-          {view.status === "done" && view.value && (
+          {adding && (
+            <AddPaper
+              importers={{ arxiv: importArxiv, pdf: importPdf, pickPdf }}
+              onImported={imported}
+              onOpen={openPaper}
+            />
+          )}
+          {!adding && docId === null && <p className="muted center">{t("main.pickPaper")}</p>}
+          {!adding && view.status === "failed" && <p className="muted center">{view.message}</p>}
+          {!adding && view.status === "done" && view.value && (
             <Reader
               key={view.value.section_id}
               view={view.value}
