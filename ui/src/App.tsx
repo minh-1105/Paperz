@@ -23,16 +23,24 @@ import {
   rejectTerm,
   deleteTerm,
   proposeSectionTerms,
+  searchLibrary,
   type TranslateOptions,
 } from "./api/commands";
 import { AddPaper, pickPdf } from "./AddPaper";
-import type { PaperOverview, SectionView, SetAside, TranslationMode } from "./api/generated";
+import type {
+  PaperOverview,
+  SearchHit,
+  SectionView,
+  SetAside,
+  TranslationMode,
+} from "./api/generated";
 import { ContentsPanel } from "./read/ContentsPanel";
 import { applySave, startEdit, type EditTarget } from "./read/editing";
 import { LibraryPanel } from "./read/LibraryPanel";
 import { OverwriteBar } from "./read/OverwriteBar";
 import { SetAsidePanel } from "./read/SetAsidePanel";
 import { GlossaryPanel } from "./panels/GlossaryPanel";
+import { SearchPanel } from "./panels/SearchPanel";
 import { useGlossary, type GlossaryApi } from "./panels/useGlossary";
 import { needsSettings, settingsMessage } from "./settingsErrors";
 import { TranslateActions, savedMode } from "./read/TranslateActions";
@@ -160,6 +168,8 @@ export function App() {
   );
   const asideCount = asides.status === "done" ? asides.value.length : 0;
   const glossary = useGlossary(GLOSSARY_API);
+  // A search hit to outline in the reader; cleared when you open another paper or section.
+  const [focus, setFocus] = useState<{ blockId: string; seq: number } | null>(null);
 
   const swap = () => {
     const next: Side = side === "right" ? "left" : "right";
@@ -170,6 +180,7 @@ export function App() {
     setAdding(false);
     setDocId(id);
     setChosenSection(null);
+    setFocus(null);
   };
   const imported = () => {
     reloadPapers();
@@ -239,6 +250,14 @@ export function App() {
   };
   const editAt = (blockId: string) => {
     if (view.status === "done" && view.value) setEditing(startEdit(view.value, blockId));
+  };
+  /** Opens a search hit: its paper and section in read mode, its block outlined. */
+  const openHit = (hit: SearchHit) => {
+    setScreen(null);
+    if (shell.mode !== "read") setMode("read");
+    setDocId(hit.doc_id);
+    setChosenSection(hit.section_id ?? null);
+    setFocus(hit.block_id ? { blockId: hit.block_id, seq: (focus?.seq ?? 0) + 1 } : null);
   };
   const startReuse = (entry: SetAside) => {
     if (!docId) return;
@@ -348,13 +367,14 @@ export function App() {
             onSection={(id) => {
               setAdding(false);
               setChosenSection(id);
+              setFocus(null);
             }}
           />
         );
       case "files":
         return <p className="muted">{t("write.noProject")}</p>;
       case "search":
-        return null;
+        return <SearchPanel search={searchLibrary} onOpen={openHit} />;
       case "glossary":
         return (
           <GlossaryPanel
@@ -474,6 +494,7 @@ export function App() {
             <Reader
               key={view.value.section_id}
               view={view.value}
+              focus={focus ?? undefined}
               summary={sections.find((s) => s.id === sectionId)}
               translationSide={side}
               layout={shell.layout}

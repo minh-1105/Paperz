@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import type { Block, SectionSummary, SectionView, StoredTranslation } from "./api/generated";
@@ -45,6 +45,8 @@ interface Props {
   /** Choosing a block: a click on a translatable unit picks it instead of outlining it. */
   picking?: boolean;
   onPick?: (blockId: string) => void;
+  /** A block to outline and scroll to, such as a search hit; a new `seq` does it again. */
+  focus?: { blockId: string; seq: number };
   /** A question asked inline under one unit's translation. */
   question?: { blockId: string; message: string; onReplace: () => void; onCancel: () => void };
 }
@@ -75,9 +77,25 @@ export function Reader({
   picking = false,
   onPick,
   question,
+  focus,
 }: Props) {
   const { t } = useTranslation();
   const [selected, setSelected] = useState<string | null>(null);
+  // A new focus outlines its block (state adjusted while rendering, as React advises).
+  const [focusSeq, setFocusSeq] = useState<number | null>(null);
+  if (focus && focus.seq !== focusSeq) {
+    setFocusSeq(focus.seq);
+    setSelected(focus.blockId);
+  }
+  // ...and scrolls to it once its row is on screen (the section may still be loading).
+  const scrolledSeq = useRef<number | null>(null);
+  useEffect(() => {
+    if (!focus || scrolledSeq.current === focus.seq) return;
+    const row = document.querySelector(`[data-block="${CSS.escape(focus.blockId)}"]`);
+    if (!row) return;
+    scrolledSeq.current = focus.seq;
+    row.scrollIntoView?.({ block: "center" });
+  });
   const labelsRef = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
 

@@ -5,6 +5,7 @@ import {
   approveTerm,
   cancelTranslation,
   proposeSectionTerms,
+  searchLibrary,
   dropSetAside,
   reuseDraft,
   saveTranslation,
@@ -133,6 +134,7 @@ beforeEach(() => {
   vi.mocked(dropSetAside).mockReset();
   vi.mocked(approveTerm).mockReset();
   vi.mocked(proposeSectionTerms).mockReset();
+  vi.mocked(searchLibrary).mockReset();
   asides = [];
   terms = [];
 });
@@ -579,5 +581,32 @@ describe("App", () => {
       fireEvent.click(await screen.findByRole("button", { name: "Mở Cài đặt" }));
       expect(await screen.findByRole("heading", { name: "Cài đặt" })).toBeTruthy();
     });
+  });
+
+  it("a search hit opens its paper and section in read mode and outlines the block", async () => {
+    vi.mocked(searchLibrary).mockResolvedValue({
+      total: 1,
+      hits: [
+        {
+          doc_id: "d1",
+          title: "Attention Is All You Need",
+          section_id: "s1",
+          block_id: "s1.b1",
+          section_heading: "Introduction",
+          snippet: "Recurrent models.",
+        },
+      ],
+    });
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Viết LaTeX" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tìm kiếm" }));
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "recurrent" } });
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Attention Is All You Need · Introduction/ }),
+    );
+    expect(savedShell().mode).toBe("read");
+    await screen.findByText("Recurrent models.", { selector: ".cell *" });
+    const row = document.querySelector('[data-block="s1.b1"]') as HTMLElement;
+    expect(row.classList.contains("on")).toBe(true);
   });
 });

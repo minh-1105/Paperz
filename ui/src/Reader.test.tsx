@@ -82,6 +82,20 @@ describe("Reader", () => {
     expect(row.classList.contains("on")).toBe(false);
   });
 
+  it("outlines the focused block and scrolls to it", () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const { rerender } = render(<Reader {...props({ focus: { blockId: "s1.b3", seq: 1 } })} />);
+    const row = document.querySelector('[data-block="s1.b3"]') as HTMLElement;
+    expect(row.classList.contains("on")).toBe(true);
+    expect(scroll).toHaveBeenCalledTimes(1);
+    rerender(<Reader {...props({ focus: { blockId: "s1.b3", seq: 1 } })} />);
+    expect(scroll).toHaveBeenCalledTimes(1);
+    rerender(<Reader {...props({ focus: { blockId: "s1.b1", seq: 2 } })} />);
+    expect(document.querySelector('[data-block="s1.b1"]')?.classList.contains("on")).toBe(true);
+    expect(scroll).toHaveBeenCalledTimes(2);
+  });
+
   it("marks translations that need review and blocks without one", () => {
     const { container, getByText } = render(<Reader {...props({ translationSide: "right" })} />);
     const b1 = container.querySelector('[data-block="s1.b1"] .translated');
