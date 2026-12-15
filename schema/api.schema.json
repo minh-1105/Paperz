@@ -33,6 +33,18 @@
     },
     "set_aside": {
       "$ref": "#/$defs/SetAside"
+    },
+    "stored_term": {
+      "$ref": "#/$defs/StoredTerm"
+    },
+    "term_input": {
+      "$ref": "#/$defs/TermInput"
+    },
+    "terms_report": {
+      "$ref": "#/$defs/TermsReport"
+    },
+    "search_results": {
+      "$ref": "#/$defs/SearchResults"
     }
   },
   "required": [
@@ -46,7 +58,11 @@
     "block_report",
     "llm_settings",
     "human_save",
-    "set_aside"
+    "set_aside",
+    "stored_term",
+    "term_input",
+    "terms_report",
+    "search_results"
   ],
   "description": "Every type the app sends to its UI. Only its `$defs` are used by the UI; the struct\nitself is a way to put them in one schema.",
   "title": "Api",
@@ -1151,6 +1167,193 @@
         "created_at"
       ],
       "description": "A translation a re-import set aside, as the UI shows it."
+    },
+    "StoredTerm": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "source_term": {
+          "type": "string"
+        },
+        "target_term": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "keep_english": {
+          "type": "boolean"
+        },
+        "status": {
+          "$ref": "#/$defs/TermStatus"
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "proposed_by": {
+          "type": "string",
+          "description": "[`USER`], or the agent or tool that proposed the term."
+        },
+        "created_at": {
+          "type": "string"
+        },
+        "updated_at": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "source_term",
+        "keep_english",
+        "status",
+        "proposed_by",
+        "created_at",
+        "updated_at"
+      ],
+      "description": "A row of `glossary_terms`."
+    },
+    "TermStatus": {
+      "type": "string",
+      "enum": [
+        "approved",
+        "pending",
+        "rejected"
+      ],
+      "description": "Review state of a term."
+    },
+    "TermInput": {
+      "type": "object",
+      "properties": {
+        "source_term": {
+          "type": "string",
+          "description": "The English term."
+        },
+        "target_term": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The Vietnamese translation; required unless `keep_english` is set.",
+          "default": null
+        },
+        "keep_english": {
+          "type": "boolean",
+          "description": "Leave the term in English in translations.",
+          "default": false
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Why this translation, or when it applies.",
+          "default": null
+        }
+      },
+      "required": [
+        "source_term"
+      ],
+      "description": "A term as written by the user or proposed by an agent."
+    },
+    "TermsReport": {
+      "type": "object",
+      "properties": {
+        "proposed": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StoredTerm"
+          },
+          "description": "The new pending terms, in the order they were found."
+        },
+        "parts": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0,
+          "description": "How many parts the paper was read in."
+        },
+        "failed_parts": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0,
+          "description": "Parts for which the model gave no usable answer."
+        }
+      },
+      "required": [
+        "proposed",
+        "parts",
+        "failed_parts"
+      ],
+      "description": "What [`propose_terms`] did."
+    },
+    "SearchResults": {
+      "type": "object",
+      "properties": {
+        "total": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0,
+          "description": "All matches, including those beyond the limit."
+        },
+        "hits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SearchHit"
+          }
+        }
+      },
+      "required": [
+        "total",
+        "hits"
+      ],
+      "description": "What [`search`] found."
+    },
+    "SearchHit": {
+      "type": "object",
+      "properties": {
+        "doc_id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "section_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "`None` when the paper's title matched."
+        },
+        "block_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "`None` when the paper's title matched."
+        },
+        "section_heading": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The heading of the block's section; `None` for a title match or an untitled section."
+        },
+        "snippet": {
+          "type": "string",
+          "description": "The text around the first match, from the source or the translation."
+        }
+      },
+      "required": [
+        "doc_id",
+        "title",
+        "snippet"
+      ],
+      "description": "A paper title or a block that contains every word of the query."
     }
   }
 }

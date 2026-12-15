@@ -105,6 +105,13 @@ fn main() -> anyhow::Result<()> {
             commands::set_aside,
             commands::reuse_draft,
             commands::drop_set_aside,
+            commands::glossary_terms,
+            commands::add_term,
+            commands::approve_term,
+            commands::reject_term,
+            commands::delete_term,
+            commands::propose_section_terms,
+            commands::search_library,
         ])
         .run(tauri::generate_context!())
         .context("the app stopped with an error")

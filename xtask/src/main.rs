@@ -11,11 +11,14 @@ use std::path::PathBuf;
 
 use anyhow::{Context, bail};
 use paperz_core::edits::{HumanSave, SetAside};
+use paperz_core::glossary::storage::{StoredTerm, TermInput};
 use paperz_core::library::{PaperOverview, PaperSummary, SectionView};
+use paperz_core::search::SearchResults;
 use paperz_core::translation::TranslationMode;
 use paperz_pipeline::config::LlmSettings;
 use paperz_pipeline::pdf::PageProgress;
 use paperz_pipeline::summary::ImportSummary;
+use paperz_pipeline::terminology::TermsReport;
 use paperz_pipeline::{BlockReport, TranslateEvent};
 use schemars::JsonSchema;
 
@@ -35,6 +38,10 @@ struct Api {
     llm_settings: LlmSettings,
     human_save: HumanSave,
     set_aside: SetAside,
+    stored_term: StoredTerm,
+    term_input: TermInput,
+    terms_report: TermsReport,
+    search_results: SearchResults,
 }
 
 fn main() -> anyhow::Result<()> {

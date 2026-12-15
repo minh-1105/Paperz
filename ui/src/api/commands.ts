@@ -9,6 +9,10 @@ import type {
   BlockReport,
   HumanSave,
   SetAside,
+  SearchResults,
+  StoredTerm,
+  TermInput,
+  TermsReport,
   LlmSettings,
   TranslateEvent,
   TranslationMode,
@@ -141,4 +145,46 @@ export function reuseDraft(docId: string, setAsideId: number, blockId: string): 
 
 export function dropSetAside(docId: string, id: number): Promise<void> {
   return invoke("drop_set_aside", { docId, id });
+}
+
+/** Every glossary term, whatever its status. */
+export function glossaryTerms(): Promise<StoredTerm[]> {
+  return invoke("glossary_terms");
+}
+
+/** Adds a term the user wrote, approved at once. Rejects with `already_approved` or
+ *  `invalid_term`, else with a message. */
+export function addTerm(input: TermInput): Promise<StoredTerm> {
+  return invoke("add_term", { input });
+}
+
+/** Approves a pending term; rejects with `already_approved` when the term has an approved
+ *  entry already. */
+export function approveTerm(id: number): Promise<StoredTerm> {
+  return invoke("approve_term", { id });
+}
+
+export function rejectTerm(id: number): Promise<StoredTerm> {
+  return invoke("reject_term", { id });
+}
+
+export function deleteTerm(id: number): Promise<void> {
+  return invoke("delete_term", { id });
+}
+
+/** Asks the Terminology agent for terms in one section; they are stored as pending.
+ *  Rejects with `model_not_set:draft` or `missing_key:<provider>` like `translateSection`. */
+export function proposeSectionTerms(
+  docId: string,
+  sectionId: string,
+  onProgress: (done: number, total: number) => void,
+): Promise<TermsReport> {
+  const channel = new Channel<[number, number]>();
+  channel.onmessage = ([done, total]) => onProgress(done, total);
+  return invoke("propose_section_terms", { docId, sectionId, onProgress: channel });
+}
+
+/** Titles and blocks of the library holding every word of `query` (at most 50 hits). */
+export function searchLibrary(query: string): Promise<SearchResults> {
+  return invoke("search_library", { query });
 }

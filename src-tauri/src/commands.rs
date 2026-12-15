@@ -4,7 +4,9 @@
 use std::path::Path;
 
 use paperz_core::edits::{self, HumanSave, HumanTranslation, SetAside};
+use paperz_core::glossary::storage::{self as glossary, GlossaryError, StoredTerm, TermInput};
 use paperz_core::library::{self, LibraryError, PaperOverview, PaperSummary, SectionView};
+use paperz_core::search::{self, SearchResults};
 use paperz_core::translation::TranslationMode;
 use std::future::Future;
 
@@ -15,6 +17,7 @@ use paperz_pipeline::pdf::{
     PageProgress, PdfError, Sidecar, SidecarError, import_pdf as import_file,
 };
 use paperz_pipeline::summary::ImportSummary;
+use paperz_pipeline::terminology::{self, TermsReport};
 use paperz_pipeline::{BlockReport, TranslateEvent, TranslateOptions};
 use tauri::State;
 use tauri::ipc::Channel;
@@ -335,6 +338,89 @@ pub async fn drop_set_aside(
         .map_err(edit_error)
 }
 
+/// A glossary error; the ones the user can act on are codes the UI words itself.
+fn glossary_error(error: GlossaryError) -> String {
+    match error {
+        GlossaryError::AlreadyApproved { .. } => "already_approved".to_owned(),
+        GlossaryError::Invalid(_) => "invalid_term".to_owned(),
+        other => message(other),
+    }
+}
+
+/// Every glossary term, whatever its status.
+#[tauri::command]
+pub async fn glossary_terms(state: State<'_, AppState>) -> Result<Vec<StoredTerm>, String> {
+    glossary::list_terms(state.library.store(), None)
+        .await
+        .map_err(glossary_error)
+}
+
+/// Adds a term the user wrote; it is approved at once.
+#[tauri::command]
+pub async fn add_term(state: State<'_, AppState>, input: TermInput) -> Result<StoredTerm, String> {
+    glossary::add_term(state.library.store(), &input)
+        .await
+        .map_err(glossary_error)
+}
+
+/// Approves a pending term.
+#[tauri::command]
+pub async fn approve_term(state: State<'_, AppState>, id: i64) -> Result<StoredTerm, String> {
+    glossary::approve_term(state.library.store(), id)
+        .await
+        .map_err(glossary_error)
+}
+
+/// Rejects a pending term.
+#[tauri::command]
+pub async fn reject_term(state: State<'_, AppState>, id: i64) -> Result<StoredTerm, String> {
+    glossary::reject_term(state.library.store(), id)
+        .await
+        .map_err(glossary_error)
+}
+
+/// Deletes a term.
+#[tauri::command]
+pub async fn delete_term(state: State<'_, AppState>, id: i64) -> Result<(), String> {
+    glossary::delete_term(state.library.store(), id)
+        .await
+        .map_err(glossary_error)
+}
+
+/// Asks the Terminology agent (draft model) for terms in one section and stores them as
+/// `pending`. Sends `[done, total]` parts over `on_progress`. Takes no writing lock: it only
+/// adds pending glossary rows. Missing settings reject with the codes of `translate_section`.
+#[tauri::command]
+pub async fn propose_section_terms(
+    state: State<'_, AppState>,
+    doc_id: String,
+    section_id: String,
+    on_progress: Channel<(usize, usize)>,
+) -> Result<TermsReport, String> {
+    let agent = config::terminology_for(&state.library, &state.keys)
+        .await
+        .map_err(|e| config_error_code(&e).unwrap_or_else(|| message(e)))?;
+    terminology::propose_section_terms(&state.library, &agent, &doc_id, &section_id, |d, t| {
+        let _ = on_progress.send((d, t));
+    })
+    .await
+    .map_err(message)
+}
+
+/// Most hits a search returns; `total` still counts them all.
+const SEARCH_LIMIT: usize = 50;
+
+/// Titles and blocks of the library that hold every word of `query`.
+#[tauri::command]
+pub async fn search_library(
+    state: State<'_, AppState>,
+    query: String,
+) -> Result<SearchResults, String> {
+    search::search(state.library.store(), &query, SEARCH_LIMIT)
+        .await
+        .map_err(message)
+}
+
 #[cfg(test)]
 mod tests {
     use paperz_core::translation::TranslationMode;
@@ -343,7 +429,23 @@ mod tests {
 
     use paperz_core::library::LibraryError;
 
-    use super::{CANCELLED, config_error_code, edit_error, until_cancelled};
+    use paperz_core::glossary::storage::GlossaryError;
+
+    use super::{CANCELLED, config_error_code, edit_error, glossary_error, until_cancelled};
+
+    #[test]
+    fn already_approved_becomes_a_code() {
+        let taken = GlossaryError::AlreadyApproved {
+            source_term: "dropout".into(),
+            existing_id: 2,
+        };
+        assert_eq!(glossary_error(taken), "already_approved");
+        assert_eq!(glossary_error(GlossaryError::Invalid("x")), "invalid_term");
+        assert_eq!(
+            glossary_error(GlossaryError::NotFound(4)),
+            "glossary term 4 does not exist"
+        );
+    }
 
     #[test]
     fn a_gone_set_aside_entry_becomes_a_code() {

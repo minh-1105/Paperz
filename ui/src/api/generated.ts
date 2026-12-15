@@ -177,6 +177,13 @@ found: string
 kind: "malformed"
 found: string
 })
+/**
+ * Review state of a term.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "TermStatus".
+ */
+export type TermStatus = ("approved" | "pending" | "rejected")
 
 /**
  * Every type the app sends to its UI. Only its `$defs` are used by the UI; the struct
@@ -194,6 +201,10 @@ block_report: BlockReport
 llm_settings: LlmSettings
 human_save: HumanSave
 set_aside: SetAside
+stored_term: StoredTerm
+term_input: TermInput
+terms_report: TermsReport
+search_results: SearchResults
 }
 /**
  * One paper in the library, with translation progress.
@@ -464,4 +475,107 @@ placeholder_text: {
 [k: string]: string | undefined
 }
 created_at: string
+}
+/**
+ * A row of `glossary_terms`.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "StoredTerm".
+ */
+export interface StoredTerm {
+id: number
+source_term: string
+target_term?: (string | null)
+keep_english: boolean
+status: TermStatus
+note?: (string | null)
+/**
+ * [`USER`], or the agent or tool that proposed the term.
+ */
+proposed_by: string
+created_at: string
+updated_at: string
+}
+/**
+ * A term as written by the user or proposed by an agent.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "TermInput".
+ */
+export interface TermInput {
+/**
+ * The English term.
+ */
+source_term: string
+/**
+ * The Vietnamese translation; required unless `keep_english` is set.
+ */
+target_term?: (string | null)
+/**
+ * Leave the term in English in translations.
+ */
+keep_english?: boolean
+/**
+ * Why this translation, or when it applies.
+ */
+note?: (string | null)
+}
+/**
+ * What [`propose_terms`] did.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "TermsReport".
+ */
+export interface TermsReport {
+/**
+ * The new pending terms, in the order they were found.
+ */
+proposed: StoredTerm[]
+/**
+ * How many parts the paper was read in.
+ */
+parts: number
+/**
+ * Parts for which the model gave no usable answer.
+ */
+failed_parts: number
+}
+/**
+ * What [`search`] found.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "SearchResults".
+ */
+export interface SearchResults {
+/**
+ * All matches, including those beyond the limit.
+ */
+total: number
+hits: SearchHit[]
+}
+/**
+ * A paper title or a block that contains every word of the query.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "SearchHit".
+ */
+export interface SearchHit {
+doc_id: string
+title: string
+/**
+ * `None` when the paper's title matched.
+ */
+section_id?: (string | null)
+/**
+ * `None` when the paper's title matched.
+ */
+block_id?: (string | null)
+/**
+ * The heading of the block's section; `None` for a title match or an untitled section.
+ */
+section_heading?: (string | null)
+/**
+ * The text around the first match, from the source or the translation.
+ */
+snippet: string
 }
