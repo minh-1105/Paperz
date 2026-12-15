@@ -1,19 +1,14 @@
 {
   "sidebar": {
-    "library": "Library",
     "empty": "No papers yet.",
     "progress": "{{done}}/{{total}} blocks translated",
     "loadFailed": "Cannot read the library: {{message}}",
-    "contents": "Contents",
-    "untitled": "(Untitled)",
-    "add": "+ Add a paper"
+    "untitled": "(Untitled)"
   },
   "main": {
     "pickPaper": "Pick a paper on the left to read it."
   },
   "topbar": {
-    "swap": "Swap sides",
-    "swapHint": "Move the translation to the other side",
     "pdf": "PDF",
     "pdfHint": "This paper was read from a PDF: layout and formulas may be imperfect."
   },
@@ -72,5 +67,13 @@
     "files": "Project files",
     "resizePanel": "Resize side panel",
     "resizePanes": "Resize panes"
+  },
+  "contents": {
+    "progress": "{{done}}/{{total}}"
+  },
+  "write": {
+    "noProject": "No LaTeX project yet.",
+    "editor": "Editor",
+    "pdf": "PDF"
   }
 }

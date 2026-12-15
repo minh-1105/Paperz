@@ -1,13 +1,18 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { importArxiv, importPdf, listPapers, paperOverview, sectionView } from "./api/commands";
 import { AddPaper, pickPdf } from "./AddPaper";
 import type { PaperOverview, SectionView } from "./api/generated";
+import { ContentsPanel } from "./read/ContentsPanel";
+import { LibraryPanel } from "./read/LibraryPanel";
 import { Reader, type Side } from "./Reader";
-import { Sidebar } from "./Sidebar";
+import { clampPanelWidth, clampSplit, loadShell, panelForMode, saveShell } from "./shell/layout";
+import type { Layout, Mode, PanelId, ShellState } from "./shell/layout";
+import { Rail, railClick } from "./shell/Rail";
+import { SidePanel } from "./shell/SidePanel";
+import { TopBar } from "./shell/TopBar";
 import { useAsync } from "./useAsync";
-import { WindowControls, appWindow } from "./WindowControls";
-import { Brand } from "./Brand";
+import { appWindow } from "./WindowControls";
 
 const SIDE_KEY = "paperz.translationSide";
 const windowActions = appWindow();
@@ -16,8 +21,15 @@ function savedSide(): Side {
   return localStorage.getItem(SIDE_KEY) === "left" ? "left" : "right";
 }
 
+const PANEL_TITLE: Record<PanelId, string> = {
+  library: "shell.library",
+  contents: "shell.contents",
+  files: "shell.files",
+};
+
 export function App() {
   const { t } = useTranslation();
+  const [shell, setShell] = useState<ShellState>(() => loadShell());
   const [papers, reloadPapers] = useAsync(listPapers, "papers");
   const [docId, setDocId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -25,6 +37,29 @@ export function App() {
   const [imports, setImports] = useState(0);
   const [chosenSection, setChosenSection] = useState<string | null>(null);
   const [side, setSide] = useState<Side>(savedSide);
+
+  useEffect(() => saveShell(shell), [shell]);
+
+  const update = useCallback(
+    (change: Partial<ShellState>) => setShell((s) => ({ ...s, ...change })),
+    [],
+  );
+  const togglePanel = useCallback(() => setShell((s) => ({ ...s, panelOpen: !s.panelOpen })), []);
+
+  // Ctrl/Cmd+B toggles the side panel; Escape closes Add paper. The Layout menu handles its
+  // own Escape first and stops it, so one press closes only the menu.
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        togglePanel();
+      } else if (e.key === "Escape") {
+        setAdding(false);
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [togglePanel]);
 
   const [overview] = useAsync<PaperOverview | null>(
     () => (docId ? paperOverview(docId) : Promise.resolve(null)),
@@ -54,6 +89,8 @@ export function App() {
     reloadPapers();
     setImports((n) => n + 1);
   };
+  const setMode = (mode: Mode) => update({ mode, panel: panelForMode(shell.panel, mode) });
+
   const source = overview.status === "done" ? overview.value?.source.kind : undefined;
   const paperOverviewState =
     overview.status === "done"
@@ -62,63 +99,110 @@ export function App() {
         : undefined
       : overview;
 
+  const reading = shell.mode === "read";
+  const original = t("reader.original");
+  const translation = t("reader.translation");
+  const paneNames: [string, string] = reading
+    ? side === "right"
+      ? [original, translation]
+      : [translation, original]
+    : [t("write.editor"), t("write.pdf")];
+  const title = !reading
+    ? ""
+    : adding
+      ? t("add.title")
+      : overview.status === "done" && overview.value
+        ? overview.value.title
+        : "";
+  const pdfTag = reading && !adding && (source === "pdf_basic" || source === "pdf_full") && (
+    <span className="tag" title={t("topbar.pdfHint")}>
+      {t("topbar.pdf")}
+    </span>
+  );
+
+  const panelBody = () => {
+    switch (shell.panel) {
+      case "library":
+        return (
+          <LibraryPanel
+            papers={papers}
+            selected={docId}
+            onSelect={openPaper}
+            onAdd={() => setAdding(true)}
+            adding={adding}
+          />
+        );
+      case "contents":
+        return (
+          <ContentsPanel
+            overview={docId ? paperOverviewState : undefined}
+            section={sectionId}
+            onSection={(id) => {
+              setAdding(false);
+              setChosenSection(id);
+            }}
+          />
+        );
+      case "files":
+        return <p className="muted">{t("write.noProject")}</p>;
+    }
+  };
+
   return (
     <div className="app">
-      {/* The window has no title bar: this bar moves it (drag) and zooms it (double-click). */}
-      <header className="topbar" data-tauri-drag-region>
-        <Brand />
-        <span className="topbar-title" data-tauri-drag-region>
-          {adding
-            ? t("add.title")
-            : overview.status === "done" && overview.value
-              ? overview.value.title
-              : ""}
-        </span>
-        {!adding && (source === "pdf_basic" || source === "pdf_full") && (
-          <span className="tag" title={t("topbar.pdfHint")}>
-            {t("topbar.pdf")}
-          </span>
-        )}
-        {docId && !adding && (
-          <button type="button" className="btn" onClick={swap} title={t("topbar.swapHint")}>
-            ⇄ {t("topbar.swap")}
-          </button>
-        )}
-        <WindowControls actions={windowActions} />
-      </header>
+      <TopBar
+        title={title}
+        mode={shell.mode}
+        onMode={setMode}
+        panelOpen={shell.panelOpen}
+        onTogglePanel={togglePanel}
+        layout={shell.layout}
+        onLayout={(layout: Layout) => update({ layout })}
+        paneNames={paneNames}
+        onSwap={reading ? swap : undefined}
+        tag={pdfTag}
+        windowActions={windowActions}
+      />
       <div className="workspace">
-        <Sidebar
-          papers={papers}
-          selected={docId}
-          onSelect={openPaper}
-          overview={docId ? paperOverviewState : undefined}
-          section={sectionId}
-          onSection={(id) => {
-            setAdding(false);
-            setChosenSection(id);
-          }}
-          onAdd={() => setAdding(true)}
-          adding={adding}
+        <Rail
+          mode={shell.mode}
+          panel={shell.panel}
+          panelOpen={shell.panelOpen}
+          onPanel={(id) => update(railClick(shell, id))}
         />
+        {shell.panelOpen && (
+          <SidePanel
+            title={t(PANEL_TITLE[shell.panel])}
+            width={shell.panelWidth}
+            onWidth={(px) => update({ panelWidth: clampPanelWidth(px) })}
+          >
+            {panelBody()}
+          </SidePanel>
+        )}
         <main className="reader">
-          {adding && (
+          {!reading && <p className="muted center">{t("write.noProject")}</p>}
+          {reading && adding && (
             <AddPaper
               importers={{ arxiv: importArxiv, pdf: importPdf, pickPdf }}
               onImported={imported}
               onOpen={openPaper}
             />
           )}
-          {!adding && docId === null && <p className="muted center">{t("main.pickPaper")}</p>}
-          {!adding && view.status === "failed" && <p className="muted center">{view.message}</p>}
-          {!adding && view.status === "done" && view.value && (
+          {reading && !adding && docId === null && (
+            <p className="muted center">{t("main.pickPaper")}</p>
+          )}
+          {reading && !adding && view.status === "failed" && (
+            <p className="muted center">{view.message}</p>
+          )}
+          {reading && !adding && view.status === "done" && view.value && (
             <Reader
               key={view.value.section_id}
               view={view.value}
               summary={sections.find((s) => s.id === sectionId)}
               translationSide={side}
-              layout="both"
-              split={50}
-              onSplit={() => {}}
+              layout={shell.layout}
+              split={shell.split.read}
+              onSplit={(pct) => update({ split: { ...shell.split, read: clampSplit(pct) } })}
               onSwap={swap}
             />
           )}

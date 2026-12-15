@@ -1,19 +1,14 @@
 {
   "sidebar": {
-    "library": "Thư viện",
     "empty": "Chưa có paper nào.",
     "progress": "{{done}}/{{total}} đoạn đã dịch",
     "loadFailed": "Không đọc được thư viện: {{message}}",
-    "contents": "Mục lục",
-    "untitled": "(Không tên)",
-    "add": "+ Thêm paper"
+    "untitled": "(Không tên)"
   },
   "main": {
     "pickPaper": "Chọn một paper ở cột trái để đọc."
   },
   "topbar": {
-    "swap": "Đổi bên",
-    "swapHint": "Chuyển bản dịch sang bên kia",
     "pdf": "PDF",
     "pdfHint": "Paper này được đọc từ PDF: bố cục và công thức có thể chưa chuẩn."
   },
@@ -72,5 +67,13 @@
     "files": "Tệp của dự án",
     "resizePanel": "Đổi độ rộng bảng bên",
     "resizePanes": "Đổi tỉ lệ hai bên"
+  },
+  "contents": {
+    "progress": "{{done}}/{{total}}"
+  },
+  "write": {
+    "noProject": "Chưa có dự án LaTeX nào.",
+    "editor": "Trình soạn",
+    "pdf": "PDF"
   }
 }
