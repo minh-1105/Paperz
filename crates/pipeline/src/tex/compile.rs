@@ -92,6 +92,17 @@ pub async fn compile(
     let build = req.project_dir.join(BUILD_DIR);
     fs::create_dir_all(&build)?;
     mirror_folders(&req.project_dir, &build)?;
+    // A log or `.bcf` left by an earlier compile would be read as this one's: old errors,
+    // or Biber run for a project that no longer uses biblatex. The last PDF is kept, so
+    // the preview has something to show while this compile runs.
+    for ext in [".log", ".bcf"] {
+        let mut name = stem.clone();
+        name.push(ext);
+        match fs::remove_file(build.join(name)) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e.into()),
+            _ => {}
+        }
+    }
 
     let mut run = Run {
         tex,

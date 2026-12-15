@@ -377,3 +377,25 @@ async fn real_xelatex_vietnamese() {
     assert!(out.ran.iter().any(|r| r == "bibtex"));
     assert!(!out.messages.iter().any(|m| m.severity == Severity::Error));
 }
+
+#[tokio::test]
+async fn stale_outputs_of_an_earlier_compile_are_ignored() {
+    // The engine writes a PDF but no log; biblatex is no longer used, so no `.bcf`.
+    let s = Setup::new(
+        &["pdflatex"],
+        json!({"pdflatex": [{"write": {"main.pdf": "%PDF"}}]}),
+        "paper",
+    );
+    let build = s.project.join(BUILD_DIR);
+    ok(fs::create_dir_all(&build));
+    ok(fs::write(build.join("main.bcf"), "<bcf/>"));
+    ok(fs::write(
+        build.join("main.log"),
+        "./main.tex:3: Undefined control sequence.\n",
+    ));
+
+    let out = s.compile().await;
+    assert_eq!(ran(&out), ["pdflatex"]);
+    assert!(out.messages.is_empty(), "{:?}", out.messages);
+    assert!(matches!(out.status, CompileStatus::Success));
+}
