@@ -17,7 +17,7 @@ A desktop app (Tauri + Rust) for reading, translating (English → Vietnamese) a
 | `crates/core` | Schema, arXiv/LaTeX import, placeholders, glossary, DB, cache | Rust |
 | `crates/llm` | LLM gateway, prompt templates (`prompts/*.md`) | Rust |
 | `crates/agents` | Translator, Reviewer, Terminology, orchestrator | Rust |
-| `crates/pipeline` | Import → translate → save, over core + agents (`paperz-pipeline`) | Rust |
+| `crates/pipeline` | Import → translate → save, over core + agents (`paperz-pipeline`); TeX compile and bundled fonts for LaTeX projects (`tex`) | Rust |
 | `crates/mcp-server` | MCP server binary | Rust |
 | `src-tauri` | App shell, Tauri commands, sidecar management | Rust |
 | `ui` | User interface | TypeScript/React |
@@ -49,6 +49,7 @@ cargo run -p mcp-server -- set-model <draft|careful> <provider>::<model> --data-
 cargo run -p mcp-server -- show-config --data-dir <dir>  # models in use, and which keys are set
 PAPERZ_TEST_MODEL=<provider>::<model> cargo test -p paperz-llm --test gateway -- --ignored  # manual check of a real LLM
 cargo test -p paperz-pipeline --test pdf -- --ignored  # import a PDF with the real Python sidecar (needs uv)
+cargo test -p paperz-pipeline --test tex_compile -- --ignored  # compile with the real TeX (MiKTeX or TeX Live, XeLaTeX + BibTeX)
 cargo run -p paperz-pipeline --example import_pdf -- <data-dir> <file.pdf>...  # manual check on real PDFs
 cargo run -p paperz-core --example import_arxiv -- <data-dir> <arxiv-id>...  # manual check on real papers (uses the network)
 ```

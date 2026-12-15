@@ -21,7 +21,7 @@ Import arXiv ID / PDF → parse content → translate paragraph by paragraph →
 ```
 
 ### Out of MVP scope
-- Paper-writing assistance (style editing, citation insertion): phase 2.
+- Paper-writing assistance (style editing, citation insertion): phase 2. Writing and compiling LaTeX projects (Overleaf-style, offline with the installed TeX) is part of the UI phase; see the workspace spec.
 - Advanced PDF parsing (formulas, complex layouts, scanned documents): phase 2.
 - Cloud sync and multi-user collaboration: not planned.
 
@@ -250,6 +250,14 @@ A term counts as introduced once it occurs in any earlier heading or block of th
 
 `config` reads which LLM to use: the `settings` rows `llm.model.draft`, `llm.model.careful` (both `<provider>::<model>`, no default) and `llm.ollama.base_url`. `config::pipeline_for(library, keys, mode)` builds the pipeline for a mode. In careful mode the same model also runs the Reviewer.
 
+#### LaTeX writing: TeX compile and bundled fonts (`paperz_pipeline::tex`)
+PaperZ compiles a user's LaTeX project with the TeX installed on the machine (MiKTeX or TeX Live), offline, without `latexmk` (MiKTeX has no Perl). The code lives in `paperz-pipeline`, not `core`, because killing a compile's process tree needs `process-wrap` (Rust 1.88; `core` stays at 1.85). Spec: `docs/superpowers/specs/2026-12-15-workspace-and-latex-design.md`.
+- `tex::discover`: `discover()` looks in `PATH`, then the usual install folders (`%LOCALAPPDATA%\Programs\MiKTeX\miktex\bin\x64`, `C:\Program Files\MiKTeX\…`, `C:\texlive\<year>\bin\windows`, `/usr/local/texlive/<year>/bin/x86_64-linux`, `/Library/TeX/texbin`), and reads the distribution and version from `pdflatex --version` (10 s timeout). Returns `TexInstall { bin_dir, distribution, version }` or `None`.
+- `tex::args`: engine flags per distribution, always: `-interaction=nonstopmode -synctex=1 -output-directory=<project>/.paperz/build`, file:line errors, shell escape off, log lines of 10,000 characters (MiKTeX `-c-style-errors -disable-write18 -max-print-line=10000`; TeX Live `-file-line-error -no-shell-escape`, env `max_print_line=10000`).
+- `tex::compile::compile(tex, req)`: engine → `biber` (a `.bcf` was written) or `bibtex` (the `.aux` has `\bibdata`, cwd = build folder, `BIBINPUTS=<project>`) → engine, then the engine again while the log asks for a rerun, at most 4 engine passes; it stops at the first pass whose log has an error. Output only in `<project>/.paperz/build/` (project subfolders are mirrored there first, for `\include`). Every program runs in a job object (Windows) or process group (Unix) without a console window, arguments passed one by one, never through a shell. One timeout covers the whole compile; on timeout, or when the future is dropped, the whole process tree is killed. Result: `CompileOutcome { status: success | failed | timed_out, pdf, synctex, messages, log, engine_passes, ran, millis }`; a missing program is `CompileError::ToolMissing`.
+- `tex::log`: `parse_log` turns the `.log` into `LogMessage { severity: error | warning | info, file, line, message }` (file:line errors, `!` errors with the line from `l.N`, LaTeX and package warnings, over/underfull boxes); `needs_rerun` spots label/reference/outline reruns, not Biber requests.
+- `tex::fonts`: Noto Serif Regular/Bold/Italic/BoldItalic (static TTF, SIL OFL 1.1, about 3 MB) and `OFL.txt` are embedded; `install_fonts(project)` writes them into `<project>/fonts/` and `FONTSPEC_PREAMBLE` loads them by path, so a Vietnamese project compiles with XeLaTeX without a system font.
+
 ### 6.4 `crates/mcp-server`
 See section 8. Run as `mcp-server --data-dir <dir>` (or with `PAPERZ_DATA_DIR`); `<dir>` is the app data directory of section 9. `--pdf-parser <program>` names the PDF sidecar; without it, arXiv papers that have only a PDF cannot be imported. Logs go to stderr; crates that see API keys or paper text (`genai`, `reqwest`, `hyper`, `h2`) are silenced whatever `RUST_LOG` says.
 
@@ -358,6 +366,7 @@ Main tables (`crates/core/migrations/`): `papers`, `blocks` (one row per block p
 - **No PyMuPDF** (AGPL). Use pypdfium2 (Apache-2.0/BSD).
 - Marker and MinerU have separate terms for code and model weights. They must be checked before release, and used only as optional add-on downloads.
 - Sample papers in `tests/fixtures` must have a license that permits redistribution (e.g. CC-BY).
+- Fonts shipped with the app or written into projects (Inter, Noto Serif, DM Sans) are SIL OFL 1.1; their licence files go with them.
 
 ---
 
@@ -391,6 +400,6 @@ Main tables (`crates/core/migrations/`): `papers`, `blocks` (one row per block p
 | **0. Foundation** | Workspace, schema + JSON Schema, SQLite migrations, CI (fmt, clippy, test) |
 | **1. Core + MCP** | arXiv LaTeX import, placeholders, Translator (draft), cache, `mcp-server`, trial with Claude Desktop |
 | **2. PDF basic** | pdf-parser sidecar (basic), MCP client in Rust |
-| **3. UI** | Bilingual reader, editor, glossary, model/API key settings |
+| **3. UI** | Bilingual reader, editor, glossary, model/API key settings; LaTeX writing: projects, editor, compile with the installed TeX, PDF preview, a LaTeX project generated from a translated paper |
 | **4. Quality** | Reviewer, Terminology, careful mode, export |
 | **5. Advanced** | Full PDF, Writing assistant, search/RAG |

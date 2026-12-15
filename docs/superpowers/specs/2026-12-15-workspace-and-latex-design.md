@@ -221,7 +221,7 @@ With shell escape off, generated text cannot run programs. A paper's equation ma
 | Part | Place |
 |---|---|
 | Projects (create, list, file ops with path guard, `project.json`) | `crates/core/src/writing/project.rs` |
-| TeX discovery, compile runner, timeout, log parser | `crates/core/src/writing/{tex,compile,log}.rs` (spawns local processes only, no network) |
+| TeX discovery, compile runner, timeout, log parser, bundled fonts | `crates/pipeline/src/tex/{discover,args,compile,log,fonts}.rs` (built). In `paperz-pipeline`, not `core`, because `process-wrap` (kills the process tree) needs Rust 1.88. Local processes only, no network. One timeout covers the whole compile |
 | SyncTeX calls | `crates/core/src/writing/synctex.rs` |
 | LaTeX generator | `crates/core/src/export/latex.rs` (beside the Markdown export) |
 | Tauri commands | `src-tauri/src/commands/writing.rs`, thin |
