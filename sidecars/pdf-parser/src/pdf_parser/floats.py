@@ -54,7 +54,10 @@ def take_floats(page: Page, lines: list[Line], body: Metrics) -> list[Item]:
             region = _figure_box(page, caption, others, caption_lines, regions, body)
             found.picture = region
         else:
-            region = _table_box(page, caption, others, body)
+            # A table without rules may be a drawing (an included PDF): take its text.
+            region = _table_box(page, caption, others, body) or _figure_box(
+                page, caption, others, caption_lines, regions, body, below_first=True
+            )
             if region:
                 rows = (x for x in others if region.holds_center_of(x.box))
                 found.rows = table_rows([cell for row in rows for cell in split_cells(row)])
@@ -174,19 +177,31 @@ def _captions(page: Page, lines: list[Line], body: Metrics) -> list[Caption]:
             index += 1
             continue
         caption = [lines[index]]
+        # A label alone on its line (`TABLE II`) is centred over a wider title.
+        bare = match.end() >= len(lines[index].text.rstrip())
         for line in lines[index + 1 :]:
             last = caption[-1]
+            start = caption[1] if bare and len(caption) > 1 else caption[0]
+            # ...often in small capitals, which are smaller than the label.
+            title = (
+                bare
+                and abs(_centre(line.box) - _centre(caption[0].box)) < 2 * caption[0].size
+                and 0.7 * caption[0].size < line.size < 1.2 * caption[0].size
+            )
             if (
                 line.column != last.column
                 or not 0 < line.base - last.base < 1.45 * last.size
-                or abs(line.size - last.size) > 0.3
-                or line.box.x0 > last.box.x1
-                or line.box.x0 < caption[0].box.x0 - 2 * last.size
+                or (abs(line.size - last.size) > 0.3 and not title)
+                or (line.box.x0 > last.box.x1 and not title)
+                or (line.box.x0 < start.box.x0 - 2 * last.size and not title)
                 or ruled_off(last, line)
                 or CAPTION.match(line.text)
             ):
                 break
             caption.append(line)
+        if bare and len(caption) == 1:  # A label with no title: not a caption.
+            index += 1
+            continue
         captions.append(("table" if match[1].lower().startswith("tab") else "figure", caption))
         index += len(caption)
     return captions
@@ -199,8 +214,10 @@ def _figure_box(
     captions: list[Line],
     taken: list[Box],
     body: Metrics,
+    below_first: bool = False,
 ) -> Box | None:
-    """The drawings between the caption and the text above it (or else below it)."""
+    """The drawings between the caption and the text above it (or else below it). A table's
+    caption is usually above it, so `below_first` looks below first."""
     top, bottom = caption[0].box.top, caption[-1].box.bottom
     left, right = caption[0].left, caption[0].right
     near = [x for x in lines if _overlap(x.box, left, right)]
@@ -208,7 +225,8 @@ def _figure_box(
     walls += [x for x in captions if x not in caption and _overlap(x.box, left, right)]
     above = max((w.box.bottom for w in walls if w.box.bottom <= top + 1), default=0)
     below = min((w.box.top for w in walls if w.box.top >= bottom - 1), default=page.height)
-    for low, high in ((above, top), (bottom, below)):
+    sides = [(above, top), (bottom, below)]
+    for low, high in reversed(sides) if below_first else sides:
         graphics = [
             g
             for g in page.graphics
@@ -224,11 +242,13 @@ def _figure_box(
         for line in near:
             if low <= line.box.top and line.box.bottom <= high + 1:
                 box = box.union(line.box)
-        # A clipped drawing can report bounds far beyond what is visible.
+        # A clipped drawing can report bounds far beyond what is visible. A table drawing
+        # can be wider than its caption's column, so it is only kept on the page.
+        x0, x1 = (0, page.width) if below_first else (left - 20, right + 20)
         return Box(
-            max(box.x0, left - 20),
+            max(box.x0, x0),
             max(box.top, low),
-            min(box.x1, right + 20),
+            min(box.x1, x1),
             min(box.bottom, high),
         )
     return None
@@ -365,6 +385,10 @@ def _take_equations(page: Page, items: list[Item], body: Metrics) -> None:
         )
         text = " ".join(line.text for line in inside)
         _replace(items, inside, Float("equation", page.number, picture=picture, text=text))
+
+
+def _centre(box: Box) -> float:
+    return (box.x0 + box.x1) / 2
 
 
 def _bounds(lines: list[Line]) -> Box:

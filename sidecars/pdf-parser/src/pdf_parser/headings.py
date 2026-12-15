@@ -4,7 +4,12 @@ import re
 
 from .layout import Line
 
-CAPTION = re.compile(r"^(Figure|Fig\.?|Table|Tab\.?)\s*([A-Z]?\.?\d+(?:\.\d+)*)\s*[.:|]\s*", re.I)
+# `Table 1:`, `Fig. 2.`, and IEEE's `TABLE IV` alone on its line, the title on the next.
+CAPTION = re.compile(
+    r"^(Figure|Fig\.?|Table|Tab\.?)\s*"
+    r"(?:([A-Z]?\.?\d+(?:\.\d+)*)\s*[.:|]\s*|([IVXL]{1,6})(?:\s*[.:|]\s*|\s*$))",
+    re.I,
+)
 NUMBERED = re.compile(
     r"^(\d{1,2}(?:\.\d{1,2}){0,3}|[A-Z](?:\.\d{1,2}){0,3}|[IVX]{1,5})\.?\s+(\S.*)"
 )

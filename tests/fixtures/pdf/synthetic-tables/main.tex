@@ -1,0 +1,45 @@
+% Synthetic paper written for this repo (CC0-1.0). Two kinds of table the PDF parser must read:
+% an IEEE-style label alone on its line with a centred title under it, and a table that is an
+% included drawing with no rules. Build: pdflatex table-drawing.tex && pdflatex main.tex
+\documentclass{article}
+\usepackage{graphicx}
+\pagestyle{empty}
+\begin{document}
+\title{Reading Tables from Synthetic Papers}
+\author{A. Writer}
+\date{}
+\maketitle
+
+\section{Introduction}
+Tables in papers come in many shapes. Some styles put a short label such as the one below on a
+line of its own and the title under it in small capitals, while other papers include a table
+that was made elsewhere as a picture, so that no rule of it is drawn on the page itself. A
+parser that only looks for rules next to a caption finds neither of them, and their cells end up
+as short paragraphs of numbers in the running text, which is of no use to a reader.
+
+\begin{center}
+{\footnotesize TABLE I}\\[-3pt]
+{\scriptsize ATTACK RESULTS ACROSS TIERS (MEAN OF THREE RUNS)}\\[4pt]
+\begin{tabular}{lcc}
+\hline
+Attack & Tier & Rate \\
+\hline
+Poisoning & T0 & 100.0 \\
+Hijacking & T1 & 49.1 \\
+\hline
+\end{tabular}
+\end{center}
+
+\section{Results}
+The guarded agent is slower than the baseline but much more accurate on the tasks we tried, as
+the table below shows. We ran every task three times and report the mean of the three runs; the
+spread between runs was small for both agents, so we leave it out of the table for brevity.
+
+\begin{table}[h]
+\centering
+Table 2: Latency and accuracy of the two agents.\par\medskip
+\includegraphics{table-drawing.pdf}
+\end{table}
+
+The cost of the guard is mostly in the extra queries it makes, which we discuss next.
+\end{document}
