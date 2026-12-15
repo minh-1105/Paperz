@@ -60,7 +60,7 @@
 
 ### Task 3: UI: the glossary panel
 
-**Files:** `ui/src/read/useGlossary.ts`, `ui/src/panels/GlossaryPanel.tsx` (+ test), `ui/src/settingsErrors.ts` (moved from App: `needsSettings`, `settingsError`), `ui/src/shell/layout.ts` (+ test), `ui/src/shell/Rail.tsx` (+ test), `ui/src/shell/icons.tsx`, `ui/src/App.tsx` (+ test), locales, CSS.
+**Files:** `ui/src/panels/useGlossary.ts`, `ui/src/panels/GlossaryPanel.tsx` (+ test), `ui/src/settingsErrors.ts` (moved from App: `needsSettings`, `settingsError`), `ui/src/shell/layout.ts` (+ test), `ui/src/shell/Rail.tsx` (+ test), `ui/src/shell/icons.tsx`, `ui/src/App.tsx` (+ test), locales, CSS.
 
 **Interfaces:**
 - `PanelId` gains `"search" | "glossary"`, kept in both modes. Rail order (prototype): Library, Contents/Files, Search, Glossary, Set aside (read). `badges.glossary` = pending count.

@@ -68,7 +68,9 @@
     "resizePanel": "Resize side panel",
     "resizePanes": "Resize panes",
     "setAside": "Set-aside translations",
-    "counted": "{{label}} ({{count}})"
+    "counted": "{{label}} ({{count}})",
+    "search": "Search",
+    "glossary": "Glossary"
   },
   "contents": {
     "progress": "{{done}}/{{total}}"
@@ -156,5 +158,38 @@
     "pick": "Pick the block to put this translation on.",
     "pickCancel": "Cancel",
     "replaceHuman": "This block has a translation you wrote. Replace it with the set-aside one?"
+  },
+  "glossary": {
+    "pending": "{{count}} pending",
+    "source": "English",
+    "target": "Vietnamese",
+    "keepEnglish": "Keep in English",
+    "add": "Add",
+    "kept": "kept in English",
+    "byAgent": "proposed by the Terminology agent",
+    "byClient": "proposed by {{name}}",
+    "approve": "Approve",
+    "reject": "Reject",
+    "delete": "Delete",
+    "approved": "Approved",
+    "rejected": "Rejected",
+    "empty": "No terms yet.",
+    "loadFailed": "Could not read the glossary: {{message}}",
+    "alreadyApproved": "This term already has an approved entry.",
+    "invalid": "Give the English term, and a translation unless it is kept in English.",
+    "failed": "Could not do that: {{message}}",
+    "propose": "Propose terms for this section",
+    "proposing": "Reading {{done}}/{{total}}",
+    "proposed": "Proposed {{count}} terms.",
+    "proposeFailed": "Could not propose terms: {{message}}",
+    "agentNote": "The agent only proposes. A term enters the glossary once you approve it."
+  },
+  "search": {
+    "placeholder": "Search the library…",
+    "label": "Search the library",
+    "results": "{{count}} results",
+    "shown": "{{count}} results, first {{shown}} shown",
+    "none": "Nothing found.",
+    "failed": "Search failed: {{message}}"
   }
 }

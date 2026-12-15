@@ -132,4 +132,14 @@ describe("saveShell", () => {
     fake.setItem("paperz.shell", JSON.stringify({ mode: "write", panel: "setAside" }));
     expect(loadShell(fake).panel).toBe("files");
   });
+
+  it("keeps Search and Glossary in both modes", () => {
+    for (const panel of ["search", "glossary"] as const) {
+      expect(panelForMode(panel, "read")).toBe(panel);
+      expect(panelForMode(panel, "write")).toBe(panel);
+      const storage = new MemoryStorage();
+      storage.setItem("paperz.shell", JSON.stringify({ mode: "write", panel }));
+      expect(loadShell(storage).panel).toBe(panel);
+    }
+  });
 });

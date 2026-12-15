@@ -72,4 +72,18 @@ describe("Rail", () => {
     );
     expect(screen.queryByRole("button", { name: /gác lại/ })).toBeNull();
   });
+
+  it("has Search and Glossary in both modes, Glossary with the pending count", () => {
+    const { rerender } = render(
+      <Rail mode="read" panel="contents" panelOpen onPanel={() => {}} badges={{ glossary: 3 }} {...settings} />,
+    );
+    expect(screen.getByRole("button", { name: "Tìm kiếm" })).toBeTruthy();
+    const glossary = screen.getByRole("button", { name: "Thuật ngữ (3)" });
+    expect(glossary.querySelector(".badge")?.textContent).toBe("3");
+    rerender(
+      <Rail mode="write" panel="files" panelOpen onPanel={() => {}} badges={{ glossary: 3 }} {...settings} />,
+    );
+    expect(screen.getByRole("button", { name: "Tìm kiếm" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Thuật ngữ (3)" })).toBeTruthy();
+  });
 });

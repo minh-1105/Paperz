@@ -14,9 +14,28 @@ export type IconName =
   | "plus"
   | "settings"
   | "aside"
-  | "undo";
+  | "undo"
+  | "search"
+  | "glossary"
+  | "check"
+  | "x";
 
 const PATHS: Record<IconName, React.ReactNode> = {
+  search: (
+    <>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="m20 20-4.3-4.3" />
+    </>
+  ),
+  glossary: (
+    <>
+      <path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z" />
+      <path d="M5 17a3 3 0 0 1 3-3h11" />
+      <path d="m9 11 2-5 2 5M9.7 9.4h2.6" />
+    </>
+  ),
+  check: <path d="m5 12 5 5 9-10" />,
+  x: <path d="M6 6l12 12M18 6 6 18" />,
   aside: (
     <>
       <rect x="3" y="4" width="18" height="5" rx="1" />

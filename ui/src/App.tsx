@@ -17,6 +17,12 @@ import {
   setAsideList,
   reuseDraft,
   dropSetAside,
+  glossaryTerms,
+  addTerm,
+  approveTerm,
+  rejectTerm,
+  deleteTerm,
+  proposeSectionTerms,
   type TranslateOptions,
 } from "./api/commands";
 import { AddPaper, pickPdf } from "./AddPaper";
@@ -26,6 +32,9 @@ import { applySave, startEdit, type EditTarget } from "./read/editing";
 import { LibraryPanel } from "./read/LibraryPanel";
 import { OverwriteBar } from "./read/OverwriteBar";
 import { SetAsidePanel } from "./read/SetAsidePanel";
+import { GlossaryPanel } from "./panels/GlossaryPanel";
+import { useGlossary, type GlossaryApi } from "./panels/useGlossary";
+import { needsSettings, settingsMessage } from "./settingsErrors";
 import { TranslateActions, savedMode } from "./read/TranslateActions";
 import {
   applyEvent,
@@ -55,25 +64,23 @@ const PANEL_TITLE: Record<PanelId, string> = {
   library: "shell.library",
   contents: "shell.contents",
   files: "shell.files",
+  search: "shell.search",
+  glossary: "shell.glossary",
   setAside: "aside.title",
 };
 
-/** A missing setting reported by `translate_section`, which Settings can fix. */
-function needsSettings(error: string): boolean {
-  return error.startsWith("model_not_set:") || error.startsWith("missing_key:");
-}
+const GLOSSARY_API: GlossaryApi = {
+  list: glossaryTerms,
+  add: addTerm,
+  approve: approveTerm,
+  reject: rejectTerm,
+  remove: deleteTerm,
+  propose: proposeSectionTerms,
+};
 
 /** A failed translation, in the user's language: missing settings come as codes. */
 function translateError(error: string, t: TFunction): string {
-  const [code, value = ""] = error.split(":", 2);
-  if (code === "model_not_set") {
-    return t("translate.modelNotSet", {
-      mode: t(value === "careful" ? "translate.careful" : "translate.draft"),
-      key: value,
-    });
-  }
-  if (code === "missing_key") return t("translate.missingKey", { provider: value });
-  return t("translate.stopped", { message: error });
+  return settingsMessage(error, t) ?? t("translate.stopped", { message: error });
 }
 
 export function App() {
@@ -152,6 +159,7 @@ export function App() {
     `aside:${docId}:${imports}:${asideVersion}`,
   );
   const asideCount = asides.status === "done" ? asides.value.length : 0;
+  const glossary = useGlossary(GLOSSARY_API);
 
   const swap = () => {
     const next: Side = side === "right" ? "left" : "right";
@@ -345,6 +353,16 @@ export function App() {
         );
       case "files":
         return <p className="muted">{t("write.noProject")}</p>;
+      case "search":
+        return null;
+      case "glossary":
+        return (
+          <GlossaryPanel
+            glossary={glossary}
+            at={reading && docId && sectionId && !screen ? { docId, sectionId } : null}
+            onOpenSettings={() => setScreen("settings")}
+          />
+        );
       case "setAside":
         return docId ? (
           <SetAsidePanel entries={asides} onReuse={startReuse} onDrop={dropAside} />
@@ -376,13 +394,18 @@ export function App() {
           panel={shell.panel}
           panelOpen={shell.panelOpen}
           onPanel={(id) => update(railClick(shell, id))}
-          badges={{ setAside: asideCount }}
+          badges={{ setAside: asideCount, glossary: glossary.pending }}
           settingsOpen={screen === "settings"}
           onSettings={() => setScreen((s) => (s === "settings" ? null : "settings"))}
         />
         {shell.panelOpen && (
           <SidePanel
             title={t(PANEL_TITLE[shell.panel])}
+            tools={
+              shell.panel === "glossary" && glossary.pending > 0 ? (
+                <span className="side-meta">{t("glossary.pending", { count: glossary.pending })}</span>
+              ) : undefined
+            }
             width={shell.panelWidth}
             onWidth={(px) => update({ panelWidth: clampPanelWidth(px) })}
           >

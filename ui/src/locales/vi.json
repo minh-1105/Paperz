@@ -68,7 +68,9 @@
     "resizePanel": "Đổi độ rộng bảng bên",
     "resizePanes": "Đổi tỉ lệ hai bên",
     "setAside": "Bản dịch bị gác lại",
-    "counted": "{{label}} ({{count}})"
+    "counted": "{{label}} ({{count}})",
+    "search": "Tìm kiếm",
+    "glossary": "Thuật ngữ"
   },
   "contents": {
     "progress": "{{done}}/{{total}}"
@@ -156,5 +158,38 @@
     "pick": "Chọn khối để đặt bản dịch này vào.",
     "pickCancel": "Huỷ",
     "replaceHuman": "Khối này có bản dịch bạn đã sửa. Thay bằng bản bị gác lại?"
+  },
+  "glossary": {
+    "pending": "{{count}} chờ duyệt",
+    "source": "Tiếng Anh",
+    "target": "Tiếng Việt",
+    "keepEnglish": "Giữ tiếng Anh",
+    "add": "Thêm",
+    "kept": "giữ tiếng Anh",
+    "byAgent": "đề xuất bởi tác tử Thuật ngữ",
+    "byClient": "đề xuất bởi {{name}}",
+    "approve": "Duyệt",
+    "reject": "Bỏ",
+    "delete": "Xoá",
+    "approved": "Đã duyệt",
+    "rejected": "Đã bỏ",
+    "empty": "Chưa có thuật ngữ nào.",
+    "loadFailed": "Không đọc được bảng thuật ngữ: {{message}}",
+    "alreadyApproved": "Đã có bản duyệt cho thuật ngữ này.",
+    "invalid": "Cần thuật ngữ tiếng Anh, và bản dịch nếu không giữ tiếng Anh.",
+    "failed": "Không làm được: {{message}}",
+    "propose": "Đề xuất thuật ngữ cho mục này",
+    "proposing": "Đang đọc {{done}}/{{total}}",
+    "proposed": "Đã đề xuất {{count}} thuật ngữ.",
+    "proposeFailed": "Không đề xuất được: {{message}}",
+    "agentNote": "Tác tử chỉ đề xuất. Thuật ngữ chỉ vào bảng khi bạn duyệt."
+  },
+  "search": {
+    "placeholder": "Tìm trong thư viện…",
+    "label": "Tìm trong thư viện",
+    "results": "{{count}} kết quả",
+    "shown": "{{count}} kết quả, hiện {{shown}} đầu",
+    "none": "Không tìm thấy.",
+    "failed": "Không tìm được: {{message}}"
   }
 }

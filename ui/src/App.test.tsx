@@ -2,7 +2,9 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "./i18n";
 import {
+  approveTerm,
   cancelTranslation,
+  proposeSectionTerms,
   dropSetAside,
   reuseDraft,
   saveTranslation,
@@ -13,6 +15,7 @@ import type {
   PaperSummary,
   SectionView,
   SetAside,
+  StoredTerm,
   TranslateEvent,
 } from "./api/generated";
 import { App } from "./App";
@@ -63,6 +66,18 @@ const view: SectionView = {
 // What the library holds: the translation appears once the mocked command "saves" it.
 let saved: SectionView = view;
 let asides: SetAside[] = [];
+let terms: StoredTerm[] = [];
+const pendingTerm = (id: number, source: string): StoredTerm => ({
+  id,
+  source_term: source,
+  target_term: `${source} (vi)`,
+  keep_english: false,
+  status: "pending",
+  note: null,
+  proposed_by: "agent:terminology",
+  created_at: "2026-12-16T00:00:00Z",
+  updated_at: "2026-12-16T00:00:00Z",
+});
 const oldOne: SetAside = {
   id: 5,
   block_id: "s1.b1",
@@ -97,6 +112,13 @@ vi.mock("./api/commands", () => ({
   setAsideList: () => Promise.resolve(asides),
   reuseDraft: vi.fn(),
   dropSetAside: vi.fn(),
+  glossaryTerms: () => Promise.resolve(terms),
+  addTerm: vi.fn(),
+  approveTerm: vi.fn(),
+  rejectTerm: vi.fn(),
+  deleteTerm: vi.fn(),
+  proposeSectionTerms: vi.fn(),
+  searchLibrary: vi.fn(),
 }));
 
 const savedShell = () => JSON.parse(localStorage.getItem("paperz.shell") ?? "null");
@@ -109,7 +131,10 @@ beforeEach(() => {
   vi.mocked(saveTranslation).mockReset();
   vi.mocked(reuseDraft).mockReset();
   vi.mocked(dropSetAside).mockReset();
+  vi.mocked(approveTerm).mockReset();
+  vi.mocked(proposeSectionTerms).mockReset();
   asides = [];
+  terms = [];
 });
 
 async function openPaper() {
@@ -503,6 +528,56 @@ describe("App", () => {
       expect(screen.queryByText("Chọn khối để đặt bản dịch này vào.")).toBeNull();
       fireEvent.click(row());
       expect(reuseDraft).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("glossary", () => {
+    const openGlossary = async (count: number) => {
+      await openPaper();
+      fireEvent.click(await screen.findByRole("button", { name: `Thuật ngữ (${count})` }));
+    };
+
+    it("the rail counts pending terms; a refused approve shows on the term", async () => {
+      terms = [pendingTerm(2, "dropout")];
+      vi.mocked(approveTerm).mockRejectedValue("already_approved");
+      await openGlossary(1);
+      expect(screen.getByText("1 chờ duyệt")).toBeTruthy();
+      fireEvent.click(await screen.findByRole("button", { name: "Duyệt" }));
+      expect(approveTerm).toHaveBeenCalledWith(2);
+      expect(await screen.findByText("Đã có bản duyệt cho thuật ngữ này.")).toBeTruthy();
+    });
+
+    it("proposes once for the open section, then lists the new terms", async () => {
+      let finish = (): void => {};
+      vi.mocked(proposeSectionTerms).mockImplementation((_doc, _section, onProgress) => {
+        onProgress(0, 1);
+        return new Promise((resolve) => {
+          finish = () => {
+            terms = [pendingTerm(7, "BLEU"), pendingTerm(8, "beam search")];
+            resolve({ proposed: terms, parts: 1, failed_parts: 0 });
+          };
+        });
+      });
+      terms = [pendingTerm(2, "dropout")];
+      await openGlossary(1);
+      fireEvent.click(await screen.findByRole("button", { name: "Đề xuất thuật ngữ cho mục này" }));
+      const busy = await screen.findByRole("button", { name: "Đang đọc 0/1" });
+      fireEvent.click(busy);
+      expect(proposeSectionTerms).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(proposeSectionTerms).mock.calls[0]?.slice(0, 2)).toEqual(["d1", "s1"]);
+      await act(async () => finish());
+      expect(await screen.findByText("Đã đề xuất 2 thuật ngữ.")).toBeTruthy();
+      expect(await screen.findByText("BLEU")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Thuật ngữ (2)" })).toBeTruthy();
+    });
+
+    it("a missing key opens Settings from the message", async () => {
+      vi.mocked(proposeSectionTerms).mockRejectedValue("missing_key:openai");
+      terms = [pendingTerm(2, "dropout")];
+      await openGlossary(1);
+      fireEvent.click(await screen.findByRole("button", { name: "Đề xuất thuật ngữ cho mục này" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Mở Cài đặt" }));
+      expect(await screen.findByRole("heading", { name: "Cài đặt" })).toBeTruthy();
     });
   });
 });

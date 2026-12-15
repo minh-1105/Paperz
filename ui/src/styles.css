@@ -1082,3 +1082,119 @@ button {
   outline: 1px dashed var(--ink);
   outline-offset: -1px;
 }
+
+/* Glossary panel (prototype `gl-item`): pending terms have the full outline; rejected ones are
+   struck through and faded, so status reads by shape. */
+.side-meta {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.term-form {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.term-form input:not([type="checkbox"]) {
+  height: 28px;
+  border: var(--rule);
+  border-radius: 5px;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 12.5px;
+  min-width: 0;
+}
+
+.term-form input:disabled {
+  border-style: dashed;
+  background: var(--paper);
+}
+
+.term-form-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.term-form-row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.mini.solid {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.mini:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.term-item {
+  border: 1px dashed var(--ink);
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+
+.term-item.pending {
+  border-style: solid;
+}
+
+.term-item .t {
+  font-weight: 600;
+}
+
+.term-item .v {
+  font-family: var(--serif);
+}
+
+.term-item .ctx {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 3px;
+}
+
+.term-item .acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.term-item .acts .ctx {
+  margin: 0 auto 0 0;
+}
+
+.term-item.rejected > div:first-child {
+  text-decoration: line-through;
+  opacity: 0.55;
+}
+
+.term-error {
+  margin: 6px 0 0;
+  padding: 5px 8px;
+  border: 1px dashed var(--ink);
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+.term-error p {
+  margin: 0 0 5px;
+}
+
+.propose {
+  margin-top: 8px;
+}
+
+.propose .muted {
+  font-size: 12px;
+  margin: 6px 0 0;
+}

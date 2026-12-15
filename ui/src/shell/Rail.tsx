@@ -15,11 +15,15 @@ const ENTRIES: Record<Mode, { id: PanelId; icon: IconName; label: string }[]> = 
   read: [
     { id: "library", icon: "library", label: "shell.library" },
     { id: "contents", icon: "contents", label: "shell.contents" },
+    { id: "search", icon: "search", label: "shell.search" },
+    { id: "glossary", icon: "glossary", label: "shell.glossary" },
     { id: "setAside", icon: "aside", label: "shell.setAside" },
   ],
   write: [
     { id: "library", icon: "library", label: "shell.library" },
     { id: "files", icon: "files", label: "shell.files" },
+    { id: "search", icon: "search", label: "shell.search" },
+    { id: "glossary", icon: "glossary", label: "shell.glossary" },
   ],
 };
 
@@ -28,7 +32,7 @@ interface Props {
   panel: PanelId;
   panelOpen: boolean;
   onPanel: (panel: PanelId) => void;
-  /** Counts shown on panel icons, such as the translations set aside. */
+  /** Counts shown on panel icons: pending terms, translations set aside. */
   badges?: Partial<Record<PanelId, number>>;
   /** Settings is open in the main area. */
   settingsOpen: boolean;
