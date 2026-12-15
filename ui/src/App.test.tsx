@@ -7,6 +7,8 @@ import {
   proposeSectionTerms,
   searchLibrary,
   newProject,
+  readProjectFile,
+  writeProjectFile,
   dropSetAside,
   reuseDraft,
   saveTranslation,
@@ -22,6 +24,7 @@ import type {
   StoredTerm,
   TranslateEvent,
 } from "./api/generated";
+import { EditorView } from "@codemirror/view";
 import { App } from "./App";
 
 vi.mock("@tauri-apps/api/window", () => ({
@@ -165,6 +168,8 @@ beforeEach(() => {
   vi.mocked(approveTerm).mockReset();
   vi.mocked(proposeSectionTerms).mockReset();
   vi.mocked(searchLibrary).mockReset();
+  vi.mocked(readProjectFile).mockReset().mockResolvedValue("");
+  vi.mocked(writeProjectFile).mockReset().mockResolvedValue();
   asides = [];
   terms = [];
   projects = [];
@@ -649,12 +654,14 @@ describe("App", () => {
       fireEvent.click(screen.getByRole("button", { name: "Thư viện" }));
       fireEvent.click(await screen.findByRole("button", { name: "Luận văn" }));
       expect(savedShell().mode).toBe("write");
-      expect(screen.getByText("Luận văn", { selector: ".topbar *" })).toBeTruthy();
-      expect(JSON.parse(localStorage.getItem("paperz.project") ?? "null")).toEqual({
-        projectId: "luan-van",
-        file: null,
-        open: [],
-      });
+      expect(await screen.findByText("Luận văn", { selector: ".topbar *" })).toBeTruthy();
+      await vi.waitFor(() =>
+        expect(JSON.parse(localStorage.getItem("paperz.project") ?? "null")).toEqual({
+          projectId: "luan-van",
+          file: null,
+          open: [],
+        }),
+      );
     });
 
     it("New project creates one and opens its main file", async () => {
@@ -673,6 +680,38 @@ describe("App", () => {
         projectId: "luan-van",
         file: "main.tex",
       });
+    });
+  });
+
+  describe("writing in a project", () => {
+    it("opens a file from the Files panel, edits it and saves with Ctrl+S", async () => {
+      projects = [thesis];
+      tree = [{ path: "main.tex", kind: "file", size: 5 }];
+      vi.mocked(readProjectFile).mockResolvedValue("\\section{A}");
+      vi.mocked(writeProjectFile).mockResolvedValue();
+      localStorage.setItem(
+        "paperz.shell",
+        JSON.stringify({ mode: "write", panel: "files", panelOpen: true }),
+      );
+      localStorage.setItem(
+        "paperz.project",
+        JSON.stringify({ projectId: "luan-van", file: null, open: [] }),
+      );
+      render(<App />);
+      fireEvent.click(await screen.findByRole("button", { name: "main.tex" }));
+      const content = await vi.waitFor(() => {
+        const el = document.querySelector(".cm-content");
+        if (!el) throw new Error("no editor");
+        return el as HTMLElement;
+      });
+      expect(readProjectFile).toHaveBeenCalledWith("luan-van", "main.tex");
+      const view = EditorView.findFromDOM(content);
+      act(() => view?.dispatch({ changes: { from: view.state.doc.length, insert: " B" } }));
+      expect(await screen.findByRole("img", { name: "chưa lưu" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "A" })).toBeTruthy();
+      fireEvent.keyDown(content, { key: "s", code: "KeyS", ctrlKey: true });
+      expect(writeProjectFile).toHaveBeenCalledWith("luan-van", "main.tex", "\\section{A} B");
+      await vi.waitFor(() => expect(screen.queryByRole("img", { name: "chưa lưu" })).toBeNull());
     });
   });
 });

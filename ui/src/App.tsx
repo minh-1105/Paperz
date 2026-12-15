@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   deleteApiKey,
@@ -29,6 +29,15 @@ import {
   setCompileTimeout,
   listProjects,
   newProject,
+  projectTree,
+  readProjectFile,
+  writeProjectFile,
+  createProjectFile,
+  createProjectDir,
+  renameProjectPath,
+  deleteProjectPath,
+  importProjectFile,
+  pickUpload,
   type TranslateOptions,
 } from "./api/commands";
 import { AddPaper, pickPdf } from "./AddPaper";
@@ -47,7 +56,18 @@ import { SetAsidePanel } from "./read/SetAsidePanel";
 import { GlossaryPanel } from "./panels/GlossaryPanel";
 import { SearchPanel } from "./panels/SearchPanel";
 import { NewProject } from "./write/NewProject";
-import { loadProjectState, saveProjectState, type ProjectState } from "./write/projectState";
+import { EditorPane } from "./write/EditorPane";
+import { outline } from "./write/outline";
+import { ProjectFiles } from "./write/ProjectFiles";
+import {
+  loadProjectState,
+  parentDirs,
+  saveProjectState,
+  toggleDir,
+  type ProjectState,
+} from "./write/projectState";
+import { useOpenFile, type FileApi } from "./write/useOpenFile";
+import { WritePanes } from "./write/WritePanes";
 import { useGlossary, type GlossaryApi } from "./panels/useGlossary";
 import { needsSettings, settingsMessage } from "./settingsErrors";
 import { TranslateActions, savedMode } from "./read/TranslateActions";
@@ -83,6 +103,14 @@ const PANEL_TITLE: Record<PanelId, string> = {
   glossary: "shell.glossary",
   setAside: "aside.title",
 };
+
+const FILE_API: FileApi = { read: readProjectFile, write: writeProjectFile };
+
+/** `path` after `from` was renamed to `to`, if `path` is `from` or inside it. */
+function movedPath(path: string, from: string, to: string): string | null {
+  if (path === from) return to;
+  return path.startsWith(`${from}/`) ? to + path.slice(from.length) : null;
+}
 
 const GLOSSARY_API: GlossaryApi = {
   list: glossaryTerms,
@@ -182,6 +210,21 @@ export function App() {
   const [projects] = useAsync(listProjects, `projects:${projectsVersion}`);
   const projectMeta =
     projects.status === "done" ? projects.value.find((p) => p.id === project.projectId) : undefined;
+  const projectId = project.projectId;
+  const openFile = useOpenFile(FILE_API, projectId, project.file, (file) =>
+    setProject((p) => ({ ...p, file })),
+  );
+  const [treeVersion, setTreeVersion] = useState(0);
+  const [tree] = useAsync(
+    () => (projectId ? projectTree(projectId) : Promise.resolve([])),
+    `tree:${projectId ?? ""}:${treeVersion}`,
+  );
+  const currentText = openFile.current;
+  const fileOutline = useMemo(
+    () => (project.file?.endsWith(".tex") && currentText ? outline(currentText) : []),
+    [project.file, currentText],
+  );
+  const [gotoLine, setGotoLine] = useState<{ line: number; seq: number } | undefined>();
   // A search hit to outline in the reader; cleared when you open another paper or section.
   const [focus, setFocus] = useState<{ blockId: string; seq: number } | null>(null);
 
@@ -197,14 +240,59 @@ export function App() {
     setChosenSection(null);
     setFocus(null);
   };
-  /** Opens a LaTeX project in write mode (keeping its open file if it was open already). */
+  /** Opens a LaTeX project in write mode (keeping its open file if it was open already),
+   *  after saving the file open in the editor. */
   const openProject = (id: string, file: string | null = null) => {
     setScreen(null);
     if (shell.mode !== "write") setMode("write");
-    setProject((p) =>
-      p.projectId === id && file === null ? p : { projectId: id, file, open: [] },
-    );
+    if (project.projectId === id && file === null) return;
+    void openFile.save().then((saved) => {
+      if (!saved) return;
+      setProject({ projectId: id, file, open: file ? parentDirs(file) : [] });
+    });
   };
+  const bumpTree = () => setTreeVersion((n) => n + 1);
+  /** The file panel's actions on the open project. */
+  const fileActions = (id: string) => ({
+    onToggle: (dir: string) => setProject((p) => toggleDir(p, dir)),
+    onOpen: (path: string) => void openFile.open(path),
+    onNewFile: (path: string) =>
+      createProjectFile(id, path).then(() => {
+        bumpTree();
+        void openFile.open(path);
+      }),
+    onNewDir: (path: string) =>
+      createProjectDir(id, path).then(() => {
+        bumpTree();
+        setProject((p) => (p.open.includes(path) ? p : { ...p, open: [...p.open, path] }));
+      }),
+    onUpload: (dir: string) =>
+      pickUpload().then((source) =>
+        source ? importProjectFile(id, source, dir).then(bumpTree) : undefined,
+      ),
+    onRename: (from: string, to: string) => {
+      const moved = project.file ? movedPath(project.file, from, to) : null;
+      return (moved ? openFile.save() : Promise.resolve(true))
+        .then((saved) => {
+          if (!saved) throw new Error(openFile.saveError ?? "save failed");
+          return renameProjectPath(id, from, to);
+        })
+        .then(() => {
+          bumpTree();
+          setProject((p) => ({
+            ...p,
+            file: moved ?? p.file,
+            open: p.open.map((d) => movedPath(d, from, to) ?? d),
+          }));
+        });
+    },
+    onDelete: (path: string) =>
+      deleteProjectPath(id, path).then(() => {
+        bumpTree();
+        if (project.file && movedPath(project.file, path, path) !== null) openFile.discard();
+        setProject((p) => ({ ...p, open: p.open.filter((d) => movedPath(d, path, path) === null) }));
+      }),
+  });
   const imported = () => {
     reloadPapers();
     setImports((n) => n + 1);
@@ -404,7 +492,20 @@ export function App() {
           />
         );
       case "files":
-        return <p className="muted">{t("write.noProject")}</p>;
+        return projectId ? (
+          <ProjectFiles
+            key={projectId}
+            tree={tree}
+            open={project.open}
+            file={project.file}
+            dirty={openFile.dirty}
+            outline={fileOutline}
+            onGoto={(line) => setGotoLine((g) => ({ line, seq: (g?.seq ?? 0) + 1 }))}
+            {...fileActions(projectId)}
+          />
+        ) : (
+          <p className="muted">{t("write.noProject")}</p>
+        );
       case "search":
         return <SearchPanel search={searchLibrary} onOpen={openHit} />;
       case "glossary":
@@ -491,8 +592,21 @@ export function App() {
           {!reading && !screen && !project.projectId && (
             <p className="muted center">{t("write.noProject")}</p>
           )}
-          {!reading && !screen && project.projectId && (
-            <p className="muted center">{t("write.pickFile")}</p>
+          {!reading && !screen && projectId && (
+            <WritePanes
+              layout={shell.layout}
+              split={shell.split.write}
+              onSplit={(pct) => update({ split: { ...shell.split, write: clampSplit(pct) } })}
+              left={
+                <EditorPane
+                  projectId={projectId}
+                  path={project.file}
+                  file={openFile}
+                  gotoLine={gotoLine}
+                />
+              }
+              right={<p className="muted center">{t("files.pdfLater")}</p>}
+            />
           )}
           {reading && adding && (
             <AddPaper

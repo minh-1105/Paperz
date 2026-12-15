@@ -79,7 +79,8 @@
     "noProject": "No LaTeX project yet.",
     "editor": "Editor",
     "pdf": "PDF",
-    "pickFile": "Pick a file in the Files panel to open it."
+    "pickFile": "Pick a file in the Files panel to open it.",
+    "editorOf": "Source of {{name}}"
   },
   "translate": {
     "mode": "Translation mode",
@@ -223,5 +224,35 @@
     "new": "New project",
     "empty": "No projects yet.",
     "loadFailed": "Could not read the projects: {{message}}"
+  },
+  "files": {
+    "newFile": "New file",
+    "newDir": "New folder",
+    "upload": "Upload a file",
+    "target": "Folder new files go to",
+    "root": "project folder",
+    "newFileName": "Name of the new file",
+    "newDirName": "Name of the new folder",
+    "rename": "Rename {{name}}",
+    "renameShort": "Rename",
+    "renameTo": "New name for {{name}}",
+    "delete": "Delete {{name}}",
+    "deleteShort": "Delete",
+    "deleteTitle": "Delete file",
+    "deleteAsk": "Delete {{name}}?",
+    "deleteDirAsk": "Delete the folder {{name}} and everything in it?",
+    "cancel": "Cancel",
+    "unsaved": "unsaved",
+    "outline": "File outline",
+    "empty": "The project has no files yet.",
+    "loadFailed": "Could not read the project's files: {{message}}",
+    "invalidPath": "This name cannot be used (no / \\ : * ? \" < > |, not starting with .paperz).",
+    "exists": "A file or folder with this name exists.",
+    "notFound": "This file or folder is gone.",
+    "failed": "Could not do that: {{message}}",
+    "notText": "This file is not UTF-8 text and cannot be edited here.",
+    "tooLarge": "This file is larger than 5 MB and does not open in the editor.",
+    "saveFailed": "Not saved: {{message}}",
+    "pdfLater": "The PDF shows here once you compile."
   }
 }

@@ -22,7 +22,8 @@ export type IconName =
   | "tex"
   | "folder"
   | "fileAdd"
-  | "upload";
+  | "upload"
+  | "edit";
 
 const PATHS: Record<IconName, React.ReactNode> = {
   search: (
@@ -55,6 +56,12 @@ const PATHS: Record<IconName, React.ReactNode> = {
     </>
   ),
   upload: <path d="M12 15V4M7 9l5-5 5 5M5 15v4h14v-4" />,
+  edit: (
+    <>
+      <path d="M4 20h4L19 9l-4-4L4 16z" />
+      <path d="m13 7 4 4" />
+    </>
+  ),
   x: <path d="M6 6l12 12M18 6 6 18" />,
   aside: (
     <>

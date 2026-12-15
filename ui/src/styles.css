@@ -118,6 +118,9 @@ button {
 }
 
 .side-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
   margin: 2px 0 10px;
 }
 
@@ -1318,4 +1321,210 @@ button {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* Write mode: source and PDF panes, the editor filling its pane. */
+.write-panes {
+  display: grid;
+  height: 100%;
+  min-height: 0;
+}
+
+.write-panes .pane {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.write-panes .pane.hidden {
+  visibility: hidden;
+}
+
+.pane-divider {
+  border-left: var(--hair);
+  border-right: var(--hair);
+}
+
+.pane-divider.resize {
+  cursor: col-resize;
+}
+
+.editor-pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.editor-pane .notice {
+  max-width: none;
+  margin: 6px 8px;
+}
+
+.latex-editor {
+  flex: 1;
+  min-height: 0;
+}
+
+.latex-editor .cm-editor {
+  height: 100%;
+  font-size: 13.5px;
+}
+
+.latex-editor .cm-editor.cm-focused {
+  outline: none;
+}
+
+.latex-editor .cm-scroller {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  line-height: 1.55;
+}
+
+.latex-editor .cm-gutters {
+  background: var(--paper);
+  color: var(--muted);
+  border-right: var(--hair);
+}
+
+.latex-editor .cm-activeLine,
+.latex-editor .cm-activeLineGutter {
+  background: #f6f6f6;
+}
+
+.latex-editor .cm-selectionBackground,
+.latex-editor .cm-focused .cm-selectionBackground {
+  background: #d9d9d9 !important;
+}
+
+.latex-editor .cm-matchingBracket {
+  outline: 1px solid var(--ink);
+  background: none;
+}
+
+.latex-editor .cm-searchMatch {
+  outline: 1px dashed var(--ink);
+  background: none;
+}
+
+.latex-editor .cm-panels {
+  background: var(--paper);
+  border-bottom: var(--hair);
+}
+
+/* Math on a light grey ground. */
+.cm-math {
+  background: #ededed;
+}
+
+/* Files panel. */
+.tree {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 5px;
+}
+
+.tree-row:hover {
+  background: var(--wash);
+}
+
+.tree-item {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 4px;
+  border-radius: 5px;
+  font-size: 12.5px;
+  text-align: left;
+}
+
+.tree-item .t {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tree-item[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.tree-item .chev {
+  width: 12px;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  transform: rotate(-90deg);
+}
+
+.tree-item .chev.open {
+  transform: none;
+}
+
+.tree-item .unsaved {
+  margin-left: auto;
+  font-size: 15px;
+  line-height: 1;
+}
+
+.tree-acts {
+  display: none;
+  gap: 1px;
+}
+
+.tree-row:hover .tree-acts,
+.tree-row:focus-within .tree-acts {
+  display: inline-flex;
+}
+
+.tree-acts .ibtn {
+  width: 22px;
+  height: 22px;
+}
+
+.tree.outline .tree-item {
+  font-size: 12px;
+}
+
+.file-input {
+  width: 100%;
+  height: 26px;
+  border: var(--rule);
+  border-radius: 5px;
+  padding: 0 6px;
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.file-error {
+  margin: 4px 0;
+  padding: 4px 8px;
+  border: 1px dashed var(--ink);
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+.file-target {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 50%;
+}
+
+.file-confirm {
+  margin: 4px 0;
+  font-size: 12px;
 }

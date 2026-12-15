@@ -79,7 +79,8 @@
     "noProject": "Chưa có dự án LaTeX nào.",
     "editor": "Trình soạn",
     "pdf": "PDF",
-    "pickFile": "Chọn một tệp trong bảng Tệp để mở."
+    "pickFile": "Chọn một tệp trong bảng Tệp để mở.",
+    "editorOf": "Mã nguồn {{name}}"
   },
   "translate": {
     "mode": "Chế độ dịch",
@@ -223,5 +224,35 @@
     "new": "Dự án mới",
     "empty": "Chưa có dự án nào.",
     "loadFailed": "Không đọc được danh sách dự án: {{message}}"
+  },
+  "files": {
+    "newFile": "Tệp mới",
+    "newDir": "Thư mục mới",
+    "upload": "Tải tệp lên",
+    "target": "Thư mục nhận tệp mới",
+    "root": "thư mục dự án",
+    "newFileName": "Tên tệp mới",
+    "newDirName": "Tên thư mục mới",
+    "rename": "Đổi tên {{name}}",
+    "renameShort": "Đổi tên",
+    "renameTo": "Tên mới cho {{name}}",
+    "delete": "Xoá {{name}}",
+    "deleteShort": "Xoá",
+    "deleteTitle": "Xoá tệp",
+    "deleteAsk": "Xoá {{name}}?",
+    "deleteDirAsk": "Xoá thư mục {{name}} và mọi thứ trong đó?",
+    "cancel": "Huỷ",
+    "unsaved": "chưa lưu",
+    "outline": "Dàn ý tệp",
+    "empty": "Dự án chưa có tệp nào.",
+    "loadFailed": "Không đọc được tệp của dự án: {{message}}",
+    "invalidPath": "Tên này không dùng được (không có / \\ : * ? \" < > |, không bắt đầu bằng .paperz).",
+    "exists": "Đã có tệp hoặc thư mục tên này.",
+    "notFound": "Không còn tệp hoặc thư mục này.",
+    "failed": "Không làm được: {{message}}",
+    "notText": "Tệp này không phải văn bản UTF-8, không sửa được ở đây.",
+    "tooLarge": "Tệp này lớn hơn 5 MB, không mở trong trình soạn.",
+    "saveFailed": "Chưa lưu được: {{message}}",
+    "pdfLater": "Bản PDF sẽ hiện ở đây khi biên dịch."
   }
 }
