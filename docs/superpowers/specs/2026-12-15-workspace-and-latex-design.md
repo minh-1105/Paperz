@@ -242,7 +242,7 @@ Each step runnable; ask before each commit.
 
 1. Shell: top bar with mode switch and layout menu, rail, resizable panel, panes with divider,
    `localStorage`. Move today's library, table of contents, reader and Add paper into it. Done.
-2. Translate section (old part 4).
+2. Translate section (old part 4). Done.
 3. Edit translations, set-aside panel (old part 5).
 4. Glossary panel and search panel (old part 6).
 5. Settings, including TeX discovery (old part 7).

@@ -269,6 +269,7 @@ Until the app has a settings screen, the binary also has commands for the user: 
 - Holds one write lock over import and translation, like `mcp-server`, and uses the same log filter (`paperz_llm::log::may_log`).
 - Starts the `pdf-parser` sidecar for each PDF import and stops it after (`paperz_pipeline::pdf::Sidecar`). The program is `PAPERZ_PDF_PARSER`, or in a debug build the one in `sidecars/pdf-parser/.venv`; the packaged app will bundle it.
 - Import commands (`import_arxiv`, `import_pdf`) report pages read over a Tauri channel and return `paperz_pipeline::summary::ImportSummary`.
+- `translate_section(doc_id, section_id, mode, on_event)` builds the pipeline with `paperz_pipeline::config::pipeline_for` (keys from the keychain), holds the write lock, streams `TranslateEvent`s over a channel and returns the `BlockReport`s. A missing model or key is returned as a code (`model_not_set:<mode>`, `missing_key:<provider>`) that the UI turns into its own text.
 - Stores API keys in the OS keychain (`paperz_llm::Keychain`), never in config files.
 
 ### 6.6 `ui`
@@ -276,6 +277,7 @@ Until the app has a settings screen, the binary also has commands for the user: 
 - Types for data from Rust are generated: `xtask gen-schema` writes `schema/api.schema.json`, and `pnpm gen-types` turns it into `ui/src/api/generated.ts`.
 - Workspace shell (`src/shell/`, after Overleaf; spec `docs/superpowers/specs/2026-12-15-workspace-and-latex-design.md` §5.1): a top bar (brand, side-panel toggle, paper title, mode switch Đọc & dịch / Viết LaTeX, Layout menu, window controls), a 48 px icon rail, a side panel resizable between 180 and 420 px, and the main area. `Ctrl/Cmd+B` toggles the panel. Mode, open panel, panel width, split per mode and layout (both panes, left only, right only) are kept in `localStorage["paperz.shell"]`, repaired field by field when unreadable (`shell/layout.ts`).
 - Read-mode panels live in `src/read/`: Library (papers, Add paper) and Contents (sections of the open paper, its progress). Write mode has a Project files panel, empty until projects exist.
+- Translate section (read mode): a draft/careful select (remembered in `localStorage["paperz.translateMode"]`) and **Dịch mục này** in the top bar. While it runs, the translation header shows "Đang dịch n/m" and a bar, units not reached yet have a dotted outline, and the section is re-read after each finished block. One translation at a time; it keeps running if the user opens another section.
 - Two-pane bilingual reader: each original block and its translation share a row, so the panes stay level with one scrollbar. A divider runs between them: drag it (or ←/→ on it) to resize, ⇄ on it to swap sides. Clicking a block highlights its counterpart on the other side.
 - TipTap editor. Formulas rendered with KaTeX from placeholders.
 - i18n: the UI ships `vi` (default) and `en`.
