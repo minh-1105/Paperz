@@ -5,4 +5,19 @@
 //! process tree needs `process-wrap`, which needs Rust 1.88 (`core` stays at 1.85).
 //! Nothing here uses the network: only local files and local processes.
 
+pub mod args;
+pub mod discover;
 pub mod fonts;
+
+pub use discover::{Distribution, Engine, TexInstall};
+
+/// Keeps a child of the GUI app from opening a console window on Windows.
+fn hide_console(cmd: &mut tokio::process::Command) {
+    #[cfg(windows)]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    #[cfg(not(windows))]
+    let _ = cmd;
+}
