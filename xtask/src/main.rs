@@ -12,6 +12,7 @@ use std::path::PathBuf;
 use anyhow::{Context, bail};
 use paperz_core::library::{PaperOverview, PaperSummary, SectionView};
 use paperz_core::translation::TranslationMode;
+use paperz_pipeline::config::LlmSettings;
 use paperz_pipeline::pdf::PageProgress;
 use paperz_pipeline::summary::ImportSummary;
 use paperz_pipeline::{BlockReport, TranslateEvent};
@@ -30,6 +31,7 @@ struct Api {
     translation_mode: TranslationMode,
     translate_event: TranslateEvent,
     block_report: BlockReport,
+    llm_settings: LlmSettings,
 }
 
 fn main() -> anyhow::Result<()> {

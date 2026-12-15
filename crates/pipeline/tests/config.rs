@@ -204,3 +204,40 @@ async fn providers_do_not_share_cached_translations() {
     }
     assert_eq!(server.requests().len(), 2);
 }
+
+#[tokio::test]
+async fn settings_show_models_and_which_keys_are_set_never_the_keys() {
+    let (_dir, library) = open().await;
+    let store = library.store();
+    let memory = Arc::new(MemoryKeys::default());
+    memory
+        .set(ProviderKind::OpenAi, "sk-secret")
+        .unwrap_or_else(|e| panic!("{e}"));
+    let keys: Arc<dyn KeyStore> = memory;
+
+    let empty = config::llm_settings(store, &keys)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(empty.draft, None);
+    assert_eq!(empty.careful, None);
+    assert_eq!(empty.ollama_url, config::DEFAULT_OLLAMA_URL);
+
+    config::set_model(store, Draft, &model("openai::gpt-x"))
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let settings = config::llm_settings(store, &keys)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(settings.draft.as_deref(), Some("openai::gpt-x"));
+    let states: Vec<(&str, bool)> = settings
+        .keys
+        .iter()
+        .map(|k| (k.provider.as_str(), k.set))
+        .collect();
+    assert_eq!(
+        states,
+        [("anthropic", false), ("openai", true), ("gemini", false)]
+    );
+    let json = serde_json::to_string(&settings).unwrap_or_else(|e| panic!("{e}"));
+    assert!(!json.contains("sk-secret"), "{json}");
+}

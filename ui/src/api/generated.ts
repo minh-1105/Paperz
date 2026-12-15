@@ -149,6 +149,7 @@ page_progress: PageProgress
 translation_mode: TranslationMode
 translate_event: TranslateEvent
 block_report: BlockReport
+llm_settings: LlmSettings
 }
 /**
  * One paper in the library, with translation progress.
@@ -352,4 +353,35 @@ kind: IssueKind
  * What is wrong, in Vietnamese. Written by the model: show it as plain text.
  */
 explanation: string
+}
+/**
+ * What the user has set up, for a settings screen. Holds whether each key is set, never a key.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "LlmSettings".
+ */
+export interface LlmSettings {
+/**
+ * `provider::model` for drafts, if chosen.
+ */
+draft?: (string | null)
+/**
+ * `provider::model` for careful translations, if chosen.
+ */
+careful?: (string | null)
+ollama_url: string
+/**
+ * The providers that need a key, in a fixed order.
+ */
+keys: KeyState[]
+}
+/**
+ * Whether a provider's API key is in the key store.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "KeyState".
+ */
+export interface KeyState {
+provider: string
+set: boolean
 }

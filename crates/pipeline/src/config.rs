@@ -18,6 +18,9 @@ use paperz_llm::{
     GenaiProvider, KeyError, KeyStore, LlmError, ModelRef, ModelRefError, ProviderKind,
 };
 
+use schemars::JsonSchema;
+use serde::Serialize;
+
 use crate::Pipeline;
 
 /// Where Ollama listens unless the user says otherwise.
@@ -75,6 +78,56 @@ pub async fn ollama_url(store: &Store) -> Result<String, ConfigError> {
 /// Changes the address of the Ollama server.
 pub async fn set_ollama_url(store: &Store, url: &str) -> Result<(), ConfigError> {
     Ok(settings::set(store, OLLAMA_URL, &normalize_base_url(url)?).await?)
+}
+
+/// What the user has set up, for a settings screen. Holds whether each key is set, never a key.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct LlmSettings {
+    /// `provider::model` for drafts, if chosen.
+    pub draft: Option<String>,
+    /// `provider::model` for careful translations, if chosen.
+    pub careful: Option<String>,
+    pub ollama_url: String,
+    /// The providers that need a key, in a fixed order.
+    pub keys: Vec<KeyState>,
+}
+
+/// Whether a provider's API key is in the key store.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct KeyState {
+    pub provider: String,
+    pub set: bool,
+}
+
+/// The models, the Ollama address and which keys are set. A key that cannot be read counts
+/// as not set.
+pub async fn llm_settings(
+    store: &Store,
+    keys: &Arc<dyn KeyStore>,
+) -> Result<LlmSettings, ConfigError> {
+    let draft = model(store, TranslationMode::Draft).await?;
+    let careful = model(store, TranslationMode::Careful).await?;
+    let ollama_url = ollama_url(store).await?;
+    // Keychains block, and on Linux must not be called from an async task.
+    let keys = Arc::clone(keys);
+    let states = tokio::task::spawn_blocking(move || {
+        ProviderKind::ALL
+            .into_iter()
+            .filter(|kind| kind.needs_key())
+            .map(|kind| KeyState {
+                provider: kind.as_str().to_owned(),
+                set: matches!(keys.get(kind), Ok(Some(_))),
+            })
+            .collect()
+    })
+    .await
+    .map_err(|_| ConfigError::Interrupted)?;
+    Ok(LlmSettings {
+        draft: draft.map(|m| m.to_string()),
+        careful: careful.map(|m| m.to_string()),
+        ollama_url,
+        keys: states,
+    })
 }
 
 /// The model the user set for `mode`, and its provider with the user's key.

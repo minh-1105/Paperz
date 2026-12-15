@@ -24,6 +24,9 @@
     },
     "block_report": {
       "$ref": "#/$defs/BlockReport"
+    },
+    "llm_settings": {
+      "$ref": "#/$defs/LlmSettings"
     }
   },
   "required": [
@@ -34,7 +37,8 @@
     "page_progress",
     "translation_mode",
     "translate_event",
-    "block_report"
+    "block_report",
+    "llm_settings"
   ],
   "description": "Every type the app sends to its UI. Only its `$defs` are used by the UI; the struct\nitself is a way to put them in one schema.",
   "title": "Api",
@@ -858,6 +862,56 @@
         "language"
       ],
       "description": "What is wrong with a translation."
+    },
+    "LlmSettings": {
+      "type": "object",
+      "properties": {
+        "draft": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "`provider::model` for drafts, if chosen."
+        },
+        "careful": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "`provider::model` for careful translations, if chosen."
+        },
+        "ollama_url": {
+          "type": "string"
+        },
+        "keys": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/KeyState"
+          },
+          "description": "The providers that need a key, in a fixed order."
+        }
+      },
+      "required": [
+        "ollama_url",
+        "keys"
+      ],
+      "description": "What the user has set up, for a settings screen. Holds whether each key is set, never a key."
+    },
+    "KeyState": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "type": "string"
+        },
+        "set": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "provider",
+        "set"
+      ],
+      "description": "Whether a provider's API key is in the key store."
     }
   }
 }

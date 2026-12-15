@@ -5,9 +5,11 @@ use std::path::Path;
 
 use paperz_core::library::{self, PaperOverview, PaperSummary, SectionView};
 use paperz_core::translation::TranslationMode;
-use paperz_llm::LlmError;
+use std::future::Future;
+
+use paperz_llm::{LlmError, ModelRef, ProviderKind};
 use paperz_pipeline::arxiv::{ArxivImportError, import_arxiv as import_from_arxiv};
-use paperz_pipeline::config::{self, ConfigError};
+use paperz_pipeline::config::{self, ConfigError, LlmSettings};
 use paperz_pipeline::pdf::{
     PageProgress, PdfError, Sidecar, SidecarError, import_pdf as import_file,
 };
@@ -15,6 +17,7 @@ use paperz_pipeline::summary::ImportSummary;
 use paperz_pipeline::{BlockReport, TranslateEvent, TranslateOptions};
 use tauri::State;
 use tauri::ipc::Channel;
+use tokio::sync::watch;
 
 use crate::state::AppState;
 
@@ -138,32 +141,125 @@ fn config_error_code(error: &ConfigError) -> Option<String> {
     }
 }
 
+/// What a stopped translation rejects with; the UI reads it.
+const CANCELLED: &str = "cancelled";
+
+/// Runs `work` until it ends or a stop is sent on `stop` after this call (stops sent
+/// earlier were for other runs). Dropping `work` keeps the blocks it has already saved.
+async fn until_cancelled<T>(
+    mut stop: watch::Receiver<u64>,
+    work: impl Future<Output = Result<T, String>>,
+) -> Result<T, String> {
+    stop.mark_unchanged();
+    tokio::select! {
+        result = work => result,
+        _ = stop.changed() => Err(CANCELLED.to_owned()),
+    }
+}
+
 /// Translates one section with the model the user set for `mode`, sending each unit's start
-/// and end over `on_event`. Each block is saved as soon as it is translated; blocks already
-/// translated, and human translations, are left as they are.
+/// and end over `on_event`. Each block is saved as soon as it is translated. Blocks already
+/// translated are skipped unless `retranslate`; translations the user wrote are replaced
+/// only with `overwrite_human`, which the UI sends after the user confirmed. Rejects with
+/// `cancelled` after [`cancel_translation`].
 #[tauri::command]
 pub async fn translate_section(
     state: State<'_, AppState>,
     doc_id: String,
     section_id: String,
     mode: TranslationMode,
+    retranslate: bool,
+    overwrite_human: bool,
     on_event: Channel<TranslateEvent>,
 ) -> Result<Vec<BlockReport>, String> {
-    let _one_at_a_time = state.writing.lock().await;
-    let pipeline = config::pipeline_for(&state.library, &state.keys, mode)
-        .await
-        .map_err(|e| config_error_code(&e).unwrap_or_else(|| message(e)))?;
-    pipeline
-        .translate_section_with_progress(
-            &doc_id,
-            &section_id,
-            TranslateOptions::default(),
-            |event| {
+    let options = TranslateOptions {
+        retranslate,
+        user_confirmed_overwrite: retranslate && overwrite_human,
+    };
+    until_cancelled(state.stop_translation.subscribe(), async {
+        let _one_at_a_time = state.writing.lock().await;
+        let pipeline = config::pipeline_for(&state.library, &state.keys, mode)
+            .await
+            .map_err(|e| config_error_code(&e).unwrap_or_else(|| message(e)))?;
+        pipeline
+            .translate_section_with_progress(&doc_id, &section_id, options, |event| {
                 // The window may be gone; the translation goes on regardless.
                 let _ = on_event.send(event);
-            },
-        )
+            })
+            .await
+            .map_err(message)
+    })
+    .await
+}
+
+/// Stops the running translation, if any.
+#[tauri::command]
+pub fn cancel_translation(state: State<'_, AppState>) {
+    state
+        .stop_translation
+        .send_modify(|n| *n = n.wrapping_add(1));
+}
+
+/// The models, the Ollama address and which API keys are set (never the keys).
+#[tauri::command]
+pub async fn llm_settings(state: State<'_, AppState>) -> Result<LlmSettings, String> {
+    config::llm_settings(state.library.store(), &state.keys)
         .await
+        .map_err(message)
+}
+
+/// Chooses the model for `mode`, written `provider::model`.
+#[tauri::command]
+pub async fn set_model(
+    state: State<'_, AppState>,
+    mode: TranslationMode,
+    model: String,
+) -> Result<(), String> {
+    let model: ModelRef = model.trim().parse().map_err(message)?;
+    config::set_model(state.library.store(), mode, &model)
+        .await
+        .map_err(message)
+}
+
+/// Changes the address of the Ollama server.
+#[tauri::command]
+pub async fn set_ollama_url(state: State<'_, AppState>, url: String) -> Result<(), String> {
+    config::set_ollama_url(state.library.store(), url.trim())
+        .await
+        .map_err(message)
+}
+
+fn provider(name: &str) -> Result<ProviderKind, String> {
+    name.parse().map_err(message)
+}
+
+/// Stores an API key in the OS keychain. The key is never logged or sent back.
+#[tauri::command]
+pub async fn set_api_key(
+    state: State<'_, AppState>,
+    provider_name: String,
+    key: String,
+) -> Result<(), String> {
+    let kind = provider(&provider_name)?;
+    let keys = std::sync::Arc::clone(&state.keys);
+    // Keychains block, and on Linux must not be called from an async task.
+    tokio::task::spawn_blocking(move || keys.set(kind, &key))
+        .await
+        .map_err(message)?
+        .map_err(message)
+}
+
+/// Removes an API key from the OS keychain.
+#[tauri::command]
+pub async fn delete_api_key(
+    state: State<'_, AppState>,
+    provider_name: String,
+) -> Result<(), String> {
+    let kind = provider(&provider_name)?;
+    let keys = std::sync::Arc::clone(&state.keys);
+    tokio::task::spawn_blocking(move || keys.delete(kind))
+        .await
+        .map_err(message)?
         .map_err(message)
 }
 
@@ -173,7 +269,7 @@ mod tests {
     use paperz_llm::{LlmError, ProviderKind};
     use paperz_pipeline::config::ConfigError;
 
-    use super::config_error_code;
+    use super::{CANCELLED, config_error_code, until_cancelled};
 
     #[test]
     fn missing_settings_become_codes_the_ui_reads() {
@@ -189,5 +285,23 @@ mod tests {
             Some("missing_key:openai")
         );
         assert_eq!(config_error_code(&ConfigError::Interrupted), None);
+    }
+
+    #[tokio::test]
+    async fn a_stop_ends_the_run_it_was_meant_for_only() {
+        let (stop, _) = tokio::sync::watch::channel(0u64);
+        // A stop sent before the run started does not touch it.
+        stop.send_modify(|n| *n += 1);
+        let finished = until_cancelled(stop.subscribe(), async { Ok::<_, String>(7) }).await;
+        assert_eq!(finished, Ok(7));
+
+        let rx = stop.subscribe();
+        let run = tokio::spawn(until_cancelled(rx, async {
+            std::future::pending::<Result<u8, String>>().await
+        }));
+        tokio::task::yield_now().await;
+        stop.send_modify(|n| *n += 1);
+        let stopped = run.await.unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(stopped, Err(CANCELLED.to_owned()));
     }
 }

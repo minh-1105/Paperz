@@ -6,7 +6,7 @@ use std::sync::Arc;
 use paperz_core::arxiv::{ArxivClient, HttpFetch};
 use paperz_core::library::Library;
 use paperz_llm::KeyStore;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, watch};
 
 pub struct AppState {
     pub library: Library,
@@ -19,6 +19,8 @@ pub struct AppState {
     /// per-paper directory, and a re-import during a translation could put that translation on
     /// another text.
     pub writing: Mutex<()>,
+    /// Bumped to stop the running translation; each run watches it from its start.
+    pub stop_translation: watch::Sender<u64>,
 }
 
 impl AppState {
@@ -34,6 +36,7 @@ impl AppState {
             pdf_parser,
             keys,
             writing: Mutex::new(()),
+            stop_translation: watch::channel(0).0,
         }
     }
 }
