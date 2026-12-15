@@ -183,6 +183,8 @@ Block → [Cache lookup] ─hit─► return result
 
 - Users edit the translation block by block in the editor. Manual edits have `origin = human` and are not overwritten on re-translation unless the user confirms.
 - Every edit is stored as a revision so it can be undone.
+- A save (`core::edits::save_human_translation`) checks the text's placeholders against the block's stored source text and writes in one transaction. It takes no writing lock, so it does not wait for a translation run on the same section. A machine translation is replaced without asking; a human one only if the caller passes, as `replaces`, the current text it showed the user. Otherwise the answer is `kept_human` with the current text, and nothing is written.
+- Translations a re-import set aside can be listed, dropped, or reused on a block the user picks: the reuse draft keeps the placeholders whose content the new block also has (renumbered) and removes the others, and the user finishes it in the editor.
 
 ### 5.4 Export
 
@@ -207,6 +209,7 @@ Block → [Cache lookup] ─hit─► return result
 | `store` | SQLite (sqlx) and migrations |
 | `cache` | Translation cache (key + get/put) and parse cache (`ParseKey` → Document and warnings JSON), used by `arxiv::import` |
 | `carry_over` | Re-import: block IDs and placeholder numbers are positional, so translations are matched to the new Document by content (source text with placeholder values instead of numbers). A match moves the translation and its revisions to the new ID and renumbers their tokens; without one, they go to `outdated_translations`. Applies to human edits too: nothing is deleted, but a translation never stays on a text it was not made from. Returns `CarryOver { moved, outdated }` |
+| `edits` | Writes a person makes to translations: `save_human_translation` (placeholder check, revision, optional removal of the set-aside row it came from; answers `saved` / `kept_human` / `rejected` / `empty`), `Library::set_aside` (set-aside translations as a view, with the section that now holds their block ID), `Library::reuse_draft`, `drop_set_aside` |
 | `library` | `Library` (data directory + DB): save/load `document.json` atomically, paper overview (TOC + progress), section view (blocks + translations); row reads/writes: papers, blocks, translations + revisions (never replaces `origin = human` without confirmation), `llm_usage`, `list_papers` |
 | `assets` | Copies the figure files a Document refers to from `source/` to `assets/`; `Library::asset` finds one again with its media type |
 | `search` | Case-insensitive search of titles, source text and translations: a plain scan, no index |
@@ -270,6 +273,7 @@ Until the app has a settings screen, the binary also has commands for the user: 
 - Starts the `pdf-parser` sidecar for each PDF import and stops it after (`paperz_pipeline::pdf::Sidecar`). The program is `PAPERZ_PDF_PARSER`, or in a debug build the one in `sidecars/pdf-parser/.venv`; the packaged app will bundle it.
 - Import commands (`import_arxiv`, `import_pdf`) report pages read over a Tauri channel and return `paperz_pipeline::summary::ImportSummary`.
 - `translate_section(doc_id, section_id, mode, on_event)` builds the pipeline with `paperz_pipeline::config::pipeline_for` (keys from the keychain), holds the write lock, streams `TranslateEvent`s over a channel and returns the `BlockReport`s. Options `retranslate` and `overwrite_human` (sent only after the user confirmed in the UI). A missing model or key is returned as a code (`model_not_set:<mode>`, `missing_key:<provider>`) that the UI turns into its own text. `cancel_translation` stops the running translation (a `watch` counter in the app state; the run rejects with `cancelled`, blocks already saved stay).
+- Edit commands: `save_translation(doc_id, block_id, text, replaces, from_set_aside)` (returns `paperz_core::edits::HumanSave`; no write lock), `set_aside(doc_id)`, `reuse_draft(doc_id, set_aside_id, block_id)`, `drop_set_aside(doc_id, id)`.
 - Settings commands: `llm_settings` (models, Ollama address, and whether each API key is set, from `paperz_pipeline::config::llm_settings`; never a key), `set_model`, `set_ollama_url`, `set_api_key`, `delete_api_key` (keychain calls in `spawn_blocking`).
 - Stores API keys in the OS keychain (`paperz_llm::Keychain`), never in config files.
 
@@ -281,7 +285,8 @@ Until the app has a settings screen, the binary also has commands for the user: 
 - Translate section (read mode): a draft/careful select (remembered in `localStorage["paperz.translateMode"]`) and **Dịch mục này** in the top bar. While it runs, the translation header shows "Đang dịch n/m" and a bar, units not reached yet have a dotted outline, and the section is re-read after each finished block. One translation at a time; it keeps running if the user opens another section. While it runs the button reads **Dừng**. Its menu has **Dịch lại cả mục**; if the section holds translations the user wrote, an inline bar asks whether to keep or replace them before anything is sent.
 - Settings (`src/settings/`, rail icon at the bottom, full main area, Esc closes): model for draft and careful (`provider::model`), API keys into the OS keychain (shown only as set / not set), the Ollama address. The "no model / no key" message opens it.
 - Two-pane bilingual reader: each original block and its translation share a row, so the panes stay level with one scrollbar. A divider runs between them: drag it (or ←/→ on it) to resize, ⇄ on it to swap sides. Clicking a block highlights its counterpart on the other side.
-- TipTap editor. Formulas rendered with KaTeX from placeholders.
+- Edit in place (`src/edit/`): double-click a unit's translation cell to edit it with TipTap. The text is one paragraph; each `⟦…⟧` placeholder is an inline atom rendered with KaTeX (or as its citation/reference text) that cannot be changed, only removed, and a removed one is offered again in a tray to put back. Lưu saves as `origin = human`; Esc cancels only the editor. If the stored human text changed after the editor opened, an inline bar under the block asks before replacing it. Equation and code blocks are not editable.
+- Set-aside panel (read-mode rail, badge = count): translations a re-import set aside, with their old original. **Bỏ** drops one; **Dùng lại** opens the section where its block ID now is and asks the user to pick a block (Esc cancels); picking a block with a translation the user wrote asks first, then the reuse draft opens in the editor.
 - i18n: the UI ships `vi` (default) and `en`.
 
 ### 6.7 `sidecars/pdf-parser` (Python)
