@@ -40,8 +40,8 @@ cargo build --workspace
 cargo test --workspace
 cargo fmt --all
 cargo clippy --workspace --all-targets -- -D warnings
-cargo run -p xtask -- gen-schema      # regenerate schema/document.schema.json
-cargo run -p xtask -- gen-schema --check  # fail if it is out of date (CI)
+cargo run -p xtask -- gen-schema      # regenerate schema/document.schema.json and schema/api.schema.json
+cargo run -p xtask -- gen-schema --check  # fail if one is out of date (CI)
 cargo run -p mcp-server -- --data-dir <dir>  # run the MCP server over stdio
 # add --pdf-parser sidecars/pdf-parser/.venv/Scripts/pdf-parser.exe (after `uv sync`; .venv/bin/pdf-parser on Linux) for PDF-only arXiv papers
 cargo run -p mcp-server -- set-key <provider>  # store an API key (from stdin) in the OS keychain
@@ -56,7 +56,8 @@ cargo run -p paperz-core --example import_arxiv -- <data-dir> <arxiv-id>...  # m
 ### App
 ```bash
 cd ui && pnpm install
-cargo tauri dev                        # run the app in dev mode
+cargo tauri dev                        # run the app in dev mode (from the repo root)
+PAPERZ_DATA_DIR=<dir> cargo tauri dev  # ...on another library, e.g. one shared with mcp-server
 cargo tauri build                      # package the app
 ```
 
@@ -66,6 +67,8 @@ cd ui
 pnpm lint
 pnpm typecheck
 pnpm test
+pnpm gen-types                         # regenerate src/api/generated.ts from schema/api.schema.json
+pnpm gen-types:check                   # fail if it is out of date (CI)
 ```
 
 ### Python sidecar
@@ -129,7 +132,8 @@ uv run pdf-parser                      # run the stdio MCP server
 
 ### TypeScript (UI)
 - Strict mode on. No `any` without a clear reason.
-- Types for data coming from Rust are generated from the JSON Schema, not hand-written.
+- Types for data coming from Rust are generated from the JSON Schema, not hand-written: add the type to `Api` in `xtask/src/main.rs`, run `gen-schema`, then `pnpm gen-types`.
+- Black and white only; show status by shape (outline, marks), never by colour (`docs/superpowers/specs/2026-12-15-ui-design.md`).
 - Every user-visible string goes through i18n (`vi`, `en`). Do not hard-code Vietnamese or English text in components.
 
 ### Python (sidecar)

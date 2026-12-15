@@ -1,0 +1,11 @@
+{
+  "sidebar": {
+    "library": "Library",
+    "empty": "No papers yet.",
+    "progress": "{{done}}/{{total}} blocks translated",
+    "loadFailed": "Cannot read the library: {{message}}"
+  },
+  "main": {
+    "pickPaper": "Pick a paper on the left to read it."
+  }
+}

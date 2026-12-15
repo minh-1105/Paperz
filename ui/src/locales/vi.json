@@ -1,0 +1,11 @@
+{
+  "sidebar": {
+    "library": "Thư viện",
+    "empty": "Chưa có paper nào.",
+    "progress": "{{done}}/{{total}} đoạn đã dịch",
+    "loadFailed": "Không đọc được thư viện: {{message}}"
+  },
+  "main": {
+    "pickPaper": "Chọn một paper ở cột trái để đọc."
+  }
+}

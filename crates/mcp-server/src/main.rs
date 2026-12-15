@@ -12,6 +12,7 @@ use std::sync::Arc;
 use anyhow::Context;
 use paperz_core::arxiv::ArxivClient;
 use paperz_core::library::Library;
+use paperz_llm::log::may_log;
 use paperz_llm::{KeyStore, Keychain};
 use rmcp::ServiceExt;
 use rmcp::transport::stdio;
@@ -20,14 +21,6 @@ use tracing_subscriber::util::SubscriberInitExt;
 
 use crate::cli::Command;
 use crate::server::PaperzServer;
-
-/// Crates whose logs can contain API keys, requests or answers. They stay silent
-/// whatever `RUST_LOG` says.
-const SILENCED: [&str; 5] = ["genai", "h2", "hyper", "hyper_util", "reqwest"];
-
-fn may_log(target: &str) -> bool {
-    !SILENCED.contains(&target.split("::").next().unwrap_or(target))
-}
 
 async fn open(dir: &Path) -> anyhow::Result<Library> {
     // Absolute, because tools return paths to the client.
@@ -81,13 +74,4 @@ fn main() -> anyhow::Result<()> {
             tokio::runtime::Runtime::new()?.block_on(serve(&dir, pdf_parser))
         }
     }
-}
-
-#[test]
-fn crates_that_see_keys_and_papers_never_log() {
-    assert!(!may_log("genai"));
-    assert!(!may_log("genai::webc::web_client"));
-    assert!(!may_log("h2::codec"));
-    assert!(may_log("paperz_llm::gateway"));
-    assert!(may_log("mcp_server"));
 }

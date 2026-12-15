@@ -3,12 +3,14 @@
 //! - [`LlmProvider`]: the trait every backend implements. Tests use [`MockProvider`];
 //!   unit tests never call a real LLM.
 //! - [`GenaiProvider`]: Anthropic, OpenAI, Gemini and Ollama.
-//! - [`ModelRef`]: `<provider>::<model>`; [`keys`]: API keys; [`prices`]: cost estimates.
+//! - [`ModelRef`]: `<provider>::<model>`; [`keys`]: API keys; [`prices`]: cost estimates;
+//!   [`log`]: log targets that must stay silent.
 //! - [`prompt`]: prompt templates from `prompts/*.md`, each with a `version`
 //!   that is part of the translation cache key.
 
 pub mod gateway;
 pub mod keys;
+pub mod log;
 pub mod mock;
 pub mod model;
 pub mod prices;

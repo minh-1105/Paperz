@@ -256,13 +256,16 @@ See section 8. Run as `mcp-server --data-dir <dir>` (or with `PAPERZ_DATA_DIR`);
 Until the app has a settings screen, the binary also has commands for the user: `show-config`, `set-model`, `set-ollama-url`, `set-key` (reads stdin) and `delete-key`. They are not MCP tools, so an external agent cannot change where paper text is sent.
 
 ### 6.5 `src-tauri`
-- Registers Tauri commands (a thin layer calling into `paperz-pipeline`).
+- Binary `paperz` (crate `paperz-app`). Opens the library in the OS app-data directory, or in `PAPERZ_DATA_DIR`.
+- Registers Tauri commands (a thin layer calling into `paperz-pipeline`), in `src/commands.rs`.
+- Holds one write lock over import and translation, like `mcp-server`, and uses the same log filter (`paperz_llm::log::may_log`).
 - Starts/stops the `pdf-parser` sidecar and holds the MCP client connection (`paperz_pipeline::pdf::Sidecar`).
 - Stores API keys in the OS keychain (`paperz_llm::Keychain`), never in config files.
 
 ### 6.6 `ui`
-- React + TypeScript + Vite.
-- Two-column bilingual reader with scrolling synchronized by block ID. Clicking a block highlights its counterpart on the other side.
+- React + TypeScript + Vite. Design and approved dependencies: `docs/superpowers/specs/2026-12-15-ui-design.md` (black and white, layout after OpenAI's Prism: sidebar, then original and translation side by side, with a button to swap sides).
+- Types for data from Rust are generated: `xtask gen-schema` writes `schema/api.schema.json`, and `pnpm gen-types` turns it into `ui/src/api/generated.ts`.
+- Two-column bilingual reader: each original block and its translation share a row, so the columns stay level with one scrollbar. Clicking a block highlights its counterpart on the other side.
 - TipTap editor. Formulas rendered with KaTeX from placeholders.
 - i18n: the UI ships `vi` (default) and `en`.
 

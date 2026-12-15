@@ -21,3 +21,9 @@ __pycache__/
 Thumbs.db
 .vscode/
 .idea/
+
+# Tauri
+src-tauri/gen/
+
+# Brainstorm mockups
+.superpowers/

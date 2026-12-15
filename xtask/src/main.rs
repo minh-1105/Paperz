@@ -1,11 +1,27 @@
 //! Repo maintenance tasks.
 //!
-//! - `cargo run -p xtask -- gen-schema`          write `schema/document.schema.json`
-//! - `cargo run -p xtask -- gen-schema --check`  fail if the file is out of date (for CI)
+//! - `cargo run -p xtask -- gen-schema`          write the JSON Schemas in `schema/`
+//! - `cargo run -p xtask -- gen-schema --check`  fail if one is out of date (for CI)
+//!
+//! `schema/document.schema.json` is the Document contract shared with the PDF sidecar.
+//! `schema/api.schema.json` holds the types the desktop app returns to its UI; `ui` generates
+//! its TypeScript types from both (`pnpm gen-types`).
 
 use std::path::PathBuf;
 
 use anyhow::{Context, bail};
+use paperz_core::library::{PaperOverview, PaperSummary, SectionView};
+use schemars::JsonSchema;
+
+/// Every type the app sends to its UI. Only its `$defs` are used by the UI; the struct
+/// itself is a way to put them in one schema.
+#[allow(dead_code)]
+#[derive(JsonSchema)]
+struct Api {
+    paper_summary: PaperSummary,
+    paper_overview: PaperOverview,
+    section_view: SectionView,
+}
 
 fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -22,24 +38,41 @@ fn main() -> anyhow::Result<()> {
 }
 
 fn gen_schema(check: bool) -> anyhow::Result<()> {
-    let path = repo_root().join("schema").join("document.schema.json");
-    let mut expected = serde_json::to_string_pretty(&paperz_core::schema::document_json_schema())?;
-    expected.push('\n');
-
-    if check {
-        let actual = std::fs::read_to_string(&path)
-            .with_context(|| format!("reading {}", path.display()))?
-            .replace("\r\n", "\n");
-        if actual != expected {
-            bail!(
-                "{} is out of date; run `cargo run -p xtask -- gen-schema`",
-                path.display()
-            );
+    let schemas = [
+        (
+            "document.schema.json",
+            paperz_core::schema::document_json_schema(),
+        ),
+        (
+            "api.schema.json",
+            serde_json::Value::from(schemars::schema_for!(Api)),
+        ),
+    ];
+    let mut stale = Vec::new();
+    for (name, schema) in schemas {
+        let path = repo_root().join("schema").join(name);
+        let mut expected = serde_json::to_string_pretty(&schema)?;
+        expected.push('\n');
+        if check {
+            let actual = std::fs::read_to_string(&path)
+                .with_context(|| format!("reading {}", path.display()))?
+                .replace("\r\n", "\n");
+            if actual == expected {
+                eprintln!("{} is up to date", path.display());
+            } else {
+                stale.push(path.display().to_string());
+            }
+        } else {
+            std::fs::write(&path, expected)
+                .with_context(|| format!("writing {}", path.display()))?;
+            eprintln!("wrote {}", path.display());
         }
-        eprintln!("{} is up to date", path.display());
-    } else {
-        std::fs::write(&path, expected).with_context(|| format!("writing {}", path.display()))?;
-        eprintln!("wrote {}", path.display());
+    }
+    if !stale.is_empty() {
+        bail!(
+            "out of date: {}; run `cargo run -p xtask -- gen-schema`",
+            stale.join(", ")
+        );
     }
     Ok(())
 }
