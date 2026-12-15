@@ -740,6 +740,33 @@ describe("App", () => {
       await vi.waitFor(() => expect(screen.queryByRole("img", { name: "chưa lưu" })).toBeNull());
     });
 
+    it("Trực quan shows the file read-only; a click goes back to its line in the code", async () => {
+      projects = [thesis];
+      tree = [{ path: "main.tex", kind: "file", size: 5 }];
+      vi.mocked(readProjectFile).mockResolvedValue("\\section{Intro}\nHello.");
+      localStorage.setItem(
+        "paperz.shell",
+        JSON.stringify({ mode: "write", panel: "files", panelOpen: true }),
+      );
+      localStorage.setItem(
+        "paperz.project",
+        JSON.stringify({ projectId: "luan-van", file: "main.tex", open: [] }),
+      );
+      render(<App />);
+      await vi.waitFor(() => {
+        if (!document.querySelector(".cm-content")) throw new Error("no editor");
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Trực quan" }));
+      expect(await screen.findByRole("heading", { name: "Intro" })).toBeTruthy();
+      expect(document.querySelector(".cm-content")).toBeNull();
+      expect(localStorage.getItem("paperz.writeView")).toBe("visual");
+      fireEvent.click(screen.getByText("Hello."));
+      await vi.waitFor(() => {
+        if (!document.querySelector(".cm-content")) throw new Error("no editor");
+      });
+      expect(screen.getByRole("button", { name: "Mã" }).getAttribute("aria-pressed")).toBe("true");
+    });
+
     it("Ctrl+Enter saves, compiles and lists the errors", async () => {
       projects = [thesis];
       tree = [{ path: "main.tex", kind: "file", size: 5 }];

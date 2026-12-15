@@ -1860,3 +1860,71 @@ button.log-item:hover {
   border-radius: 2px;
   pointer-events: none;
 }
+
+/* "Trực quan": the open .tex read block by block, read-only. */
+.visual {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 20px 28px 40px;
+  font-family: var(--serif);
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.visual-block {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 2px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.visual-block:hover,
+.visual-block:focus-visible {
+  outline: 1px dashed var(--ink);
+}
+
+.visual-block p {
+  margin: 0 0 10px;
+}
+
+.visual-block h1 {
+  font-size: 22px;
+  text-align: center;
+  margin: 8px 0 16px;
+}
+
+.visual-block h2 {
+  font-size: 18px;
+  margin: 18px 0 8px;
+}
+
+.visual-block h3 {
+  font-size: 16px;
+  margin: 14px 0 6px;
+}
+
+.visual-block h4,
+.visual-block h5 {
+  font-size: 15px;
+  margin: 12px 0 4px;
+}
+
+.visual-block pre {
+  margin: 6px 0 12px;
+  padding: 8px 10px;
+  border: var(--hair);
+  font-size: 12.5px;
+  overflow: auto;
+}
+
+.visual-block.math {
+  margin-bottom: 10px;
+}
+
+.visual-command {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11px;
+  color: var(--muted);
+}

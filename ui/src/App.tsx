@@ -131,6 +131,8 @@ const PDF_PANE_API: PdfPaneApi = {
     return true;
   },
 };
+/** "code" or "visual": how write mode shows the open file. */
+const WRITE_VIEW_KEY = "paperz.writeView";
 /** Auto compile on or off ("1" = on); off unless the user turned it on. */
 const AUTO_COMPILE_KEY = "paperz.autoCompile";
 
@@ -280,6 +282,14 @@ export function App() {
         .map((m) => m.line ?? 1),
     [lastCompile, project.file],
   );
+  // Write mode shows the open file as code or "Trực quan" (read-only), remembered.
+  const [writeView, setWriteView] = useState<"code" | "visual">(() =>
+    localStorage.getItem(WRITE_VIEW_KEY) === "visual" ? "visual" : "code",
+  );
+  const chooseWriteView = (view: "code" | "visual") => {
+    localStorage.setItem(WRITE_VIEW_KEY, view);
+    setWriteView(view);
+  };
   // SyncTeX: the editor's cursor line, the PDF's visible point, the place to show.
   const cursorLine = useRef(1);
   const pdfPoint = useRef<(() => PagePoint | null) | null>(null);
@@ -554,7 +564,25 @@ export function App() {
 
   const shownProgress =
     progress && progress.docId === docId && progress.sectionId === sectionId ? progress : undefined;
-  const actions = reading && (
+  const writeActions = !reading && projectId && (
+    <div className="seg" role="group" aria-label={t("write.view")}>
+      <button
+        type="button"
+        aria-pressed={writeView === "code"}
+        onClick={() => chooseWriteView("code")}
+      >
+        {t("write.code")}
+      </button>
+      <button
+        type="button"
+        aria-pressed={writeView === "visual"}
+        onClick={() => chooseWriteView("visual")}
+      >
+        {t("write.visual")}
+      </button>
+    </div>
+  );
+  const actions = !reading ? writeActions : (
     <>
       <TranslateActions
         mode={translateMode}
@@ -736,6 +764,11 @@ export function App() {
                   marks={errorLines}
                   onCursor={(line) => {
                     cursorLine.current = line;
+                  }}
+                  visual={writeView === "visual"}
+                  onLine={(line) => {
+                    chooseWriteView("code");
+                    if (project.file) goto(project.file, line);
                   }}
                 />
               }

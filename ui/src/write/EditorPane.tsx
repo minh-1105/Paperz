@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { LatexEditor } from "./LatexEditor";
+import { VisualView } from "./VisualView";
 import type { OpenFile } from "./useOpenFile";
 
 interface Props {
@@ -13,10 +14,24 @@ interface Props {
   /** Lines of this file with compile errors. */
   marks?: number[];
   onCursor?: (line: number) => void;
+  /** "Trực quan" (for .tex files) instead of the code. */
+  visual?: boolean;
+  /** In the visual view, a block was clicked. */
+  onLine?: (line: number) => void;
 }
 
 /** The open file in the editor, or why it is not there. */
-export function EditorPane({ projectId, path, file, gotoLine, onCompile, marks, onCursor }: Props) {
+export function EditorPane({
+  projectId,
+  path,
+  file,
+  gotoLine,
+  onCompile,
+  marks,
+  onCursor,
+  visual = false,
+  onLine,
+}: Props) {
   const { t } = useTranslation();
   if (!path) return <p className="muted center">{t("write.pickFile")}</p>;
   const { text } = file;
@@ -28,6 +43,13 @@ export function EditorPane({ projectId, path, file, gotoLine, onCompile, marks, 
       <p className="muted center">
         {key ? t(key) : t("files.loadFailed", { message: text.message })}
       </p>
+    );
+  }
+  if (visual && path.endsWith(".tex")) {
+    return (
+      <div className="editor-pane">
+        <VisualView text={file.current ?? text.value} label={path} onLine={(line) => onLine?.(line)} />
+      </div>
     );
   }
   return (

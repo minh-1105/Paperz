@@ -84,7 +84,13 @@
     "toPdf": "Go to this place in the PDF",
     "toSource": "Go to the source of the PDF place in view",
     "syncNotFound": "No matching place found. Try compiling again.",
-    "noSynctex": "The TeX on this machine has no synctex."
+    "noSynctex": "The TeX on this machine has no synctex.",
+    "code": "Code",
+    "visual": "Visual",
+    "view": "How to show the file",
+    "visualOf": "Visual view of {{name}}",
+    "visualEmpty": "Nothing to show in this file yet.",
+    "toLine": "Go to line {{line}} in the code"
   },
   "translate": {
     "mode": "Translation mode",

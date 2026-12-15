@@ -84,7 +84,13 @@
     "toPdf": "Đến chỗ này trong PDF",
     "toSource": "Đến mã nguồn của chỗ đang xem trong PDF",
     "syncNotFound": "Không tìm thấy chỗ tương ứng. Thử biên dịch lại.",
-    "noSynctex": "Bản TeX trên máy không có synctex."
+    "noSynctex": "Bản TeX trên máy không có synctex.",
+    "code": "Mã",
+    "visual": "Trực quan",
+    "view": "Cách xem tệp",
+    "visualOf": "Bản xem trực quan của {{name}}",
+    "visualEmpty": "Tệp này chưa có nội dung để xem.",
+    "toLine": "Đến dòng {{line}} trong mã"
   },
   "translate": {
     "mode": "Chế độ dịch",
