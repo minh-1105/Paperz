@@ -55,4 +55,21 @@ describe("Rail", () => {
     fireEvent.click(button);
     expect(onSettings).toHaveBeenCalledTimes(1);
   });
+
+  it("shows the set-aside count as a badge in read mode only", () => {
+    const { rerender } = render(
+      <Rail mode="read" panel="contents" panelOpen onPanel={() => {}} badges={{ setAside: 2 }} {...settings} />,
+    );
+    const button = screen.getByRole("button", { name: "Bản dịch bị gác lại (2)" });
+    expect(button.querySelector(".badge")?.textContent).toBe("2");
+    rerender(
+      <Rail mode="read" panel="contents" panelOpen onPanel={() => {}} badges={{ setAside: 0 }} {...settings} />,
+    );
+    const plain = screen.getByRole("button", { name: "Bản dịch bị gác lại" });
+    expect(plain.querySelector(".badge")).toBeNull();
+    rerender(
+      <Rail mode="write" panel="files" panelOpen onPanel={() => {}} badges={{ setAside: 2 }} {...settings} />,
+    );
+    expect(screen.queryByRole("button", { name: /gác lại/ })).toBeNull();
+  });
 });

@@ -15,6 +15,7 @@ const ENTRIES: Record<Mode, { id: PanelId; icon: IconName; label: string }[]> = 
   read: [
     { id: "library", icon: "library", label: "shell.library" },
     { id: "contents", icon: "contents", label: "shell.contents" },
+    { id: "setAside", icon: "aside", label: "shell.setAside" },
   ],
   write: [
     { id: "library", icon: "library", label: "shell.library" },
@@ -27,28 +28,47 @@ interface Props {
   panel: PanelId;
   panelOpen: boolean;
   onPanel: (panel: PanelId) => void;
+  /** Counts shown on panel icons, such as the translations set aside. */
+  badges?: Partial<Record<PanelId, number>>;
   /** Settings is open in the main area. */
   settingsOpen: boolean;
   onSettings: () => void;
 }
 
 /** The 48 px column of panel icons at the left edge. */
-export function Rail({ mode, panel, panelOpen, onPanel, settingsOpen, onSettings }: Props) {
+export function Rail({
+  mode,
+  panel,
+  panelOpen,
+  onPanel,
+  badges,
+  settingsOpen,
+  onSettings,
+}: Props) {
   const { t } = useTranslation();
   return (
     <nav className="rail" aria-label={t("shell.tools")}>
-      {ENTRIES[mode].map((entry) => (
-        <button
-          key={entry.id}
-          type="button"
-          aria-pressed={panelOpen && panel === entry.id}
-          aria-label={t(entry.label)}
-          title={t(entry.label)}
-          onClick={() => onPanel(entry.id)}
-        >
-          <Icon name={entry.icon} size={18} />
-        </button>
-      ))}
+      {ENTRIES[mode].map((entry) => {
+        const count = badges?.[entry.id] ?? 0;
+        const label = count > 0 ? t("shell.counted", { label: t(entry.label), count }) : t(entry.label);
+        return (
+          <button
+            key={entry.id}
+            type="button"
+            aria-pressed={panelOpen && panel === entry.id}
+            aria-label={label}
+            title={label}
+            onClick={() => onPanel(entry.id)}
+          >
+            <Icon name={entry.icon} size={18} />
+            {count > 0 && (
+              <span className="badge" aria-hidden>
+                {count > 99 ? "99+" : count}
+              </span>
+            )}
+          </button>
+        );
+      })}
       <span className="sp" />
       <button
         type="button"

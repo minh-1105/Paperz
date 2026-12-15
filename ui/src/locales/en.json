@@ -66,7 +66,9 @@
     "contents": "Contents",
     "files": "Project files",
     "resizePanel": "Resize side panel",
-    "resizePanes": "Resize panes"
+    "resizePanes": "Resize panes",
+    "setAside": "Set-aside translations",
+    "counted": "{{label}} ({{count}})"
   },
   "contents": {
     "progress": "{{done}}/{{total}}"
@@ -140,5 +142,19 @@
     "changedMeanwhile": "Your translation of this block was just changed elsewhere. Replace it with the one you are writing?",
     "setAsideGone": "This set-aside translation is gone (the paper may have just been imported again).",
     "failed": "Could not save: {{message}}"
+  },
+  "aside": {
+    "title": "Set aside",
+    "intro": "Translations whose original text changed when the paper was imported again.",
+    "where": "Block {{block}} · section {{section}}",
+    "gone": "Block {{block}} (gone)",
+    "reuse": "Use again",
+    "drop": "Drop",
+    "empty": "No translations are set aside.",
+    "original": "Old original",
+    "loadFailed": "Could not read: {{message}}",
+    "pick": "Pick the block to put this translation on.",
+    "pickCancel": "Cancel",
+    "replaceHuman": "This block has a translation you wrote. Replace it with the set-aside one?"
   }
 }

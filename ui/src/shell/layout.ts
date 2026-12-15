@@ -2,7 +2,7 @@
  *  never fails: a missing, corrupted or out-of-range value falls back field by field. */
 
 export type Mode = "read" | "write";
-export type PanelId = "library" | "contents" | "files";
+export type PanelId = "library" | "contents" | "files" | "setAside";
 export type Layout = "both" | "left" | "right";
 
 export interface ShellState {
@@ -46,7 +46,7 @@ export function clampSplit(pct: number): number {
 
 /** The project's files stand in for the paper's contents in write mode, and back. */
 export function panelForMode(panel: PanelId, mode: Mode): PanelId {
-  if (mode === "write" && panel === "contents") return "files";
+  if (mode === "write" && (panel === "contents" || panel === "setAside")) return "files";
   if (mode === "read" && panel === "files") return "contents";
   return panel;
 }
@@ -73,7 +73,7 @@ export function loadShell(storage: Storage = localStorage): ShellState {
   return {
     mode,
     panel: panelForMode(
-      oneOf(v.panel, ["library", "contents", "files"] as const, DEFAULT_SHELL.panel),
+      oneOf(v.panel, ["library", "contents", "files", "setAside"] as const, DEFAULT_SHELL.panel),
       mode,
     ),
     panelOpen: typeof v.panelOpen === "boolean" ? v.panelOpen : DEFAULT_SHELL.panelOpen,

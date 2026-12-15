@@ -12,9 +12,23 @@ export type IconName =
   | "chevron"
   | "swap"
   | "plus"
-  | "settings";
+  | "settings"
+  | "aside"
+  | "undo";
 
 const PATHS: Record<IconName, React.ReactNode> = {
+  aside: (
+    <>
+      <rect x="3" y="4" width="18" height="5" rx="1" />
+      <path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4" />
+    </>
+  ),
+  undo: (
+    <>
+      <path d="M9 14 4 9l5-5" />
+      <path d="M4 9h10a6 6 0 0 1 0 12h-3" />
+    </>
+  ),
   panel: (
     <>
       <rect x="3" y="4" width="18" height="16" rx="2" />

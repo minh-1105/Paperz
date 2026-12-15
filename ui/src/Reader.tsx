@@ -42,6 +42,11 @@ interface Props {
   onCancelEdit?: () => void;
   /** Save again over the translation changed meanwhile (`editing.conflict`). */
   onConfirmReplace?: () => void;
+  /** Choosing a block: a click on a translatable unit picks it instead of outlining it. */
+  picking?: boolean;
+  onPick?: (blockId: string) => void;
+  /** A question asked inline under one unit's translation. */
+  question?: { blockId: string; message: string; onReplace: () => void; onCancel: () => void };
 }
 
 /** A failed save, in the user's language; `set_aside_not_found` comes as a code. */
@@ -67,6 +72,9 @@ export function Reader({
   onSave,
   onCancelEdit,
   onConfirmReplace,
+  picking = false,
+  onPick,
+  question,
 }: Props) {
   const { t } = useTranslation();
   const [selected, setSelected] = useState<string | null>(null);
@@ -135,6 +143,13 @@ export function Reader({
         onDoubleClick={translatable && !open ? () => onEdit?.(id) : undefined}
       >
         {open ? editor(editing) : content}
+        {!open && question?.blockId === id && (
+          <ReplaceBar
+            message={question.message}
+            onReplace={question.onReplace}
+            onCancel={question.onCancel}
+          />
+        )}
       </div>
     );
   };
@@ -182,7 +197,11 @@ export function Reader({
           .filter(Boolean)
           .join(" ")}
         data-block={id}
-        onClick={() => setSelected(id === selected ? null : id)}
+        onClick={() =>
+          picking
+            ? translatable && onPick?.(id)
+            : setSelected(id === selected ? null : id)
+        }
       >
         {cell("left", left[0], left[1], id, translatable)}
         <div className="mid" aria-hidden {...midDrag} />
@@ -235,7 +254,9 @@ export function Reader({
     shows(position) ? <span>{content}</span> : <span aria-hidden />;
 
   return (
-    <div className="sheet" style={{ "--cols": readerColumns(layout, split) } as React.CSSProperties}>
+    <div
+      className={picking ? "sheet picking" : "sheet"}
+      style={{ "--cols": readerColumns(layout, split) } as React.CSSProperties}>
       <div className="row labels" ref={labelsRef}>
         {label("left", leftLabel)}
         <ResizeHandle

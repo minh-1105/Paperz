@@ -66,7 +66,9 @@
     "contents": "Mục lục",
     "files": "Tệp của dự án",
     "resizePanel": "Đổi độ rộng bảng bên",
-    "resizePanes": "Đổi tỉ lệ hai bên"
+    "resizePanes": "Đổi tỉ lệ hai bên",
+    "setAside": "Bản dịch bị gác lại",
+    "counted": "{{label}} ({{count}})"
   },
   "contents": {
     "progress": "{{done}}/{{total}}"
@@ -140,5 +142,19 @@
     "changedMeanwhile": "Bản dịch bạn sửa ở khối này vừa đổi ở nơi khác. Thay bằng bản bạn đang viết?",
     "setAsideGone": "Bản dịch gác lại này không còn nữa (có thể bài vừa được nhập lại).",
     "failed": "Không lưu được: {{message}}"
+  },
+  "aside": {
+    "title": "Bị gác lại",
+    "intro": "Bản dịch mà văn bản gốc của nó đã đổi khi nhập lại bài.",
+    "where": "Khối {{block}} · mục {{section}}",
+    "gone": "Khối {{block}} (không còn)",
+    "reuse": "Dùng lại",
+    "drop": "Bỏ",
+    "empty": "Không còn bản dịch nào bị gác lại.",
+    "original": "Bản gốc cũ",
+    "loadFailed": "Không đọc được: {{message}}",
+    "pick": "Chọn khối để đặt bản dịch này vào.",
+    "pickCancel": "Huỷ",
+    "replaceHuman": "Khối này có bản dịch bạn đã sửa. Thay bằng bản bị gác lại?"
   }
 }

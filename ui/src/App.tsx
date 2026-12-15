@@ -14,14 +14,18 @@ import {
   sectionView,
   translateSection,
   saveTranslation,
+  setAsideList,
+  reuseDraft,
+  dropSetAside,
   type TranslateOptions,
 } from "./api/commands";
 import { AddPaper, pickPdf } from "./AddPaper";
-import type { PaperOverview, SectionView, TranslationMode } from "./api/generated";
+import type { PaperOverview, SectionView, SetAside, TranslationMode } from "./api/generated";
 import { ContentsPanel } from "./read/ContentsPanel";
 import { applySave, startEdit, type EditTarget } from "./read/editing";
 import { LibraryPanel } from "./read/LibraryPanel";
 import { OverwriteBar } from "./read/OverwriteBar";
+import { SetAsidePanel } from "./read/SetAsidePanel";
 import { TranslateActions, savedMode } from "./read/TranslateActions";
 import {
   applyEvent,
@@ -51,6 +55,7 @@ const PANEL_TITLE: Record<PanelId, string> = {
   library: "shell.library",
   contents: "shell.contents",
   files: "shell.files",
+  setAside: "aside.title",
 };
 
 /** A missing setting reported by `translate_section`, which Settings can fix. */
@@ -95,6 +100,12 @@ export function App() {
   // The unit whose translation is open in the editor, and the text last sent to be saved.
   const [editing, setEditing] = useState<EditTarget | null>(null);
   const lastSaved = useRef("");
+  // Dùng lại: the set-aside translation waiting for a block to be picked, and the question
+  // asked when the picked block holds a translation you wrote.
+  const [reusing, setReusing] = useState<{ docId: string; entry: SetAside } | null>(null);
+  const [askReuse, setAskReuse] = useState<EditTarget | null>(null);
+  // Bumped when the set-aside list changes here (drop, or a save that used an entry).
+  const [asideVersion, setAsideVersion] = useState(0);
 
   useEffect(() => saveShell(shell), [shell]);
 
@@ -112,13 +123,15 @@ export function App() {
         e.preventDefault();
         togglePanel();
       } else if (e.key === "Escape") {
-        if (askOverwrite !== null) setAskOverwrite(null);
+        if (askReuse !== null) setAskReuse(null);
+        else if (reusing !== null) setReusing(null);
+        else if (askOverwrite !== null) setAskOverwrite(null);
         else setScreen(null);
       }
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [togglePanel, askOverwrite]);
+  }, [togglePanel, askOverwrite, askReuse, reusing]);
 
   const [overview, reloadOverview] = useAsync<PaperOverview | null>(
     () => (docId ? paperOverview(docId) : Promise.resolve(null)),
@@ -133,6 +146,12 @@ export function App() {
     () => (docId && sectionId ? sectionView(docId, sectionId) : Promise.resolve(null)),
     `section:${docId}:${sectionId}:${imports}`,
   );
+
+  const [asides, reloadAsides] = useAsync<SetAside[]>(
+    () => (docId ? setAsideList(docId) : Promise.resolve([])),
+    `aside:${docId}:${imports}:${asideVersion}`,
+  );
+  const asideCount = asides.status === "done" ? asides.value.length : 0;
 
   const swap = () => {
     const next: Side = side === "right" ? "left" : "right";
@@ -203,6 +222,7 @@ export function App() {
           reloadView();
           reloadOverview();
           reloadPapers();
+          if (target.fromSetAside !== null) setAsideVersion((n) => n + 1);
         }
       },
       (error: unknown) =>
@@ -212,6 +232,41 @@ export function App() {
   const editAt = (blockId: string) => {
     if (view.status === "done" && view.value) setEditing(startEdit(view.value, blockId));
   };
+  const startReuse = (entry: SetAside) => {
+    if (!docId) return;
+    setEditing(null);
+    setAskReuse(null);
+    setScreen(null);
+    setReusing({ docId, entry });
+    if (entry.section_id) setChosenSection(entry.section_id);
+  };
+  /** Opens the editor on `target` with the set-aside text prepared for it. */
+  const openReuse = (entry: SetAside, target: EditTarget) => {
+    setReusing(null);
+    setAskReuse(null);
+    const opened = { ...target, fromSetAside: entry.id };
+    reuseDraft(target.docId, entry.id, target.blockId).then(
+      (draft) => setEditing({ ...opened, initial: draft }),
+      (error: unknown) => setEditing({ ...opened, error: String(error) }),
+    );
+  };
+  const pick = (blockId: string) => {
+    if (!reusing || view.status !== "done" || !view.value) return;
+    const target = startEdit(view.value, blockId);
+    if (!target) return;
+    // A translation you wrote is replaced only once you say so.
+    if (target.replaces !== null) setAskReuse(target);
+    else openReuse(reusing.entry, target);
+  };
+  const dropAside = (entry: SetAside) => {
+    if (!docId) return;
+    dropSetAside(docId, entry.id).then(
+      () => setAsideVersion((n) => n + 1),
+      () => reloadAsides(),
+    );
+  };
+  const shownReusing = reusing && reusing.docId === docId && !screen ? reusing : null;
+
   // The editor belongs to the section on screen; another section, paper or screen closes it.
   const shownEditing =
     editing && !screen && editing.docId === docId && editing.sectionId === sectionId
@@ -290,6 +345,12 @@ export function App() {
         );
       case "files":
         return <p className="muted">{t("write.noProject")}</p>;
+      case "setAside":
+        return docId ? (
+          <SetAsidePanel entries={asides} onReuse={startReuse} onDrop={dropAside} />
+        ) : (
+          <p className="muted">{t("main.pickPaper")}</p>
+        );
     }
   };
 
@@ -315,6 +376,7 @@ export function App() {
           panel={shell.panel}
           panelOpen={shell.panelOpen}
           onPanel={(id) => update(railClick(shell, id))}
+          badges={{ setAside: asideCount }}
           settingsOpen={screen === "settings"}
           onSettings={() => setScreen((s) => (s === "settings" ? null : "settings"))}
         />
@@ -374,6 +436,14 @@ export function App() {
               )}
             </div>
           )}
+          {reading && shownReusing && (
+            <div className="notice" role="status">
+              <p>{t("aside.pick")}</p>
+              <button type="button" className="tbtn ghost" onClick={() => setReusing(null)}>
+                {t("aside.pickCancel")}
+              </button>
+            </div>
+          )}
           {reading && !screen && view.status === "failed" && (
             <p className="muted center">{view.message}</p>
           )}
@@ -392,6 +462,18 @@ export function App() {
               onEdit={editAt}
               onSave={(text) => editing && save(editing, text, editing.replaces)}
               onCancelEdit={() => setEditing(null)}
+              picking={shownReusing !== null}
+              onPick={pick}
+              question={
+                askReuse && shownReusing && askReuse.sectionId === sectionId
+                  ? {
+                      blockId: askReuse.blockId,
+                      message: t("aside.replaceHuman"),
+                      onReplace: () => openReuse(shownReusing.entry, askReuse),
+                      onCancel: () => setAskReuse(null),
+                    }
+                  : undefined
+              }
               onConfirmReplace={() =>
                 editing && editing.conflict !== null && save(editing, lastSaved.current, editing.conflict)
               }

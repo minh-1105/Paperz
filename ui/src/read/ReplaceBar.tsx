@@ -10,7 +10,13 @@ interface Props {
 export function ReplaceBar({ message, onReplace, onCancel }: Props) {
   const { t } = useTranslation();
   return (
-    <div className="notice confirm inline" role="group" aria-label={t("edit.replaceTitle")}>
+    // A click here must not reach the row: it would outline or pick the block again.
+    <div
+      className="notice confirm inline"
+      role="group"
+      aria-label={t("edit.replaceTitle")}
+      onClick={(e) => e.stopPropagation()}
+    >
       <p>{message}</p>
       <div className="confirm-actions">
         <button type="button" className="tbtn solid" onClick={onReplace}>

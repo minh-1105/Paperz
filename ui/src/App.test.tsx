@@ -1,8 +1,20 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "./i18n";
-import { cancelTranslation, saveTranslation, translateSection } from "./api/commands";
-import type { PaperOverview, PaperSummary, SectionView, TranslateEvent } from "./api/generated";
+import {
+  cancelTranslation,
+  dropSetAside,
+  reuseDraft,
+  saveTranslation,
+  translateSection,
+} from "./api/commands";
+import type {
+  PaperOverview,
+  PaperSummary,
+  SectionView,
+  SetAside,
+  TranslateEvent,
+} from "./api/generated";
 import { App } from "./App";
 
 vi.mock("@tauri-apps/api/window", () => ({
@@ -50,6 +62,17 @@ const view: SectionView = {
 
 // What the library holds: the translation appears once the mocked command "saves" it.
 let saved: SectionView = view;
+let asides: SetAside[] = [];
+const oldOne: SetAside = {
+  id: 5,
+  block_id: "s1.b1",
+  section_id: "s1",
+  source_text: "Recurrent models, old.",
+  translation: { origin: "machine", status: "ok", text: "Mô hình hồi quy cũ." },
+  placeholders: {},
+  placeholder_text: {},
+  created_at: "2026-12-15T00:00:00Z",
+};
 
 vi.mock("./api/commands", () => ({
   listPapers: () => Promise.resolve([paper]),
@@ -71,6 +94,9 @@ vi.mock("./api/commands", () => ({
   importArxiv: vi.fn(),
   importPdf: vi.fn(),
   saveTranslation: vi.fn(),
+  setAsideList: () => Promise.resolve(asides),
+  reuseDraft: vi.fn(),
+  dropSetAside: vi.fn(),
 }));
 
 const savedShell = () => JSON.parse(localStorage.getItem("paperz.shell") ?? "null");
@@ -81,6 +107,9 @@ beforeEach(() => {
   vi.mocked(translateSection).mockReset();
   vi.mocked(cancelTranslation).mockReset();
   vi.mocked(saveTranslation).mockReset();
+  vi.mocked(reuseDraft).mockReset();
+  vi.mocked(dropSetAside).mockReset();
+  asides = [];
 });
 
 async function openPaper() {
@@ -390,6 +419,90 @@ describe("App", () => {
       expect(document.querySelector(".block-editor")).toBeNull();
       expect(screen.getByText("Recurrent models.")).toBeTruthy();
       expect(saveTranslation).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("set-aside translations", () => {
+    const openAsides = async () => {
+      await openPaper();
+      fireEvent.click(await screen.findByRole("button", { name: "Bản dịch bị gác lại (1)" }));
+    };
+    const row = () => document.querySelector('[data-block="s1.b1"]') as HTMLElement;
+
+    it("Bỏ drops it and the badge goes", async () => {
+      asides = [oldOne];
+      vi.mocked(dropSetAside).mockImplementation(() => {
+        asides = [];
+        return Promise.resolve();
+      });
+      await openAsides();
+      fireEvent.click(await screen.findByRole("button", { name: "Bỏ" }));
+      expect(dropSetAside).toHaveBeenCalledWith("d1", 5);
+      expect(await screen.findByText("Không còn bản dịch nào bị gác lại.")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Bản dịch bị gác lại" })).toBeTruthy();
+    });
+
+    it("Dùng lại: pick a block, finish the draft, save it from the set-aside entry", async () => {
+      asides = [oldOne];
+      vi.mocked(reuseDraft).mockResolvedValue("Mô hình hồi quy cũ.");
+      vi.mocked(saveTranslation).mockResolvedValue({ outcome: "saved" });
+      await openAsides();
+      fireEvent.click(await screen.findByRole("button", { name: "Dùng lại" }));
+      expect(screen.getByText("Chọn khối để đặt bản dịch này vào.")).toBeTruthy();
+      fireEvent.click(row());
+      expect(reuseDraft).toHaveBeenCalledWith("d1", 5, "s1.b1");
+      fireEvent.click(await screen.findByRole("button", { name: "Lưu" }));
+      expect(saveTranslation).toHaveBeenCalledWith("d1", "s1.b1", "Mô hình hồi quy cũ.", {
+        replaces: null,
+        fromSetAside: 5,
+      });
+      expect(screen.queryByText("Chọn khối để đặt bản dịch này vào.")).toBeNull();
+    });
+
+    it("asks before putting it on a block holding your translation", async () => {
+      asides = [oldOne];
+      saved = {
+        ...view,
+        blocks: [
+          {
+            block: { type: "paragraph", id: "s1.b1", text: "Recurrent models." },
+            translation: { origin: "human", status: "ok", text: "Của tôi." },
+          },
+        ],
+      };
+      vi.mocked(reuseDraft).mockResolvedValue("Cũ.");
+      vi.mocked(saveTranslation).mockResolvedValue({ outcome: "saved" });
+      await openAsides();
+      await screen.findByText("Của tôi.");
+      fireEvent.click(await screen.findByRole("button", { name: "Dùng lại" }));
+      fireEvent.click(row());
+      const bar = await screen.findByRole("group", { name: "Thay bản dịch" });
+      fireEvent.click(within(bar).getByRole("button", { name: "Huỷ" }));
+      expect(reuseDraft).not.toHaveBeenCalled();
+      expect(screen.queryByRole("group", { name: "Thay bản dịch" })).toBeNull();
+
+      fireEvent.click(row());
+      fireEvent.click(
+        within(await screen.findByRole("group", { name: "Thay bản dịch" })).getByRole("button", {
+          name: "Thay",
+        }),
+      );
+      expect(reuseDraft).toHaveBeenCalledWith("d1", 5, "s1.b1");
+      fireEvent.click(await screen.findByRole("button", { name: "Lưu" }));
+      expect(saveTranslation).toHaveBeenCalledWith("d1", "s1.b1", "Cũ.", {
+        replaces: "Của tôi.",
+        fromSetAside: 5,
+      });
+    });
+
+    it("Escape leaves pick mode", async () => {
+      asides = [oldOne];
+      await openAsides();
+      fireEvent.click(await screen.findByRole("button", { name: "Dùng lại" }));
+      fireEvent.keyDown(window, { key: "Escape" });
+      expect(screen.queryByText("Chọn khối để đặt bản dịch này vào.")).toBeNull();
+      fireEvent.click(row());
+      expect(reuseDraft).not.toHaveBeenCalled();
     });
   });
 });

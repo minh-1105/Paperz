@@ -118,4 +118,18 @@ describe("saveShell", () => {
     };
     expect(() => saveShell(DEFAULT_SHELL, full)).not.toThrow();
   });
+
+  it("keeps the set-aside panel in read mode and swaps it for files in write mode", () => {
+    expect(panelForMode("setAside", "read")).toBe("setAside");
+    expect(panelForMode("setAside", "write")).toBe("files");
+    const storage = new Map<string, string>();
+    const fake = {
+      getItem: (k: string) => storage.get(k) ?? null,
+      setItem: (k: string, v: string) => void storage.set(k, v),
+    } as unknown as Storage;
+    fake.setItem("paperz.shell", JSON.stringify({ mode: "read", panel: "setAside" }));
+    expect(loadShell(fake).panel).toBe("setAside");
+    fake.setItem("paperz.shell", JSON.stringify({ mode: "write", panel: "setAside" }));
+    expect(loadShell(fake).panel).toBe("files");
+  });
 });
