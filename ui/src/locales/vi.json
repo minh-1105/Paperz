@@ -120,5 +120,20 @@
     "save": "Lưu",
     "saved": "Đã lưu",
     "delete": "Xoá"
+  },
+  "edit": {
+    "label": "Sửa bản dịch",
+    "save": "Lưu",
+    "cancel": "Huỷ",
+    "missing": "Thiếu",
+    "insert": "Chèn vào chỗ con trỏ",
+    "hint": "Ctrl+Enter để lưu · Esc để huỷ",
+    "issue": {
+      "missing": "Thiếu",
+      "duplicated": "Lặp lại",
+      "unknown": "Không có trong bản gốc:",
+      "altered": "Bị sửa:",
+      "malformed": "Ký hiệu hỏng:"
+    }
   }
 }

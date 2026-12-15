@@ -926,3 +926,77 @@ button {
   padding-left: 10px;
   border-left: 3px solid var(--ink);
 }
+
+/* The in-place translation editor: a solid outline marks the unit being edited. */
+.block-editor {
+  font-family: var(--sans);
+}
+
+.editor-box .ProseMirror {
+  min-height: 2.6em;
+  padding: 6px 8px;
+  border: 1.5px solid var(--ink);
+  border-radius: 4px;
+  font-family: var(--serif);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  outline: none;
+}
+
+.editor-box .ProseMirror p {
+  margin: 0;
+}
+
+.editor-box .ProseMirror:focus-visible {
+  box-shadow: 0 0 0 2px var(--paper), 0 0 0 3.5px var(--ink);
+}
+
+/* A placeholder: a thin box, removed whole, never edited inside. */
+.atom {
+  display: inline-block;
+  padding: 0 2px;
+  border: 1px solid var(--ink);
+  border-radius: 3px;
+  line-height: 1.3;
+  cursor: default;
+  user-select: none;
+}
+
+.atom.ProseMirror-selectednode {
+  outline: 1.5px solid var(--ink);
+  outline-offset: 1px;
+}
+
+.tray,
+.editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 12.5px;
+}
+
+.tray-label,
+.editor-actions .hint {
+  color: var(--muted);
+}
+
+.atom-btn {
+  padding: 1px 6px;
+  border: 1px dashed var(--ink);
+  border-radius: 3px;
+  font-family: var(--serif);
+}
+
+.atom-btn:hover {
+  background: var(--wash);
+}
+
+.issues {
+  margin: 6px 0 0;
+  padding: 6px 8px 6px 22px;
+  border: 1px dashed var(--ink);
+  border-radius: 4px;
+  font-size: 12.5px;
+}

@@ -120,5 +120,20 @@
     "save": "Save",
     "saved": "Saved",
     "delete": "Delete"
+  },
+  "edit": {
+    "label": "Edit translation",
+    "save": "Save",
+    "cancel": "Cancel",
+    "missing": "Missing",
+    "insert": "Insert at the cursor",
+    "hint": "Ctrl+Enter to save · Esc to cancel",
+    "issue": {
+      "missing": "Missing",
+      "duplicated": "Repeated",
+      "unknown": "Not in the original:",
+      "altered": "Changed:",
+      "malformed": "Broken token:"
+    }
   }
 }
