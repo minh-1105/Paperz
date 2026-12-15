@@ -210,6 +210,7 @@ Block → [Cache lookup] ─hit─► return result
 | `cache` | Translation cache (key + get/put) and parse cache (`ParseKey` → Document and warnings JSON), used by `arxiv::import` |
 | `carry_over` | Re-import: block IDs and placeholder numbers are positional, so translations are matched to the new Document by content (source text with placeholder values instead of numbers). A match moves the translation and its revisions to the new ID and renumbers their tokens; without one, they go to `outdated_translations`. Applies to human edits too: nothing is deleted, but a translation never stays on a text it was not made from. Returns `CarryOver { moved, outdated }` |
 | `edits` | Writes a person makes to translations: `save_human_translation` (placeholder check, revision, optional removal of the set-aside row it came from; answers `saved` / `kept_human` / `rejected` / `empty`), `Library::set_aside` (set-aside translations as a view, with the section that now holds their block ID), `Library::reuse_draft`, `drop_set_aside` |
+| `projects` | LaTeX projects in `<data-dir>/projects/<id>/` (`Projects`): create (id from the name, numbered when taken; metadata in `.paperz/project.json`: name, created, main file, `Engine`, source paper), list, file tree, read/write UTF-8 text (≤ 5 MiB, atomic writes), create file/folder, rename, delete, import (copy in, ` (2)` on a clash). Every path is relative and refused when absolute, with `..`, a drive, a forbidden character, under `.paperz/`, or reaching outside the folder through a link. Never overwrites a name the user did not ask to write |
 | `library` | `Library` (data directory + DB): save/load `document.json` atomically, paper overview (TOC + progress), section view (blocks + translations); row reads/writes: papers, blocks, translations + revisions (never replaces `origin = human` without confirmation), `llm_usage`, `list_papers` |
 | `assets` | Copies the figure files a Document refers to from `source/` to `assets/`; `Library::asset` finds one again with its media type |
 | `search` | Case-insensitive search of titles, source text and translations: a plain scan, no index. A block hit carries its section's heading |
@@ -251,6 +252,8 @@ A term counts as introduced once it occurs in any earlier heading or block of th
 
 `terminology::propose_terms(library, agent, doc_id, on_progress)` reads a whole paper in parts of at most 12,000 bytes, split between blocks, and stores the suggestions after each part as `pending` terms with `proposed_by = agent:terminology`. A term that is in the glossary with any status, also `rejected`, is not proposed again. A part without a usable answer is skipped and counted; provider errors stop the run and keep what was proposed. `terminology::propose_section_terms` does the same for one section (the app's "propose terms for this section"). `config::terminology_for` builds the agent with the `draft` model.
 
+`projects::new_project(projects, name, engine)` creates an empty LaTeX project from a template (`article`, `amsmath`, `amssymb`, `graphicx`, `hyperref`; XeLaTeX/LuaLaTeX load the bundled Noto Serif through `fontspec` and get `fonts/`, pdfLaTeX uses `lmodern`), with the name escaped into `\title`.
+
 `config` reads which LLM to use: the `settings` rows `llm.model.draft`, `llm.model.careful` (both `<provider>::<model>`, no default) and `llm.ollama.base_url`. `config::pipeline_for(library, keys, mode)` builds the pipeline for a mode. In careful mode the same model also runs the Reviewer.
 
 #### LaTeX writing: TeX compile and bundled fonts (`paperz_pipeline::tex`)
@@ -276,6 +279,7 @@ Until the app has a settings screen, the binary also has commands for the user: 
 - Edit commands: `save_translation(doc_id, block_id, text, replaces, from_set_aside)` (returns `paperz_core::edits::HumanSave`; no write lock), `set_aside(doc_id)`, `reuse_draft(doc_id, set_aside_id, block_id)`, `drop_set_aside(doc_id, id)`.
 - Glossary commands: `glossary_terms`, `add_term` (the user's term, approved), `approve_term`, `reject_term`, `delete_term` (`already_approved` and `invalid_term` come back as codes), and `propose_section_terms(doc_id, section_id, on_progress)` (Terminology with the draft model, terms stored as `pending`; no write lock, since it only adds pending rows; missing settings as for `translate_section`). `search_library(query)` returns at most 50 hits and the total.
 - TeX commands: `tex_settings` (what `tex::discover` found, as `tex::config::TexStatus`: install, engines, BibTeX, Biber, SyncTeX; plus the compile timeout), `rediscover_tex`, `set_compile_timeout(secs)` (10–600 s, default 60). TeX is looked for on first use and the answer kept in `AppState::tex` for the app's run; one lookup at a time.
+- Project commands (`async`, so file work stays off the main thread): `list_projects`, `new_project`, `project_tree`, `read_project_file`, `write_project_file`, `create_project_file`, `create_project_dir`, `rename_project_path`, `delete_project_path` (the UI asks first), `import_project_file` (a file the user picked in the OS dialog). Errors the user can act on are codes: `invalid_path`, `not_found`, `exists`, `not_text`, `too_large`.
 - Settings commands: `llm_settings` (models, Ollama address, and whether each API key is set, from `paperz_pipeline::config::llm_settings`; never a key), `set_model`, `set_ollama_url`, `set_api_key`, `delete_api_key` (keychain calls in `spawn_blocking`).
 - Stores API keys in the OS keychain (`paperz_llm::Keychain`), never in config files.
 
@@ -283,7 +287,8 @@ Until the app has a settings screen, the binary also has commands for the user: 
 - React + TypeScript + Vite. Design and approved dependencies: `docs/superpowers/specs/2026-12-15-ui-design.md` (black and white; original and translation side by side).
 - Types for data from Rust are generated: `xtask gen-schema` writes `schema/api.schema.json`, and `pnpm gen-types` turns it into `ui/src/api/generated.ts`.
 - Workspace shell (`src/shell/`, after Overleaf; spec `docs/superpowers/specs/2026-12-15-workspace-and-latex-design.md` §5.1): a top bar (brand, side-panel toggle, paper title, mode switch Đọc & dịch / Viết LaTeX, Layout menu, window controls), a 48 px icon rail, a side panel resizable between 180 and 420 px, and the main area. `Ctrl/Cmd+B` toggles the panel. Mode, open panel, panel width, split per mode and layout (both panes, left only, right only) are kept in `localStorage["paperz.shell"]`, repaired field by field when unreadable (`shell/layout.ts`).
-- Read-mode panels live in `src/read/`: Library (papers, Add paper) and Contents (sections of the open paper, its progress). Write mode has a Project files panel, empty until projects exist.
+- Read-mode panels live in `src/read/`: Library (papers, Add paper) and Contents (sections of the open paper, its progress). The Library panel also lists LaTeX projects (**Dự án mới** opens New project: name and engine, XeLaTeX by default).
+- Write mode (`src/write/`): the open project, its open file and expanded folders are kept in `localStorage["paperz.project"]`. The Files panel shows the tree (folders first), new file / new folder / upload into the folder last clicked, rename inline, delete after an inline question, a dot on the open file while it has unsaved edits, and the outline (`\section`, `\subsection`, `\subsubsection`) of the open `.tex`. The left pane is the editor: CodeMirror 6 with the stex mode and a black-and-white highlight style (commands bold, environment names underlined, comments grey italic, math on a light grey ground), line numbers, undo, search and replace, bracket matching, `\begin…\end` folding, wrapped lines. Ctrl+S saves; opening another file, project or paper saves first, and a failed save keeps the file open. Binary or large files say they cannot be edited here. The right pane waits for the compile UI.
 - Translate section (read mode): a draft/careful select (remembered in `localStorage["paperz.translateMode"]`) and **Dịch mục này** in the top bar. While it runs, the translation header shows "Đang dịch n/m" and a bar, units not reached yet have a dotted outline, and the section is re-read after each finished block. One translation at a time; it keeps running if the user opens another section. While it runs the button reads **Dừng**. Its menu has **Dịch lại cả mục**; if the section holds translations the user wrote, an inline bar asks whether to keep or replace them before anything is sent.
 - Settings (`src/settings/`, rail icon at the bottom, full main area, Esc closes): model for draft and careful (`provider::model`), API keys into the OS keychain (shown only as set / not set), the Ollama address, and TeX: the distribution, version and folder found, each program as a check or a dash, **Dò lại**, how to install TeX when none is found, and the compile timeout. The "no model / no key" message opens it.
 - Two-pane bilingual reader: each original block and its translation share a row, so the panes stay level with one scrollbar. A divider runs between them: drag it (or ←/→ on it) to resize, ⇄ on it to swap sides. Clicking a block highlights its counterpart on the other side.
@@ -359,6 +364,8 @@ App data directory (per `tauri::path::app_data_dir`):
 │   ├── source/          # original files (PDF, LaTeX)
 │   ├── document.json    # parsed Document
 │   └── assets/          # images
+├── projects/<id>/       # LaTeX projects: the user's files
+│   └── .paperz/         # project.json, build output
 ├── cache/
 └── sidecar-env/         # Python environment for full mode (optional)
 ```
@@ -382,6 +389,7 @@ Main tables (`crates/core/migrations/`): `papers`, `blocks` (one row per block p
 - Marker and MinerU have separate terms for code and model weights. They must be checked before release, and used only as optional add-on downloads.
 - Sample papers in `tests/fixtures` must have a license that permits redistribution (e.g. CC-BY).
 - Fonts shipped with the app or written into projects (Inter, Noto Serif, DM Sans) are SIL OFL 1.1; their licence files go with them.
+- The editor is CodeMirror 6 (`@codemirror/*`, `@lezer/highlight`): MIT.
 
 ---
 

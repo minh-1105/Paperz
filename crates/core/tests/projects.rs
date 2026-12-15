@@ -165,6 +165,15 @@ fn write_text_round_trips_utf8() {
     let text = "\\section{Giới thiệu}\nCông thức $\\alpha$.\n";
     ok(projects.write_text(&id, "main.tex", text));
     assert_eq!(ok(projects.read_text(&id, "main.tex")), text);
+    // Saving again replaces the file.
+    ok(projects.write_text(&id, "main.tex", "v2"));
+    assert_eq!(ok(projects.read_text(&id, "main.tex")), "v2");
+    // No temporary file is left behind.
+    let leftovers = ok(std::fs::read_dir(projects.dir(&id).join(".paperz")))
+        .filter_map(Result::ok)
+        .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+        .count();
+    assert_eq!(leftovers, 0);
     // Writing needs the folder to exist.
     assert!(matches!(
         projects.write_text(&id, "missing/x.tex", "x"),
