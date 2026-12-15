@@ -18,6 +18,8 @@ interface Props {
   onSwap?: () => void;
   /** Shown before the Layout button, e.g. the PDF tag of a paper read from a PDF. */
   tag?: ReactNode;
+  /** The mode's actions, before the Layout button. */
+  actions?: ReactNode;
   windowActions: WindowActions;
 }
 
@@ -34,6 +36,7 @@ export function TopBar({
   paneNames,
   onSwap,
   tag,
+  actions,
   windowActions,
 }: Props) {
   const { t } = useTranslation();
@@ -68,6 +71,7 @@ export function TopBar({
       </div>
       <span className="grow" data-tauri-drag-region />
       {tag}
+      {actions}
       <div className="menu-wrap">
         <button
           type="button"

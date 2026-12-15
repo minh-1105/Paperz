@@ -1,0 +1,43 @@
+import type { TranslateEvent } from "../api/generated";
+
+/** One running (or just ended) translation of a section. */
+export interface TranslateProgress {
+  docId: string;
+  sectionId: string;
+  /** Translatable units in the section; 0 until the first event. */
+  total: number;
+  done: number;
+  /** Units finished so far (heading id `<section>.h`, then block ids). */
+  finished: string[];
+  /** Units for which no usable translation came back. */
+  failed: number;
+  running: boolean;
+  /** Why the run stopped early, as the command reported it. */
+  error?: string;
+}
+
+export function startProgress(docId: string, sectionId: string): TranslateProgress {
+  return { docId, sectionId, total: 0, done: 0, finished: [], failed: 0, running: true };
+}
+
+export function applyEvent(p: TranslateProgress, e: TranslateEvent): TranslateProgress {
+  switch (e.event) {
+    case "section_started":
+      return { ...p, total: e.total };
+    case "block_started":
+      return p;
+    case "block_finished":
+      return {
+        ...p,
+        done: p.done + 1,
+        finished: [...p.finished, e.report.block_id],
+        failed: p.failed + (e.report.result.result === "failed" ? 1 : 0),
+      };
+  }
+}
+
+export function finishProgress(p: TranslateProgress, error?: string): TranslateProgress {
+  const ended: TranslateProgress = { ...p, running: false };
+  if (error !== undefined) ended.error = error;
+  return ended;
+}

@@ -75,5 +75,19 @@
     "noProject": "No LaTeX project yet.",
     "editor": "Editor",
     "pdf": "PDF"
+  },
+  "translate": {
+    "mode": "Translation mode",
+    "draft": "Draft",
+    "careful": "Careful",
+    "draftHint": "Draft: a cheap or local model, no review",
+    "carefulHint": "Careful: a strong model; each block is checked and corrected (about twice the cost)",
+    "run": "Translate this section",
+    "running": "Translating {{done}}/{{total}}",
+    "failed_one": "{{count}} block could not be translated",
+    "failed_other": "{{count}} blocks could not be translated",
+    "modelNotSet": "No model is set for {{mode}} mode. Settings come in a later step; for now set one with: mcp-server set-model {{key}} <provider>::<model> --data-dir <data folder>",
+    "missingKey": "No API key is set for {{provider}}. Settings come in a later step; for now store it with: mcp-server set-key {{provider}}",
+    "stopped": "Stopped: {{message}}"
   }
 }

@@ -120,4 +120,50 @@ describe("Reader", () => {
     });
     expect(onSplit).toHaveBeenCalledWith(55);
   });
+
+  it("shows progress in the translation header and outlines the units still waiting", () => {
+    const { container } = render(
+      <Reader
+        {...props({
+          progress: {
+            docId: "d",
+            sectionId: "s1",
+            total: 2,
+            done: 1,
+            finished: ["s1.h"],
+            failed: 0,
+            running: true,
+          },
+        })}
+      />,
+    );
+    expect(screen.getByText("Đang dịch 1/2")).toBeTruthy();
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("1");
+    const waiting = (id: string) =>
+      container.querySelector(`[data-block="${id}"]`)?.classList.contains("waiting");
+    expect(waiting("s1.h")).toBe(false);
+    expect(waiting("s1.b1")).toBe(true);
+    expect(waiting("s1.b2")).toBe(false); // an equation is never translated
+    expect(waiting("s1.b3")).toBe(true);
+  });
+
+  it("says how many units failed once the run ends", () => {
+    render(
+      <Reader
+        {...props({
+          progress: {
+            docId: "d",
+            sectionId: "s1",
+            total: 2,
+            done: 2,
+            finished: ["s1.h", "s1.b1"],
+            failed: 1,
+            running: false,
+          },
+        })}
+      />,
+    );
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(screen.getByText("1 đoạn không dịch được")).toBeTruthy();
+  });
 });

@@ -1,10 +1,24 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { importArxiv, importPdf, listPapers, paperOverview, sectionView } from "./api/commands";
+import {
+  importArxiv,
+  importPdf,
+  listPapers,
+  paperOverview,
+  sectionView,
+  translateSection,
+} from "./api/commands";
 import { AddPaper, pickPdf } from "./AddPaper";
-import type { PaperOverview, SectionView } from "./api/generated";
+import type { PaperOverview, SectionView, TranslationMode } from "./api/generated";
 import { ContentsPanel } from "./read/ContentsPanel";
 import { LibraryPanel } from "./read/LibraryPanel";
+import { TranslateActions, savedMode } from "./read/TranslateActions";
+import {
+  applyEvent,
+  finishProgress,
+  startProgress,
+  type TranslateProgress,
+} from "./read/translate";
 import { Reader, type Side } from "./Reader";
 import { clampPanelWidth, clampSplit, loadShell, panelForMode, saveShell } from "./shell/layout";
 import type { Layout, Mode, PanelId, ShellState } from "./shell/layout";
@@ -13,6 +27,7 @@ import { SidePanel } from "./shell/SidePanel";
 import { TopBar } from "./shell/TopBar";
 import { useAsync } from "./useAsync";
 import { appWindow } from "./WindowControls";
+import type { TFunction } from "i18next";
 
 const SIDE_KEY = "paperz.translationSide";
 const windowActions = appWindow();
@@ -27,6 +42,19 @@ const PANEL_TITLE: Record<PanelId, string> = {
   files: "shell.files",
 };
 
+/** A failed translation, in the user's language: missing settings come as codes. */
+function translateError(error: string, t: TFunction): string {
+  const [code, value = ""] = error.split(":", 2);
+  if (code === "model_not_set") {
+    return t("translate.modelNotSet", {
+      mode: t(value === "careful" ? "translate.careful" : "translate.draft"),
+      key: value,
+    });
+  }
+  if (code === "missing_key") return t("translate.missingKey", { provider: value });
+  return t("translate.stopped", { message: error });
+}
+
 export function App() {
   const { t } = useTranslation();
   const [shell, setShell] = useState<ShellState>(() => loadShell());
@@ -37,6 +65,9 @@ export function App() {
   const [imports, setImports] = useState(0);
   const [chosenSection, setChosenSection] = useState<string | null>(null);
   const [side, setSide] = useState<Side>(savedSide);
+  const [translateMode, setTranslateMode] = useState<TranslationMode>(savedMode);
+  // The one translation running (or the last one, with its result) and its section.
+  const [progress, setProgress] = useState<TranslateProgress | null>(null);
 
   useEffect(() => saveShell(shell), [shell]);
 
@@ -61,7 +92,7 @@ export function App() {
     return () => window.removeEventListener("keydown", key);
   }, [togglePanel]);
 
-  const [overview] = useAsync<PaperOverview | null>(
+  const [overview, reloadOverview] = useAsync<PaperOverview | null>(
     () => (docId ? paperOverview(docId) : Promise.resolve(null)),
     `overview:${docId}:${imports}`,
   );
@@ -70,7 +101,7 @@ export function App() {
   const sectionId = sections.some((s) => s.id === chosenSection)
     ? chosenSection
     : (sections[0]?.id ?? null);
-  const [view] = useAsync<SectionView | null>(
+  const [view, reloadView] = useAsync<SectionView | null>(
     () => (docId && sectionId ? sectionView(docId, sectionId) : Promise.resolve(null)),
     `section:${docId}:${sectionId}:${imports}`,
   );
@@ -88,6 +119,27 @@ export function App() {
   const imported = () => {
     reloadPapers();
     setImports((n) => n + 1);
+  };
+  const translate = () => {
+    if (!docId || !sectionId || progress?.running) return;
+    const [doc, section] = [docId, sectionId];
+    setProgress(startProgress(doc, section));
+    translateSection(doc, section, translateMode, (event) => {
+      setProgress((p) => (p ? applyEvent(p, event) : p));
+      if (event.event === "block_finished") {
+        reloadView();
+        reloadOverview();
+      }
+    }).then(
+      () => {
+        setProgress((p) => (p ? finishProgress(p) : p));
+        reloadPapers();
+      },
+      (error: unknown) => {
+        setProgress((p) => (p ? finishProgress(p, translateError(String(error), t)) : p));
+        reloadPapers();
+      },
+    );
   };
   const setMode = (mode: Mode) => update({ mode, panel: panelForMode(shell.panel, mode) });
 
@@ -118,6 +170,18 @@ export function App() {
     <span className="tag" title={t("topbar.pdfHint")}>
       {t("topbar.pdf")}
     </span>
+  );
+
+  const shownProgress =
+    progress && progress.docId === docId && progress.sectionId === sectionId ? progress : undefined;
+  const actions = reading && (
+    <TranslateActions
+      mode={translateMode}
+      onMode={setTranslateMode}
+      onTranslate={translate}
+      busy={progress?.running === true}
+      disabled={adding || !docId || !sectionId}
+    />
   );
 
   const panelBody = () => {
@@ -161,6 +225,7 @@ export function App() {
         paneNames={paneNames}
         onSwap={reading ? swap : undefined}
         tag={pdfTag}
+        actions={actions}
         windowActions={windowActions}
       />
       <div className="workspace">
@@ -191,6 +256,11 @@ export function App() {
           {reading && !adding && docId === null && (
             <p className="muted center">{t("main.pickPaper")}</p>
           )}
+          {reading && !adding && shownProgress?.error && (
+            <p className="notice" role="alert">
+              {shownProgress.error}
+            </p>
+          )}
           {reading && !adding && view.status === "failed" && (
             <p className="muted center">{view.message}</p>
           )}
@@ -204,6 +274,7 @@ export function App() {
               split={shell.split.read}
               onSplit={(pct) => update({ split: { ...shell.split, read: clampSplit(pct) } })}
               onSwap={swap}
+              progress={shownProgress}
             />
           )}
         </main>

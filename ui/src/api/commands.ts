@@ -6,6 +6,9 @@ import type {
   PaperOverview,
   PaperSummary,
   SectionView,
+  BlockReport,
+  TranslateEvent,
+  TranslationMode,
 } from "./generated";
 
 export function listPapers(): Promise<PaperSummary[]> {
@@ -38,4 +41,18 @@ export function importPdf(
   const onProgress = new Channel<PageProgress>();
   onProgress.onmessage = onPages;
   return invoke("import_pdf", { path, onProgress });
+}
+
+/** Translates one section with the model set for `mode`. `onEvent` reports each block as it
+ *  starts and finishes; finished blocks are already saved. Rejects with `model_not_set:<mode>`
+ *  or `missing_key:<provider>` when a setting is missing, else with a message. */
+export function translateSection(
+  docId: string,
+  sectionId: string,
+  mode: TranslationMode,
+  onEvent: (event: TranslateEvent) => void,
+): Promise<BlockReport[]> {
+  const channel = new Channel<TranslateEvent>();
+  channel.onmessage = onEvent;
+  return invoke("translate_section", { docId, sectionId, mode, onEvent: channel });
 }

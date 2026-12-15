@@ -1,7 +1,8 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "./i18n";
-import type { PaperOverview, PaperSummary, SectionView } from "./api/generated";
+import { translateSection } from "./api/commands";
+import type { PaperOverview, PaperSummary, SectionView, TranslateEvent } from "./api/generated";
 import { App } from "./App";
 
 vi.mock("@tauri-apps/api/window", () => ({
@@ -47,10 +48,14 @@ const view: SectionView = {
   placeholder_text: {},
 };
 
+// What the library holds: the translation appears once the mocked command "saves" it.
+let saved: SectionView = view;
+
 vi.mock("./api/commands", () => ({
   listPapers: () => Promise.resolve([paper]),
   paperOverview: () => Promise.resolve(overview),
-  sectionView: () => Promise.resolve(view),
+  sectionView: () => Promise.resolve(saved),
+  translateSection: vi.fn(),
   importArxiv: vi.fn(),
   importPdf: vi.fn(),
 }));
@@ -59,7 +64,16 @@ const savedShell = () => JSON.parse(localStorage.getItem("paperz.shell") ?? "nul
 
 beforeEach(() => {
   localStorage.clear();
+  saved = view;
+  vi.mocked(translateSection).mockReset();
 });
+
+async function openPaper() {
+  render(<App />);
+  fireEvent.click(screen.getByRole("button", { name: "Thư viện" }));
+  fireEvent.click(await screen.findByText("Attention Is All You Need"));
+  await screen.findByText("Recurrent models.");
+}
 
 describe("App", () => {
   it("the Contents panel lists the open paper's sections", async () => {
@@ -116,5 +130,56 @@ describe("App", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Thư viện" }));
     expect(await screen.findByText("Attention Is All You Need")).toBeTruthy();
+  });
+
+  it("translates the open section, filling rows in as blocks finish", async () => {
+    let emit: (e: TranslateEvent) => void = () => {};
+    let done: () => void = () => {};
+    vi.mocked(translateSection).mockImplementation((_doc, _section, _mode, onEvent) => {
+      emit = onEvent;
+      return new Promise((resolve) => {
+        done = () => resolve([]);
+      });
+    });
+    await openPaper();
+    const button = screen.getByRole("button", { name: "Dịch mục này" }) as HTMLButtonElement;
+    fireEvent.click(button);
+    expect(translateSection).toHaveBeenCalledWith("d1", "s1", "draft", expect.any(Function));
+    expect(button.disabled).toBe(true);
+    act(() => emit({ event: "section_started", total: 2 }));
+    expect(await screen.findByText("Đang dịch 0/2")).toBeTruthy();
+    saved = {
+      ...view,
+      blocks: [
+        {
+          block: { type: "paragraph", id: "s1.b1", text: "Recurrent models." },
+          translation: { origin: "machine", status: "ok", text: "Các mô hình hồi quy." },
+        },
+      ],
+    };
+    act(() =>
+      emit({
+        event: "block_finished",
+        index: 0,
+        report: {
+          block_id: "s1.b1",
+          result: { result: "translated", status: "ok", from_cache: false, attempts: 1, issues: [] },
+        },
+      }),
+    );
+    expect(await screen.findByText("Các mô hình hồi quy.")).toBeTruthy();
+    expect(screen.getByText("Đang dịch 1/2")).toBeTruthy();
+    await act(async () => done());
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(button.disabled).toBe(false);
+  });
+
+  it("says what to set when no model is chosen", async () => {
+    vi.mocked(translateSection).mockRejectedValue("model_not_set:careful");
+    localStorage.setItem("paperz.translateMode", "careful");
+    await openPaper();
+    fireEvent.click(screen.getByRole("button", { name: "Dịch mục này" }));
+    expect(await screen.findByText(/Chưa chọn model cho chế độ Cẩn thận/)).toBeTruthy();
+    expect(translateSection).toHaveBeenCalledWith("d1", "s1", "careful", expect.any(Function));
   });
 });

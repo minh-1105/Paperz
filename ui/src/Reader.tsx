@@ -1,6 +1,7 @@
 import { useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Block, SectionSummary, SectionView, StoredTranslation } from "./api/generated";
+import type { TranslateProgress } from "./read/translate";
 import { Formula, RichText } from "./richText";
 import { Icon } from "./shell/icons";
 import { SPLIT_MAX, SPLIT_MIN, clampSplit, type Layout } from "./shell/layout";
@@ -27,6 +28,8 @@ interface Props {
   split: number;
   onSplit: (pct: number) => void;
   onSwap: () => void;
+  /** A translation of this section, running or just ended. */
+  progress?: TranslateProgress;
 }
 
 /** One original block and its translation share a row, so the two panes stay level. A
@@ -39,6 +42,7 @@ export function Reader({
   split,
   onSplit,
   onSwap,
+  progress,
 }: Props) {
   const { t } = useTranslation();
   const [selected, setSelected] = useState<string | null>(null);
@@ -91,7 +95,11 @@ export function Reader({
       <div key={position} className={`cell ${kind} hidden`} aria-hidden />
     );
 
-  const row = (id: string, original: ReactNode, translation: ReactNode) => {
+  /** A unit the running translation has not reached yet. */
+  const waiting = (id: string, translatable: boolean) =>
+    translatable && progress?.running === true && !progress.finished.includes(id);
+
+  const row = (id: string, original: ReactNode, translation: ReactNode, translatable: boolean) => {
     const [left, right] = byPosition<["original" | "translation", ReactNode]>(
       ["original", original],
       ["translation", translation],
@@ -99,7 +107,9 @@ export function Reader({
     return (
       <div
         key={id}
-        className={id === selected ? "row on" : "row"}
+        className={["row", id === selected && "on", waiting(id, translatable) && "waiting"]
+          .filter(Boolean)
+          .join(" ")}
         data-block={id}
         onClick={() => setSelected(id === selected ? null : id)}
       >
@@ -114,13 +124,34 @@ export function Reader({
     t("reader.original"),
     <>
       {t("reader.translation")}
-      {summary && (
+      {progress?.running ? (
         <span className="count">
-          {t("reader.count", {
-            done: summary.translated_blocks,
-            total: summary.translatable_blocks,
-          })}
+          {t("translate.running", { done: progress.done, total: progress.total })}
         </span>
+      ) : (
+        summary && (
+          <span className="count">
+            {t("reader.count", {
+              done: summary.translated_blocks,
+              total: summary.translatable_blocks,
+            })}
+          </span>
+        )
+      )}
+      {progress?.running && (
+        <span
+          className="progress"
+          role="progressbar"
+          aria-label={t("translate.running", { done: progress.done, total: progress.total })}
+          aria-valuemin={0}
+          aria-valuemax={progress.total}
+          aria-valuenow={progress.done}
+        >
+          <span style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }} />
+        </span>
+      )}
+      {progress && !progress.running && progress.failed > 0 && (
+        <span className="failed-note">{t("translate.failed", { count: progress.failed })}</span>
       )}
     </>,
   );
@@ -162,16 +193,32 @@ export function Reader({
           <Translated translation={view.heading_translation ?? null} view={view}>
             {(text) => <h2>{text}</h2>}
           </Translated>,
+          true,
         )}
       {view.blocks.map(({ block, translation }) =>
         row(
           block.id,
           <Original block={block} view={view} />,
           <TranslatedBlock block={block} translation={translation ?? null} view={view} />,
+          translatable(block),
         ),
       )}
     </div>
   );
+}
+
+/** Whether the pipeline translates this block (`Block::translatable_text` in Rust). */
+function translatable(block: Block): boolean {
+  switch (block.type) {
+    case "paragraph":
+      return true;
+    case "figure":
+    case "table":
+      return block.caption != null;
+    case "equation":
+    case "code":
+      return false;
+  }
 }
 
 function Original({ block, view }: { block: Block; view: SectionView }) {
