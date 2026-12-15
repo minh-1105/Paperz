@@ -27,3 +27,11 @@ src-tauri/gen/
 
 # Brainstorm mockups
 .superpowers/
+
+# Local notes (not part of the repo)
+PRODUCT.md
+handoff.md
+
+# Design scratch
+sample/
+.impeccable/
