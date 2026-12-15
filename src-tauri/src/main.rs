@@ -127,6 +127,8 @@ fn main() -> anyhow::Result<()> {
             commands::import_project_file,
             commands::new_project_from_paper,
             commands::compile_project,
+            commands::sync_to_pdf,
+            commands::sync_to_source,
             commands::set_project_engine,
             commands::project_preview,
             commands::read_project_bytes,

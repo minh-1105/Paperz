@@ -11,6 +11,7 @@ pub mod config;
 pub mod discover;
 pub mod fonts;
 pub mod log;
+pub mod synctex;
 
 pub use discover::{Distribution, Engine, TexInstall};
 

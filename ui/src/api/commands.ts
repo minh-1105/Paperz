@@ -21,6 +21,8 @@ import type {
   ProjectCompile,
   ExportLanguage,
   FromPaper,
+  PdfSpot,
+  SourceSpot,
   LlmSettings,
   TranslateEvent,
   TranslationMode,
@@ -304,4 +306,20 @@ export function exportProjectPdf(projectId: string, dest: string): Promise<void>
 export async function pickSavePdf(name: string): Promise<string | null> {
   const path = await save({ defaultPath: name, filters: [{ name: "PDF", extensions: ["pdf"] }] });
   return path ?? null;
+}
+
+/** Where a line of a project file is in its last compiled PDF (SyncTeX); `null` if unknown.
+ *  Rejects `no_tex` or `no_synctex`. */
+export function syncToPdf(projectId: string, file: string, line: number): Promise<PdfSpot | null> {
+  return invoke("sync_to_pdf", { projectId, file, line });
+}
+
+/** Which project file and line made a point (PDF points from the page's top-left). */
+export function syncToSource(
+  projectId: string,
+  page: number,
+  x: number,
+  y: number,
+): Promise<SourceSpot | null> {
+  return invoke("sync_to_source", { projectId, page, x, y });
 }

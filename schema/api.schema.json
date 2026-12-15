@@ -60,6 +60,12 @@
     },
     "from_paper": {
       "$ref": "#/$defs/FromPaper"
+    },
+    "pdf_spot": {
+      "$ref": "#/$defs/PdfSpot"
+    },
+    "source_spot": {
+      "$ref": "#/$defs/SourceSpot"
     }
   },
   "required": [
@@ -82,7 +88,9 @@
     "project_meta",
     "file_entry",
     "project_compile",
-    "from_paper"
+    "from_paper",
+    "pdf_spot",
+    "source_spot"
   ],
   "description": "Every type the app sends to its UI. Only its `$defs` are used by the UI; the struct\nitself is a way to put them in one schema.",
   "title": "Api",
@@ -1673,6 +1681,71 @@
         "untranslated"
       ],
       "description": "A project made from a paper."
+    },
+    "PdfSpot": {
+      "type": "object",
+      "properties": {
+        "page": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "From 1."
+        },
+        "x": {
+          "type": "number",
+          "format": "double",
+          "description": "The point SyncTeX found."
+        },
+        "y": {
+          "type": "number",
+          "format": "double"
+        },
+        "h": {
+          "type": "number",
+          "format": "double",
+          "description": "The box around it: left edge, baseline, width and height above the baseline."
+        },
+        "v": {
+          "type": "number",
+          "format": "double"
+        },
+        "width": {
+          "type": "number",
+          "format": "double"
+        },
+        "height": {
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "page",
+        "x",
+        "y",
+        "h",
+        "v",
+        "width",
+        "height"
+      ],
+      "description": "A place in the PDF, in PDF points from the page's top-left corner."
+    },
+    "SourceSpot": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "file",
+        "line"
+      ],
+      "description": "A place in the source: a file of the project and a line (from 1)."
     }
   }
 }

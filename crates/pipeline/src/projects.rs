@@ -19,9 +19,10 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::tex::TexInstall;
-use crate::tex::compile::{CompileError, CompileRequest, CompileStatus, compile};
+use crate::tex::compile::{BUILD_DIR, CompileError, CompileRequest, CompileStatus, compile};
 use crate::tex::fonts::{FONTSPEC_PREAMBLE, install_fonts};
 use crate::tex::log::LogMessage;
+use crate::tex::synctex::{self, PdfSpot, SourceSpot, SyncError};
 
 /// Creates an empty project named `name` compiled with `engine`.
 pub fn new_project(
@@ -157,6 +158,18 @@ pub async fn compile_project(
     })
 }
 
+/// `file` (with `/`) after the folder `dir`, comparing ASCII letters without case.
+fn strip_dir_ignoring_case<'a>(file: &'a str, dir: &Path) -> Option<&'a str> {
+    let dir = dir.to_string_lossy().replace('\\', "/");
+    let dir = dir.trim_end_matches('/');
+    let n = dir.len();
+    let matches = file.len() > n
+        && file.is_char_boundary(n)
+        && file.as_bytes()[..n].eq_ignore_ascii_case(dir.as_bytes())
+        && file.as_bytes()[n] == b'/';
+    matches.then(|| &file[n + 1..])
+}
+
 /// A file name as TeX wrote it in the log (`./main.tex`, `chapters\intro.tex`, an absolute
 /// path) as a path relative to `project_dir` with `/` between parts; `None` when it is
 /// outside the project.
@@ -164,7 +177,12 @@ pub fn project_file(file: &str, project_dir: &Path) -> Option<String> {
     let file = file.trim().replace('\\', "/");
     let path = Path::new(&file);
     let rel = if path.is_absolute() {
-        path.strip_prefix(project_dir).ok()?
+        match path.strip_prefix(project_dir) {
+            Ok(rel) => rel,
+            // Windows names are not case-sensitive: `c:/data` is `C:\Data`.
+            Err(_) if cfg!(windows) => Path::new(strip_dir_ignoring_case(&file, project_dir)?),
+            Err(_) => return None,
+        }
     } else {
         path
     };
@@ -280,4 +298,54 @@ fn fill(
     }
     projects.write_text(&meta.id, &meta.main_file, &export.main_tex)?;
     Ok(())
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ProjectSyncError {
+    #[error(transparent)]
+    Project(#[from] ProjectError),
+    #[error(transparent)]
+    Sync(#[from] SyncError),
+}
+
+/// The project folder and the PDF of its last compile (`.paperz/build/<main>.pdf`), or
+/// `None` before one.
+fn built_pdf(projects: &Projects, id: &str) -> Result<Option<(PathBuf, PathBuf)>, ProjectError> {
+    let meta = projects.meta(id)?;
+    let dir = projects.dir(id);
+    let stem = Path::new(&meta.main_file)
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "main".to_owned());
+    let pdf = dir.join(BUILD_DIR).join(format!("{stem}.pdf"));
+    Ok(pdf.is_file().then_some((dir, pdf)))
+}
+
+/// Where line `line` of `file` is in the project's last compiled PDF.
+pub async fn sync_to_pdf(
+    projects: &Projects,
+    tex: &TexInstall,
+    id: &str,
+    file: &str,
+    line: u32,
+) -> Result<Option<PdfSpot>, ProjectSyncError> {
+    let Some((dir, pdf)) = built_pdf(projects, id)? else {
+        return Ok(None);
+    };
+    Ok(synctex::view(tex, &dir, &pdf, file, line).await?)
+}
+
+/// Which project file and line made point (`x`, `y`) of page `page` of the last PDF.
+pub async fn sync_to_source(
+    projects: &Projects,
+    tex: &TexInstall,
+    id: &str,
+    page: u32,
+    x: f64,
+    y: f64,
+) -> Result<Option<SourceSpot>, ProjectSyncError> {
+    let Some((dir, pdf)) = built_pdf(projects, id)? else {
+        return Ok(None);
+    };
+    Ok(synctex::edit(tex, &dir, &pdf, page, x, y).await?)
 }

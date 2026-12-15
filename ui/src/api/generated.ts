@@ -248,6 +248,8 @@ project_meta: ProjectMeta
 file_entry: FileEntry
 project_compile: ProjectCompile
 from_paper: FromPaper
+pdf_spot: PdfSpot
+source_spot: SourceSpot
 }
 /**
  * One paper in the library, with translation progress.
@@ -761,4 +763,38 @@ project: ProjectMeta
  * Units kept in English because they have no usable translation.
  */
 untranslated: number
+}
+/**
+ * A place in the PDF, in PDF points from the page's top-left corner.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "PdfSpot".
+ */
+export interface PdfSpot {
+/**
+ * From 1.
+ */
+page: number
+/**
+ * The point SyncTeX found.
+ */
+x: number
+y: number
+/**
+ * The box around it: left edge, baseline, width and height above the baseline.
+ */
+h: number
+v: number
+width: number
+height: number
+}
+/**
+ * A place in the source: a file of the project and a line (from 1).
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "SourceSpot".
+ */
+export interface SourceSpot {
+file: string
+line: number
 }

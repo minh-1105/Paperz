@@ -20,13 +20,15 @@ use paperz_pipeline::pdf::{
     PageProgress, PdfError, Sidecar, SidecarError, import_pdf as import_file,
 };
 use paperz_pipeline::projects::{
-    FromPaper, FromPaperError, ProjectCompile, ProjectCompileError, compile_project as compile,
-    new_project as create_project, project_from_paper,
+    FromPaper, FromPaperError, ProjectCompile, ProjectCompileError, ProjectSyncError,
+    compile_project as compile, new_project as create_project, project_from_paper,
+    sync_to_pdf as to_pdf, sync_to_source as to_source,
 };
 use paperz_pipeline::summary::ImportSummary;
 use paperz_pipeline::terminology::{self, TermsReport};
 use paperz_pipeline::tex::compile::CompileError;
 use paperz_pipeline::tex::config::{self as tex_config, TexSettings};
+use paperz_pipeline::tex::synctex::{PdfSpot, SourceSpot, SyncError};
 use paperz_pipeline::tex::{TexInstall, discover};
 use paperz_pipeline::{BlockReport, TranslateEvent, TranslateOptions};
 use tauri::State;
@@ -659,6 +661,49 @@ pub async fn new_project_from_paper(
             FromPaperError::Project(e) => project_error(e),
             other => message(other),
         })
+}
+
+fn sync_error(error: ProjectSyncError) -> String {
+    match error {
+        ProjectSyncError::Project(e) => project_error(e),
+        ProjectSyncError::Sync(SyncError::Missing) => "no_synctex".to_owned(),
+        other => message(other),
+    }
+}
+
+/// Where a line of a project file is in its last compiled PDF; `null` when SyncTeX does not
+/// know. Rejects with `no_tex` or `no_synctex`.
+#[tauri::command]
+pub async fn sync_to_pdf(
+    state: State<'_, AppState>,
+    project_id: String,
+    file: String,
+    line: u32,
+) -> Result<Option<PdfSpot>, String> {
+    let tex = tex_install(&state, false)
+        .await
+        .ok_or_else(|| "no_tex".to_owned())?;
+    to_pdf(&state.projects, &tex, &project_id, &file, line)
+        .await
+        .map_err(sync_error)
+}
+
+/// Which project file and line made a point of the last compiled PDF (PDF points from the
+/// page's top-left); `null` when SyncTeX does not know.
+#[tauri::command]
+pub async fn sync_to_source(
+    state: State<'_, AppState>,
+    project_id: String,
+    page: u32,
+    x: f64,
+    y: f64,
+) -> Result<Option<SourceSpot>, String> {
+    let tex = tex_install(&state, false)
+        .await
+        .ok_or_else(|| "no_tex".to_owned())?;
+    to_source(&state.projects, &tex, &project_id, page, x, y)
+        .await
+        .map_err(sync_error)
 }
 
 /// Sets the engine a project compiles with.

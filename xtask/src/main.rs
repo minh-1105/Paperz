@@ -22,6 +22,7 @@ use paperz_pipeline::projects::{FromPaper, ProjectCompile};
 use paperz_pipeline::summary::ImportSummary;
 use paperz_pipeline::terminology::TermsReport;
 use paperz_pipeline::tex::config::TexSettings;
+use paperz_pipeline::tex::synctex::{PdfSpot, SourceSpot};
 use paperz_pipeline::{BlockReport, TranslateEvent};
 use schemars::JsonSchema;
 
@@ -50,6 +51,8 @@ struct Api {
     file_entry: FileEntry,
     project_compile: ProjectCompile,
     from_paper: FromPaper,
+    pdf_spot: PdfSpot,
+    source_spot: SourceSpot,
 }
 
 fn main() -> anyhow::Result<()> {
