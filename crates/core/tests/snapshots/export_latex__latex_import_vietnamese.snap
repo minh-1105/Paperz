@@ -1,0 +1,109 @@
+---
+source: crates/core/tests/export_latex.rs
+expression: out.main_tex
+---
+\documentclass[11pt]{article}
+\usepackage{fontspec}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\hypersetup{hidelinks}
+\renewcommand{\abstractname}{Tóm tắt}
+\renewcommand{\refname}{Tài liệu tham khảo}
+\renewcommand{\figurename}{Hình}
+\renewcommand{\tablename}{Bảng}
+
+\title{FastAttn: Linear-Time Attention}
+\author{Ada Example \and Alan Sample}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+
+[VI] We present FastAttn, an attention mechanism with complexity \(\mathcal{O}(n)\) instead of \(\mathcal{O}(n^2)\) \cite{vaswani2017}. On long documents it is 3–5 times faster.
+
+\end{abstract}
+
+\section{[VI] Introduction}
+
+[VI] Transformers \cite{vaswani2017} dominate natural language processing. However, self-attention costs \(\mathcal{O}(n^2)\) in the sequence length \(n\), as shown in Figure [fig:cost].
+
+% CHƯA DỊCH
+See also \url{https://arxiv.org}.
+
+% CHƯA DỊCH
+We make the following contributions:
+
+% CHƯA DỊCH
+a kernel approximation of softmax attention;
+
+% CHƯA DỊCH
+an open-source implementation, available at our repository (\url{https://github.com/example/fastattn}).
+
+\section{[VI] Method}
+
+[VI] Let \(Q, K, V \in \mathbb{R}^{n \times d}\). Softmax attention computes
+
+\[
+A = \mathrm{softmax}\left(\frac{QK^\top}{\sqrt{d}}\right) V .
+\]
+
+% CHƯA DỊCH
+We replace the softmax with a feature map \(\phi\), so that
+
+\begin{align*}
+  A' &= \phi(Q)\left(\phi(K)^\top V\right) \\
+     &\approx A ,
+\end{align*}
+
+% CHƯA DỊCH
+which can be evaluated in linear time (see Eq. [eq:attn]).
+
+\section{[VI] Experiments}
+
+[VI] Table [tab:results] compares FastAttn with the baseline on “long” inputs.
+
+\begin{table}[htbp]
+\centering
+% CHƯA DỊCH
+\caption{Speed-up over softmax attention (higher is better).}
+\resizebox{\ifdim\width>\linewidth\linewidth\else\width\fi}{!}{%
+\begin{tabular}{lll}
+\toprule
+Model & Length & Speed-up \\
+\midrule
+Softmax & 4k & 1.0 \\
+FastAttn & 4k & 3.2 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth,height=0.45\textheight,keepaspectratio]{figures/cost.pdf}
+% CHƯA DỊCH
+\caption{Cost as a function of \(n\).}
+\end{figure}
+
+\subsection{[VI] Implementation}
+
+[VI] The core loop is shown below; we call \texttt{fast\_attn} once per layer.
+
+\begin{verbatim}
+for layer in model.layers:
+    x = fast_attn(x)  # 100% vectorized
+\end{verbatim}
+
+\section{[VI] Acknowledgments}
+
+[VI] We thank José and Björn for comments.
+
+\begin{thebibliography}{99}
+\bibitem{vaswani2017} Ashish Vaswani, Noam Shazeer, Niki Parmar, et al. Attention is all you need. In Advances in Neural Information Processing Systems, 2017.
+\end{thebibliography}
+
+\end{document}

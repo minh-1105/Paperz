@@ -16,6 +16,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::export::ExportLanguage;
+
 /// The app's folder inside a project; hidden from the file tree and closed to file commands.
 pub const APP_DIR: &str = ".paperz";
 const META_FILE: &str = "project.json";
@@ -66,6 +68,9 @@ pub struct ProjectMeta {
     /// The paper the project was generated from, if any.
     #[serde(default)]
     pub source_doc: Option<String>,
+    /// The language it was generated in, with `source_doc`.
+    #[serde(default)]
+    pub source_language: Option<ExportLanguage>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -148,6 +153,7 @@ impl Projects {
             main_file: "main.tex".to_owned(),
             engine,
             source_doc: None,
+            source_language: None,
         };
         self.save_meta(&meta)?;
         Ok(meta)
@@ -205,6 +211,13 @@ impl Projects {
         meta.engine = engine;
         self.save_meta(&meta)?;
         Ok(meta)
+    }
+
+    /// Deletes a whole project folder.
+    pub fn remove(&self, id: &str) -> Result<(), ProjectError> {
+        let dir = self.project_dir(id)?;
+        fs::remove_dir_all(dir)?;
+        Ok(())
     }
 
     /// Files and folders of a project: folders first, then files, by name, depth first.

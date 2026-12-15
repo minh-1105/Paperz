@@ -310,3 +310,19 @@ fn preview_round_trip() {
             .all(|e| !e.path.contains("preview"))
     );
 }
+
+#[test]
+fn remove_deletes_the_project() {
+    let (_dir, projects, id) = setup();
+    ok(projects.remove(&id));
+    assert!(!projects.dir(&id).exists());
+    assert!(ok(projects.list()).is_empty());
+    assert!(matches!(
+        projects.remove(&id),
+        Err(ProjectError::NotFound(_))
+    ));
+    assert!(matches!(
+        projects.remove("../x"),
+        Err(ProjectError::InvalidId(_))
+    ));
+}

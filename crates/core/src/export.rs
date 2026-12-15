@@ -13,6 +13,8 @@
 //!
 //! Labels such as "Figure" come from [`ExportLabels`], so the caller can localize them.
 
+pub mod latex;
+
 use std::collections::BTreeMap;
 
 use schemars::JsonSchema;

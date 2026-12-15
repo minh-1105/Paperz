@@ -1,0 +1,46 @@
+---
+source: crates/core/tests/export_latex.rs
+expression: out.main_tex
+---
+\documentclass[11pt]{article}
+\usepackage{fontspec}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\hypersetup{hidelinks}
+\renewcommand{\abstractname}{Tóm tắt}
+\renewcommand{\refname}{Tài liệu tham khảo}
+\renewcommand{\figurename}{Hình}
+\renewcommand{\tablename}{Bảng}
+
+\title{Two Columns}
+\author{A. Writer}
+\date{}
+
+\begin{document}
+\maketitle
+
+% CHƯA DỊCH
+\section{Introduction}
+
+Kết quả \(\alpha  \leq  \sum_{i}\) đúng [web: \texttt{https://ex.org/a\_b}] \cite{1,2}.
+
+\[
+\text{x   y}
+\]
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth,height=0.45\textheight,keepaspectratio]{figures/p1-fig1.png}
+% CHƯA DỊCH
+\caption{A picture.}
+\end{figure}
+
+\begin{thebibliography}{99}
+\bibitem{vaswani2017} Vaswani et al. Attention is all you need \& more.
+\bibitem{ref-2} Odd.
+\end{thebibliography}
+
+\end{document}
