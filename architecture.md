@@ -272,9 +272,11 @@ Until the app has a settings screen, the binary also has commands for the user: 
 - Stores API keys in the OS keychain (`paperz_llm::Keychain`), never in config files.
 
 ### 6.6 `ui`
-- React + TypeScript + Vite. Design and approved dependencies: `docs/superpowers/specs/2026-12-15-ui-design.md` (black and white, layout after OpenAI's Prism: sidebar, then original and translation side by side, with a button to swap sides).
+- React + TypeScript + Vite. Design and approved dependencies: `docs/superpowers/specs/2026-12-15-ui-design.md` (black and white; original and translation side by side).
 - Types for data from Rust are generated: `xtask gen-schema` writes `schema/api.schema.json`, and `pnpm gen-types` turns it into `ui/src/api/generated.ts`.
-- Two-column bilingual reader: each original block and its translation share a row, so the columns stay level with one scrollbar. Clicking a block highlights its counterpart on the other side.
+- Workspace shell (`src/shell/`, after Overleaf; spec `docs/superpowers/specs/2026-12-15-workspace-and-latex-design.md` §5.1): a top bar (brand, side-panel toggle, paper title, mode switch Đọc & dịch / Viết LaTeX, Layout menu, window controls), a 48 px icon rail, a side panel resizable between 180 and 420 px, and the main area. `Ctrl/Cmd+B` toggles the panel. Mode, open panel, panel width, split per mode and layout (both panes, left only, right only) are kept in `localStorage["paperz.shell"]`, repaired field by field when unreadable (`shell/layout.ts`).
+- Read-mode panels live in `src/read/`: Library (papers, Add paper) and Contents (sections of the open paper, its progress). Write mode has a Project files panel, empty until projects exist.
+- Two-pane bilingual reader: each original block and its translation share a row, so the panes stay level with one scrollbar. A divider runs between them: drag it (or ←/→ on it) to resize, ⇄ on it to swap sides. Clicking a block highlights its counterpart on the other side.
 - TipTap editor. Formulas rendered with KaTeX from placeholders.
 - i18n: the UI ships `vi` (default) and `en`.
 
