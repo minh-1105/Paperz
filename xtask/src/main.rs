@@ -10,6 +10,7 @@
 use std::path::PathBuf;
 
 use anyhow::{Context, bail};
+use paperz_core::edits::{HumanSave, SetAside};
 use paperz_core::library::{PaperOverview, PaperSummary, SectionView};
 use paperz_core::translation::TranslationMode;
 use paperz_pipeline::config::LlmSettings;
@@ -32,6 +33,8 @@ struct Api {
     translate_event: TranslateEvent,
     block_report: BlockReport,
     llm_settings: LlmSettings,
+    human_save: HumanSave,
+    set_aside: SetAside,
 }
 
 fn main() -> anyhow::Result<()> {

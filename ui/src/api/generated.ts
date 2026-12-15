@@ -135,6 +135,48 @@ problems: string[]
  * via the `definition` "IssueKind".
  */
 export type IssueKind = ("wrong_meaning" | "omission" | "addition" | "wrong_term" | "language")
+/**
+ * What [`save_human_translation`] did.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "HumanSave".
+ */
+export type HumanSave = ({
+outcome: "saved"
+} | {
+outcome: "kept_human"
+current: string
+} | {
+outcome: "rejected"
+issues: PlaceholderIssue[]
+} | {
+outcome: "empty"
+})
+/**
+ * A problem with the placeholders of a translation.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "PlaceholderIssue".
+ */
+export type PlaceholderIssue = ({
+kind: "missing"
+id: string
+} | {
+kind: "duplicated"
+id: string
+expected: number
+found: number
+} | {
+kind: "unknown"
+id: string
+} | {
+kind: "altered"
+id: string
+found: string
+} | {
+kind: "malformed"
+found: string
+})
 
 /**
  * Every type the app sends to its UI. Only its `$defs` are used by the UI; the struct
@@ -150,6 +192,8 @@ translation_mode: TranslationMode
 translate_event: TranslateEvent
 block_report: BlockReport
 llm_settings: LlmSettings
+human_save: HumanSave
+set_aside: SetAside
 }
 /**
  * One paper in the library, with translation progress.
@@ -384,4 +428,40 @@ keys: KeyState[]
 export interface KeyState {
 provider: string
 set: boolean
+}
+/**
+ * A translation a re-import set aside, as the UI shows it.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "SetAside".
+ */
+export interface SetAside {
+id: number
+/**
+ * The block it was attached to; the ID may hold another text now.
+ */
+block_id: string
+/**
+ * The section that now holds a translatable unit with `block_id`, if any: where to start
+ * looking for the block to reuse it on.
+ */
+section_id?: (string | null)
+/**
+ * The source text it was made from.
+ */
+source_text: string
+translation: StoredTranslation
+/**
+ * What the `⟦…⟧` tokens in these texts stood for.
+ */
+placeholders: {
+[k: string]: Placeholder | undefined
+}
+/**
+ * As in `SectionView::placeholder_text`, citations numbered by the current reference list.
+ */
+placeholder_text: {
+[k: string]: string | undefined
+}
+created_at: string
 }

@@ -3,7 +3,8 @@
 
 use std::path::Path;
 
-use paperz_core::library::{self, PaperOverview, PaperSummary, SectionView};
+use paperz_core::edits::{self, HumanSave, HumanTranslation, SetAside};
+use paperz_core::library::{self, LibraryError, PaperOverview, PaperSummary, SectionView};
 use paperz_core::translation::TranslationMode;
 use std::future::Future;
 
@@ -263,13 +264,97 @@ pub async fn delete_api_key(
         .map_err(message)
 }
 
+/// A library error from an edit command; a set-aside entry that is gone (a re-import removed
+/// it) is a code the UI words itself.
+fn edit_error(error: LibraryError) -> String {
+    match error {
+        LibraryError::SetAsideNotFound { .. } => "set_aside_not_found".to_owned(),
+        other => message(other),
+    }
+}
+
+/// Saves a translation the user wrote. Replaces a human translation only if it is `replaces`,
+/// the text the user saw; `from_set_aside` is removed from the set-aside list on success.
+/// Takes no writing lock, so a running translation does not hold an edit back.
+#[tauri::command]
+pub async fn save_translation(
+    state: State<'_, AppState>,
+    doc_id: String,
+    block_id: String,
+    text: String,
+    replaces: Option<String>,
+    from_set_aside: Option<i64>,
+) -> Result<HumanSave, String> {
+    edits::save_human_translation(
+        state.library.store(),
+        &HumanTranslation {
+            doc_id: &doc_id,
+            block_id: &block_id,
+            text: &text,
+            replaces: replaces.as_deref(),
+            from_set_aside,
+        },
+    )
+    .await
+    .map_err(edit_error)
+}
+
+/// The translations of a paper that re-imports set aside.
+#[tauri::command]
+pub async fn set_aside(
+    state: State<'_, AppState>,
+    doc_id: String,
+) -> Result<Vec<SetAside>, String> {
+    state.library.set_aside(&doc_id).await.map_err(edit_error)
+}
+
+/// A set-aside translation prepared for another block, to finish in the editor.
+#[tauri::command]
+pub async fn reuse_draft(
+    state: State<'_, AppState>,
+    doc_id: String,
+    set_aside_id: i64,
+    block_id: String,
+) -> Result<String, String> {
+    state
+        .library
+        .reuse_draft(&doc_id, set_aside_id, &block_id)
+        .await
+        .map_err(edit_error)
+}
+
+/// Deletes a set-aside translation.
+#[tauri::command]
+pub async fn drop_set_aside(
+    state: State<'_, AppState>,
+    doc_id: String,
+    id: i64,
+) -> Result<(), String> {
+    edits::drop_set_aside(state.library.store(), &doc_id, id)
+        .await
+        .map_err(edit_error)
+}
+
 #[cfg(test)]
 mod tests {
     use paperz_core::translation::TranslationMode;
     use paperz_llm::{LlmError, ProviderKind};
     use paperz_pipeline::config::ConfigError;
 
-    use super::{CANCELLED, config_error_code, until_cancelled};
+    use paperz_core::library::LibraryError;
+
+    use super::{CANCELLED, config_error_code, edit_error, until_cancelled};
+
+    #[test]
+    fn a_gone_set_aside_entry_becomes_a_code() {
+        let gone = LibraryError::SetAsideNotFound {
+            doc_id: "d".into(),
+            id: 3,
+        };
+        assert_eq!(edit_error(gone), "set_aside_not_found");
+        let other = LibraryError::PaperNotFound("d".into());
+        assert_eq!(edit_error(other), "paper \"d\" is not in the library");
+    }
 
     #[test]
     fn missing_settings_become_codes_the_ui_reads() {

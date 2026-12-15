@@ -7,6 +7,8 @@ import type {
   PaperSummary,
   SectionView,
   BlockReport,
+  HumanSave,
+  SetAside,
   LlmSettings,
   TranslateEvent,
   TranslationMode,
@@ -100,4 +102,43 @@ export function setApiKey(provider: string, key: string): Promise<void> {
 
 export function deleteApiKey(provider: string): Promise<void> {
   return invoke("delete_api_key", { providerName: provider });
+}
+
+export interface SaveOptions {
+  /** The current human translation the user saw and chose to replace; else null. */
+  replaces: string | null;
+  /** A set-aside translation this text comes from; removed from the list once saved. */
+  fromSetAside: number | null;
+}
+
+/** Saves a translation the user wrote. A placeholder problem, an empty text or a human
+ *  translation other than `replaces` comes back as an outcome, with nothing stored. Rejects
+ *  with `set_aside_not_found` when that entry is gone, else with a message. */
+export function saveTranslation(
+  docId: string,
+  blockId: string,
+  text: string,
+  options: SaveOptions,
+): Promise<HumanSave> {
+  return invoke("save_translation", {
+    docId,
+    blockId,
+    text,
+    replaces: options.replaces,
+    fromSetAside: options.fromSetAside,
+  });
+}
+
+/** The translations of a paper that re-imports set aside, oldest first. */
+export function setAsideList(docId: string): Promise<SetAside[]> {
+  return invoke("set_aside", { docId });
+}
+
+/** A set-aside translation prepared for `blockId`, to finish in the editor. */
+export function reuseDraft(docId: string, setAsideId: number, blockId: string): Promise<string> {
+  return invoke("reuse_draft", { docId, setAsideId, blockId });
+}
+
+export function dropSetAside(docId: string, id: number): Promise<void> {
+  return invoke("drop_set_aside", { docId, id });
 }

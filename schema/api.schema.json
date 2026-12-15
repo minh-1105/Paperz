@@ -27,6 +27,12 @@
     },
     "llm_settings": {
       "$ref": "#/$defs/LlmSettings"
+    },
+    "human_save": {
+      "$ref": "#/$defs/HumanSave"
+    },
+    "set_aside": {
+      "$ref": "#/$defs/SetAside"
     }
   },
   "required": [
@@ -38,7 +44,9 @@
     "translation_mode",
     "translate_event",
     "block_report",
-    "llm_settings"
+    "llm_settings",
+    "human_save",
+    "set_aside"
   ],
   "description": "Every type the app sends to its UI. Only its `$defs` are used by the UI; the struct\nitself is a way to put them in one schema.",
   "title": "Api",
@@ -912,6 +920,237 @@
         "set"
       ],
       "description": "Whether a provider's API key is in the key store."
+    },
+    "HumanSave": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "outcome": {
+              "type": "string",
+              "const": "saved"
+            }
+          },
+          "required": [
+            "outcome"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "outcome": {
+              "type": "string",
+              "const": "kept_human"
+            },
+            "current": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "outcome",
+            "current"
+          ],
+          "description": "The block has a human translation other than `replaces`; nothing changed."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "outcome": {
+              "type": "string",
+              "const": "rejected"
+            },
+            "issues": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/PlaceholderIssue"
+              }
+            }
+          },
+          "required": [
+            "outcome",
+            "issues"
+          ],
+          "description": "The text breaks the block's placeholders; nothing changed."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "outcome": {
+              "type": "string",
+              "const": "empty"
+            }
+          },
+          "required": [
+            "outcome"
+          ],
+          "description": "Empty or whitespace only; nothing changed."
+        }
+      ],
+      "description": "What [`save_human_translation`] did."
+    },
+    "PlaceholderIssue": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "missing"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[MCRUK][1-9][0-9]*$"
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ],
+          "description": "The source has this placeholder; the translation has fewer copies of it."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "duplicated"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[MCRUK][1-9][0-9]*$"
+            },
+            "expected": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            },
+            "found": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "expected",
+            "found"
+          ],
+          "description": "The translation has more copies than the source."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "unknown"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[MCRUK][1-9][0-9]*$"
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ],
+          "description": "The translation has a well-formed placeholder the source does not have."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "altered"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[MCRUK][1-9][0-9]*$"
+            },
+            "found": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "found"
+          ],
+          "description": "A missing placeholder appears in damaged form: other brackets, changed case\nor spacing, or no brackets at all."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "malformed"
+            },
+            "found": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "found"
+          ],
+          "description": "Placeholder brackets with unrecognizable content (e.g. a translated ID) or a stray bracket."
+        }
+      ],
+      "description": "A problem with the placeholders of a translation."
+    },
+    "SetAside": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "block_id": {
+          "type": "string",
+          "description": "The block it was attached to; the ID may hold another text now."
+        },
+        "section_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The section that now holds a translatable unit with `block_id`, if any: where to start\nlooking for the block to reuse it on."
+        },
+        "source_text": {
+          "type": "string",
+          "description": "The source text it was made from."
+        },
+        "translation": {
+          "$ref": "#/$defs/StoredTranslation"
+        },
+        "placeholders": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Placeholder"
+          },
+          "description": "What the `⟦…⟧` tokens in these texts stood for."
+        },
+        "placeholder_text": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "As in `SectionView::placeholder_text`, citations numbered by the current reference list."
+        },
+        "created_at": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "block_id",
+        "source_text",
+        "translation",
+        "placeholders",
+        "placeholder_text",
+        "created_at"
+      ],
+      "description": "A translation a re-import set aside, as the UI shows it."
     }
   }
 }

@@ -101,6 +101,10 @@ fn main() -> anyhow::Result<()> {
             commands::set_ollama_url,
             commands::set_api_key,
             commands::delete_api_key,
+            commands::save_translation,
+            commands::set_aside,
+            commands::reuse_draft,
+            commands::drop_set_aside,
         ])
         .run(tauri::generate_context!())
         .context("the app stopped with an error")
