@@ -125,6 +125,7 @@ fn main() -> anyhow::Result<()> {
             commands::rename_project_path,
             commands::delete_project_path,
             commands::import_project_file,
+            commands::new_project_from_paper,
             commands::compile_project,
             commands::set_project_engine,
             commands::project_preview,

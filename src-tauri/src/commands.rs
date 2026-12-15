@@ -5,6 +5,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use paperz_core::edits::{self, HumanSave, HumanTranslation, SetAside};
+use paperz_core::export::ExportLanguage;
 use paperz_core::glossary::storage::{self as glossary, GlossaryError, StoredTerm, TermInput};
 use paperz_core::library::{self, LibraryError, PaperOverview, PaperSummary, SectionView};
 use paperz_core::projects::{Engine, FileEntry, ProjectError, ProjectMeta};
@@ -19,7 +20,8 @@ use paperz_pipeline::pdf::{
     PageProgress, PdfError, Sidecar, SidecarError, import_pdf as import_file,
 };
 use paperz_pipeline::projects::{
-    ProjectCompile, ProjectCompileError, compile_project as compile, new_project as create_project,
+    FromPaper, FromPaperError, ProjectCompile, ProjectCompileError, compile_project as compile,
+    new_project as create_project, project_from_paper,
 };
 use paperz_pipeline::summary::ImportSummary;
 use paperz_pipeline::terminology::{self, TermsReport};
@@ -641,6 +643,22 @@ pub async fn compile_project(
         .await
         .ok_or_else(|| CANCELLED.to_owned())?
         .map_err(compile_failure)
+}
+
+/// Makes a LaTeX project from a paper and its translations, in `language`.
+#[tauri::command]
+pub async fn new_project_from_paper(
+    state: State<'_, AppState>,
+    doc_id: String,
+    name: String,
+    language: ExportLanguage,
+) -> Result<FromPaper, String> {
+    project_from_paper(&state.library, &state.projects, &doc_id, &name, language)
+        .await
+        .map_err(|e| match e {
+            FromPaperError::Project(e) => project_error(e),
+            other => message(other),
+        })
 }
 
 /// Sets the engine a project compiles with.

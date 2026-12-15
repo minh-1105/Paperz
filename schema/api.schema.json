@@ -57,6 +57,9 @@
     },
     "project_compile": {
       "$ref": "#/$defs/ProjectCompile"
+    },
+    "from_paper": {
+      "$ref": "#/$defs/FromPaper"
     }
   },
   "required": [
@@ -78,7 +81,8 @@
     "tex_settings",
     "project_meta",
     "file_entry",
-    "project_compile"
+    "project_compile",
+    "from_paper"
   ],
   "description": "Every type the app sends to its UI. Only its `$defs` are used by the UI; the struct\nitself is a way to put them in one schema.",
   "title": "Api",
@@ -1494,6 +1498,18 @@
           ],
           "description": "The paper the project was generated from, if any.",
           "default": null
+        },
+        "source_language": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExportLanguage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The language it was generated in, with `source_doc`.",
+          "default": null
         }
       },
       "required": [
@@ -1504,6 +1520,26 @@
         "engine"
       ],
       "description": "A project's `.paperz/project.json`."
+    },
+    "ExportLanguage": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "original",
+          "description": "The English source only."
+        },
+        {
+          "type": "string",
+          "const": "translated",
+          "description": "The translation where there is a usable one, the source elsewhere."
+        },
+        {
+          "type": "string",
+          "const": "bilingual",
+          "description": "The translation, followed by the source as a quote."
+        }
+      ],
+      "description": "Which text to export."
     },
     "FileEntry": {
       "type": "object",
@@ -1618,6 +1654,25 @@
         "info"
       ],
       "description": "How serious a message is."
+    },
+    "FromPaper": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "$ref": "#/$defs/ProjectMeta"
+        },
+        "untranslated": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0,
+          "description": "Units kept in English because they have no usable translation."
+        }
+      },
+      "required": [
+        "project",
+        "untranslated"
+      ],
+      "description": "A project made from a paper."
     }
   }
 }

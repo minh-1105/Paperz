@@ -199,6 +199,13 @@ export type Distribution = ("miktex" | "tex_live")
  */
 export type Engine = ("pdf_latex" | "xe_latex" | "lua_latex")
 /**
+ * Which text to export.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "ExportLanguage".
+ */
+export type ExportLanguage = ("original" | "translated" | "bilingual")
+/**
  * This interface was referenced by `Api`'s JSON-Schema
  * via the `definition` "EntryKind".
  */
@@ -240,6 +247,7 @@ tex_settings: TexSettings
 project_meta: ProjectMeta
 file_entry: FileEntry
 project_compile: ProjectCompile
+from_paper: FromPaper
 }
 /**
  * One paper in the library, with translation progress.
@@ -683,6 +691,10 @@ engine: Engine
  * The paper the project was generated from, if any.
  */
 source_doc?: (string | null)
+/**
+ * The language it was generated in, with `source_doc`.
+ */
+source_language?: (ExportLanguage | null)
 }
 /**
  * A file or folder of a project.
@@ -736,4 +748,17 @@ severity: Severity
 file?: (string | null)
 line?: (number | null)
 message: string
+}
+/**
+ * A project made from a paper.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "FromPaper".
+ */
+export interface FromPaper {
+project: ProjectMeta
+/**
+ * Units kept in English because they have no usable translation.
+ */
+untranslated: number
 }

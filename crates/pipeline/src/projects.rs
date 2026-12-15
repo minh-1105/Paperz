@@ -1,10 +1,19 @@
 //! LaTeX projects: new ones (the folder from `paperz_core::projects`, a `main.tex` to start
-//! from and, for engines that read TTF files, the bundled Vietnamese fonts), and compiling
-//! one with the TeX found on the machine.
+//! from and, for engines that read TTF files, the bundled Vietnamese fonts), ones generated
+//! from a paper, and compiling one with the TeX found on the machine.
 
+use std::fs;
+use std::io;
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
+use paperz_core::assets;
+use paperz_core::export::ExportLanguage;
+use paperz_core::export::latex::{
+    FIGURES_DIR, LatexExport, LatexNames, LatexOptions, latex, pdflatex_can_typeset,
+};
+use paperz_core::library::{self, Library, LibraryError};
+use paperz_core::paths::InvalidDocId;
 use paperz_core::projects::{Engine, PREVIEW_FILE, ProjectError, ProjectMeta, Projects};
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -34,12 +43,19 @@ fn uses_fontspec(engine: Engine) -> bool {
     matches!(engine, Engine::XeLatex | Engine::LuaLatex)
 }
 
-fn template(name: &str, engine: Engine) -> String {
-    let fonts = if uses_fontspec(engine) {
-        FONTSPEC_PREAMBLE.to_owned()
+/// Fonts for pdfLaTeX: T1 encoding (accented Latin letters) with Latin Modern.
+const PDFLATEX_FONTS: &str = "\\usepackage[T1]{fontenc}\n\\usepackage{lmodern}\n";
+
+fn font_preamble(engine: Engine) -> &'static str {
+    if uses_fontspec(engine) {
+        FONTSPEC_PREAMBLE
     } else {
-        "\\usepackage[T1]{fontenc}\n\\usepackage{lmodern}\n".to_owned()
-    };
+        PDFLATEX_FONTS
+    }
+}
+
+fn template(name: &str, engine: Engine) -> String {
+    let fonts = font_preamble(engine);
     format!(
         "\\documentclass[11pt]{{article}}\n\
          {fonts}\
@@ -161,4 +177,107 @@ pub fn project_file(file: &str, project_dir: &Path) -> Option<String> {
         }
     }
     (!parts.is_empty()).then(|| parts.join("/"))
+}
+
+/// A project made from a paper.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct FromPaper {
+    pub project: ProjectMeta,
+    /// Units kept in English because they have no usable translation.
+    pub untranslated: usize,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum FromPaperError {
+    #[error(transparent)]
+    Library(#[from] LibraryError),
+    #[error(transparent)]
+    Project(#[from] ProjectError),
+    #[error("file error: {0}")]
+    Io(#[from] io::Error),
+}
+
+impl From<InvalidDocId> for FromPaperError {
+    fn from(e: InvalidDocId) -> Self {
+        FromPaperError::Library(e.into())
+    }
+}
+
+/// Makes project `name` from paper `doc_id` in `language`: `main.tex` from
+/// [`paperz_core::export::latex`], the figures copied from the paper's assets, and the
+/// bundled fonts for XeLaTeX. Vietnamese and bilingual projects use XeLaTeX; English ones
+/// pdfLaTeX, unless their text has characters it cannot typeset. If a step fails, the
+/// project is removed again.
+pub async fn project_from_paper(
+    library: &Library,
+    projects: &Projects,
+    doc_id: &str,
+    name: &str,
+    language: ExportLanguage,
+) -> Result<FromPaper, FromPaperError> {
+    let doc = library.load_document(doc_id).await?;
+    let translations = library::translations_for_doc(library.store(), doc_id).await?;
+    let assets_dir = library.paths().assets_dir(doc_id)?;
+    let has_asset = |a: &str| assets::locate(&assets_dir, a).is_some();
+    let names = (language != ExportLanguage::Original).then(LatexNames::vietnamese);
+    let generate = |engine: Engine| {
+        let options = LatexOptions {
+            language,
+            font_preamble: font_preamble(engine).to_owned(),
+            names: names.clone(),
+        };
+        latex(&doc, &translations, &options, has_asset)
+    };
+    let mut engine = if language == ExportLanguage::Original {
+        Engine::PdfLatex
+    } else {
+        Engine::XeLatex
+    };
+    let mut export = generate(engine);
+    if engine == Engine::PdfLatex && !pdflatex_can_typeset(&export.main_tex) {
+        engine = Engine::XeLatex;
+        export = generate(engine);
+    }
+    let name = if name.trim().is_empty() {
+        doc.title.as_str()
+    } else {
+        name
+    };
+    let mut meta = projects.create(name, engine)?;
+    meta.source_doc = Some(doc_id.to_owned());
+    meta.source_language = Some(language);
+    if let Err(e) = fill(projects, &meta, &export, &assets_dir) {
+        // A half-made project would only confuse; the error says what went wrong.
+        if let Err(cleanup) = projects.remove(&meta.id) {
+            tracing::warn!(project = %meta.id, error = %cleanup, "could not remove a failed project");
+        }
+        return Err(e);
+    }
+    Ok(FromPaper {
+        project: meta,
+        untranslated: export.untranslated.len(),
+    })
+}
+
+fn fill(
+    projects: &Projects,
+    meta: &ProjectMeta,
+    export: &LatexExport,
+    assets_dir: &Path,
+) -> Result<(), FromPaperError> {
+    projects.save_meta(meta)?;
+    let dir = projects.dir(&meta.id);
+    if uses_fontspec(meta.engine) {
+        install_fonts(&dir)?;
+    }
+    if !export.figures.is_empty() {
+        projects.create_dir(&meta.id, FIGURES_DIR)?;
+    }
+    for figure in &export.figures {
+        let source = assets::locate(assets_dir, &figure.asset)
+            .ok_or_else(|| ProjectError::NotFound(figure.asset.clone()))?;
+        fs::copy(&source.path, dir.join(&figure.file))?;
+    }
+    projects.write_text(&meta.id, &meta.main_file, &export.main_tex)?;
+    Ok(())
 }
