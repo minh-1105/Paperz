@@ -1,9 +1,19 @@
-import { useState } from "react";
+import { useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { Block, SectionSummary, SectionView, StoredTranslation } from "./api/generated";
 import { Formula, RichText } from "./richText";
+import { Icon } from "./shell/icons";
+import { SPLIT_MAX, SPLIT_MIN, clampSplit, type Layout } from "./shell/layout";
+import { ResizeHandle } from "./shell/ResizeHandle";
 
 export type Side = "left" | "right";
+
+/** The sheet's grid columns: left pane, divider, right pane. A hidden pane gets no width. */
+export function readerColumns(layout: Layout, split: number): string {
+  if (layout === "left") return "1fr 28px 0";
+  if (layout === "right") return "0 28px 1fr";
+  return `${split}% 28px 1fr`;
+}
 
 interface Props {
   view: SectionView;
@@ -11,23 +21,81 @@ interface Props {
   summary?: SectionSummary;
   /** Which side the translation is on. */
   translationSide: Side;
+  /** Which panes show; a hidden pane is chosen by position, whatever it holds. */
+  layout: Layout;
+  /** The left pane's width, in % of the sheet, when both show. */
+  split: number;
+  onSplit: (pct: number) => void;
+  onSwap: () => void;
 }
 
-/** One original block and its translation share a row, so the two columns stay level. */
-export function Reader({ view, summary, translationSide }: Props) {
+/** One original block and its translation share a row, so the two panes stay level. A
+ *  divider runs between them: drag it to resize, ⇄ on it to swap the sides. */
+export function Reader({
+  view,
+  summary,
+  translationSide,
+  layout,
+  split,
+  onSplit,
+  onSwap,
+}: Props) {
   const { t } = useTranslation();
   const [selected, setSelected] = useState<string | null>(null);
+  const labelsRef = useRef<HTMLDivElement>(null);
+  const dragging = useRef(false);
 
-  const row = (id: string, original: React.ReactNode, translation: React.ReactNode) => {
-    const cells = [
-      <div key="o" className="cell original">
-        {original}
-      </div>,
-      <div key="t" className="cell translation">
-        {translation}
-      </div>,
-    ];
-    if (translationSide === "left") cells.reverse();
+  /** Pointer x → the left pane's share of a row's content box, in %. */
+  const toPct = (clientX: number) => {
+    const row = labelsRef.current;
+    if (!row) return split;
+    const rect = row.getBoundingClientRect();
+    const pad = parseFloat(getComputedStyle(row).paddingLeft) || 0;
+    const width = rect.width - 2 * pad;
+    if (width <= 0) return split;
+    return clampSplit(((clientX - rect.left - pad) / width) * 100);
+  };
+
+  // Every divider cell below the labels drags too; only the labels' one is a separator
+  // for the keyboard and screen readers.
+  const midDrag = {
+    onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
+      if (layout !== "both") return;
+      e.preventDefault();
+      dragging.current = true;
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    },
+    onPointerMove: (e: PointerEvent<HTMLDivElement>) => {
+      if (dragging.current) onSplit(toPct(e.clientX));
+    },
+    onPointerUp: () => {
+      dragging.current = false;
+    },
+    onPointerCancel: () => {
+      dragging.current = false;
+    },
+    onClick: (e: React.MouseEvent) => e.stopPropagation(),
+  };
+
+  const shows = (position: Side) => layout === "both" || layout === position;
+  /** Original and translation, ordered by position: [left, right]. */
+  const byPosition = <T,>(original: T, translation: T): [T, T] =>
+    translationSide === "left" ? [translation, original] : [original, translation];
+
+  const cell = (position: Side, kind: "original" | "translation", content: ReactNode) =>
+    shows(position) ? (
+      <div key={position} className={`cell ${kind}`}>
+        {content}
+      </div>
+    ) : (
+      <div key={position} className={`cell ${kind} hidden`} aria-hidden />
+    );
+
+  const row = (id: string, original: ReactNode, translation: ReactNode) => {
+    const [left, right] = byPosition<["original" | "translation", ReactNode]>(
+      ["original", original],
+      ["translation", translation],
+    );
     return (
       <div
         key={id}
@@ -35,14 +103,16 @@ export function Reader({ view, summary, translationSide }: Props) {
         data-block={id}
         onClick={() => setSelected(id === selected ? null : id)}
       >
-        {cells}
+        {cell("left", left[0], left[1])}
+        <div className="mid" aria-hidden {...midDrag} />
+        {cell("right", right[0], right[1])}
       </div>
     );
   };
 
-  const labels = [
-    <span key="o">{t("reader.original")}</span>,
-    <span key="t">
+  const [leftLabel, rightLabel] = byPosition<ReactNode>(
+    t("reader.original"),
+    <>
       {t("reader.translation")}
       {summary && (
         <span className="count">
@@ -52,23 +122,47 @@ export function Reader({ view, summary, translationSide }: Props) {
           })}
         </span>
       )}
-    </span>,
-  ];
-  if (translationSide === "left") labels.reverse();
+    </>,
+  );
+  const label = (position: Side, content: ReactNode) =>
+    shows(position) ? <span>{content}</span> : <span aria-hidden />;
 
   return (
-    <div className="sheet">
-      <div className="row labels">{labels}</div>
+    <div className="sheet" style={{ "--cols": readerColumns(layout, split) } as React.CSSProperties}>
+      <div className="row labels" ref={labelsRef}>
+        {label("left", leftLabel)}
+        <ResizeHandle
+          className="mid"
+          label={t("shell.resizePanes")}
+          value={split}
+          min={SPLIT_MIN}
+          max={SPLIT_MAX}
+          step={5}
+          toValue={toPct}
+          onChange={(pct) => onSplit(clampSplit(pct))}
+        >
+          <button
+            type="button"
+            className="swap"
+            aria-label={t("shell.swap")}
+            title={t("shell.swap")}
+            onClick={onSwap}
+          >
+            <Icon name="swap" size={14} />
+          </button>
+        </ResizeHandle>
+        {label("right", rightLabel)}
+      </div>
       {view.heading.trim() !== "" &&
         row(
-        `${view.section_id}.h`,
-        <h2>
-          <RichText text={view.heading} view={view} />
-        </h2>,
-        <Translated translation={view.heading_translation ?? null} view={view}>
-          {(text) => <h2>{text}</h2>}
-        </Translated>,
-      )}
+          `${view.section_id}.h`,
+          <h2>
+            <RichText text={view.heading} view={view} />
+          </h2>,
+          <Translated translation={view.heading_translation ?? null} view={view}>
+            {(text) => <h2>{text}</h2>}
+          </Translated>,
+        )}
       {view.blocks.map(({ block, translation }) =>
         row(
           block.id,

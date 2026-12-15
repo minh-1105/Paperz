@@ -1,8 +1,9 @@
-import { fireEvent, render } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import type { ComponentProps } from "react";
+import { describe, expect, it, vi } from "vitest";
 import "./i18n";
 import type { SectionView } from "./api/generated";
-import { Reader } from "./Reader";
+import { Reader, readerColumns } from "./Reader";
 import { splitPlaceholders } from "./richText";
 
 const view: SectionView = {
@@ -40,6 +41,24 @@ describe("splitPlaceholders", () => {
   });
 });
 
+const props = (over: Partial<ComponentProps<typeof Reader>> = {}): ComponentProps<typeof Reader> => ({
+  view,
+  translationSide: "right",
+  layout: "both",
+  split: 50,
+  onSplit: () => {},
+  onSwap: () => {},
+  ...over,
+});
+
+describe("readerColumns", () => {
+  it("sizes the panes for each layout", () => {
+    expect(readerColumns("both", 35)).toBe("35% 28px 1fr");
+    expect(readerColumns("left", 35)).toBe("1fr 28px 0");
+    expect(readerColumns("right", 35)).toBe("0 28px 1fr");
+  });
+});
+
 describe("Reader", () => {
   const cellsOf = (container: HTMLElement, id: string) =>
     Array.from(container.querySelectorAll(`[data-block="${id}"] .cell`)).map((c) =>
@@ -47,15 +66,15 @@ describe("Reader", () => {
     );
 
   it("puts the translation on the chosen side", () => {
-    const right = render(<Reader view={view} translationSide="right" />);
+    const right = render(<Reader {...props({ translationSide: "right" })} />);
     expect(cellsOf(right.container, "s1.b1")).toEqual(["original", "translation"]);
     right.unmount();
-    const left = render(<Reader view={view} translationSide="left" />);
+    const left = render(<Reader {...props({ translationSide: "left" })} />);
     expect(cellsOf(left.container, "s1.b1")).toEqual(["translation", "original"]);
   });
 
   it("outlines both sides of the clicked block, and clears on a second click", () => {
-    const { container } = render(<Reader view={view} translationSide="right" />);
+    const { container } = render(<Reader {...props({ translationSide: "right" })} />);
     const row = container.querySelector('[data-block="s1.b1"]') as HTMLElement;
     fireEvent.click(row);
     expect(row.classList.contains("on")).toBe(true);
@@ -64,10 +83,41 @@ describe("Reader", () => {
   });
 
   it("marks translations that need review and blocks without one", () => {
-    const { container, getByText } = render(<Reader view={view} translationSide="right" />);
+    const { container, getByText } = render(<Reader {...props({ translationSide: "right" })} />);
     const b1 = container.querySelector('[data-block="s1.b1"] .translated');
     expect(b1?.classList.contains("needs-review")).toBe(true);
     expect(getByText("Chưa dịch")).toBeTruthy();
     expect(b1?.textContent).toContain("Chúng tôi trích [1].");
+  });
+
+  it('layout "right" with the translation on the right shows only the translation', () => {
+    render(<Reader {...props({ layout: "right" })} />);
+    expect(screen.queryByText("Untranslated.")).toBeNull();
+    expect(screen.getByText("Chưa dịch")).toBeTruthy();
+    expect(screen.getByText("Bản dịch")).toBeTruthy();
+    expect(screen.queryByText("Bản gốc")).toBeNull();
+  });
+
+  it('layout "right" with the translation on the left shows only the original', () => {
+    render(<Reader {...props({ layout: "right", translationSide: "left" })} />);
+    expect(screen.getByText("Untranslated.")).toBeTruthy();
+    expect(screen.queryByText("Chưa dịch")).toBeNull();
+    expect(screen.getByText("Bản gốc")).toBeTruthy();
+  });
+
+  it("the divider's swap button calls onSwap", () => {
+    const onSwap = vi.fn();
+    render(<Reader {...props({ onSwap })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Đổi bên gốc / dịch" }));
+    expect(onSwap).toHaveBeenCalledTimes(1);
+  });
+
+  it("ArrowRight on the pane separator calls onSplit(55)", () => {
+    const onSplit = vi.fn();
+    render(<Reader {...props({ onSplit })} />);
+    fireEvent.keyDown(screen.getByRole("separator", { name: "Đổi tỉ lệ hai bên" }), {
+      key: "ArrowRight",
+    });
+    expect(onSplit).toHaveBeenCalledWith(55);
   });
 });

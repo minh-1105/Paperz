@@ -116,6 +116,10 @@ export function App() {
               view={view.value}
               summary={sections.find((s) => s.id === sectionId)}
               translationSide={side}
+              layout="both"
+              split={50}
+              onSplit={() => {}}
+              onSwap={swap}
             />
           )}
         </main>
