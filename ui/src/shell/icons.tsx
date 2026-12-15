@@ -23,7 +23,11 @@ export type IconName =
   | "folder"
   | "fileAdd"
   | "upload"
-  | "edit";
+  | "edit"
+  | "minus"
+  | "play"
+  | "download"
+  | "back";
 
 const PATHS: Record<IconName, React.ReactNode> = {
   search: (
@@ -114,6 +118,10 @@ const PATHS: Record<IconName, React.ReactNode> = {
   chevron: <path d="m6 9 6 6 6-6" />,
   swap: <path d="M7 4 3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7" />,
   plus: <path d="M12 5v14M5 12h14" />,
+  minus: <path d="M5 12h14" />,
+  play: <path d="M8 5v14l11-7z" />,
+  download: <path d="M12 4v11M7 10l5 5 5-5M5 19h14" />,
+  back: <path d="M10 6 4 12l6 6M4 12h16" />,
   settings: (
     <>
       <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />

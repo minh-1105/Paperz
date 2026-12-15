@@ -6,11 +6,16 @@ interface Props {
   projectId: string;
   path: string | null;
   file: OpenFile;
-  gotoLine?: { line: number; seq: number };
+  /** Moves to a line of file `path`; ignored for other files. */
+  gotoLine?: { path: string; line: number; seq: number };
+  /** Ctrl+Enter. */
+  onCompile?: () => void;
+  /** Lines of this file with compile errors. */
+  marks?: number[];
 }
 
 /** The open file in the editor, or why it is not there. */
-export function EditorPane({ projectId, path, file, gotoLine }: Props) {
+export function EditorPane({ projectId, path, file, gotoLine, onCompile, marks }: Props) {
   const { t } = useTranslation();
   if (!path) return <p className="muted center">{t("write.pickFile")}</p>;
   const { text } = file;
@@ -36,7 +41,9 @@ export function EditorPane({ projectId, path, file, gotoLine }: Props) {
         value={text.value}
         onChange={file.edit}
         onSave={() => void file.save()}
-        gotoLine={gotoLine}
+        gotoLine={gotoLine?.path === path ? gotoLine : undefined}
+        onCompile={onCompile}
+        marks={marks}
         label={path}
       />
     </div>

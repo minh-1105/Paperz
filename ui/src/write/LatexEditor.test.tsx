@@ -2,16 +2,26 @@ import { fireEvent, render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { EditorView } from "@codemirror/view";
 import "../i18n";
-import { LatexEditor } from "./LatexEditor";
+import { LatexEditor, markedLines } from "./LatexEditor";
 
-function mount(value = "\\section{A}\ntext") {
+function mount(value = "\\section{A}\ntext", marks?: number[]) {
   const onChange = vi.fn();
   const onSave = vi.fn();
-  render(<LatexEditor value={value} onChange={onChange} onSave={onSave} label="main.tex" />);
+  const onCompile = vi.fn();
+  const utils = render(
+    <LatexEditor
+      value={value}
+      onChange={onChange}
+      onSave={onSave}
+      onCompile={onCompile}
+      marks={marks}
+      label="main.tex"
+    />,
+  );
   const content = document.querySelector(".cm-content") as HTMLElement;
   const view = EditorView.findFromDOM(content);
   if (!view) throw new Error("no editor");
-  return { onChange, onSave, content, view };
+  return { onChange, onSave, onCompile, content, view, utils };
 }
 
 describe("LatexEditor", () => {
@@ -27,5 +37,22 @@ describe("LatexEditor", () => {
     const { onSave, content } = mount();
     fireEvent.keyDown(content, { key: "s", code: "KeyS", ctrlKey: true });
     expect(onSave).toHaveBeenCalledTimes(1);
+  });
+
+  it("compiles on Ctrl+Enter", () => {
+    const { onCompile, onSave, content } = mount();
+    fireEvent.keyDown(content, { key: "Enter", code: "Enter", ctrlKey: true });
+    expect(onCompile).toHaveBeenCalledTimes(1);
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("marks error lines in the gutter, ignoring lines past the end", () => {
+    const { view } = mount("a\nb\nc", [2, 9]);
+    expect(markedLines(view.state)).toEqual([2]);
+    const shown = [...document.querySelectorAll<HTMLElement>(".cm-error-gutter .cm-error-mark")];
+    expect(shown.filter((el) => el.style.visibility !== "hidden")).toHaveLength(1);
+    // The mark follows its line when text is added above.
+    view.dispatch({ changes: { from: 0, insert: "x\n" } });
+    expect(markedLines(view.state)).toEqual([3]);
   });
 });

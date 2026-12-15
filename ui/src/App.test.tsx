@@ -9,6 +9,7 @@ import {
   newProject,
   readProjectFile,
   writeProjectFile,
+  compileProject,
   dropSetAside,
   reuseDraft,
   saveTranslation,
@@ -153,7 +154,15 @@ vi.mock("./api/commands", () => ({
   deleteProjectPath: vi.fn(),
   importProjectFile: vi.fn(),
   pickUpload: vi.fn(),
+  compileProject: vi.fn(),
+  setProjectEngine: vi.fn(),
+  projectPreview: () => Promise.resolve(null),
+  readProjectBytes: vi.fn(),
+  exportProjectPdf: vi.fn(),
+  pickSavePdf: vi.fn(),
 }));
+
+vi.mock("./write/pdfjs", () => ({ loadPdf: vi.fn() }));
 
 const savedShell = () => JSON.parse(localStorage.getItem("paperz.shell") ?? "null");
 
@@ -712,6 +721,43 @@ describe("App", () => {
       fireEvent.keyDown(content, { key: "s", code: "KeyS", ctrlKey: true });
       expect(writeProjectFile).toHaveBeenCalledWith("luan-van", "main.tex", "\\section{A} B");
       await vi.waitFor(() => expect(screen.queryByRole("img", { name: "chưa lưu" })).toBeNull());
+    });
+
+    it("Ctrl+Enter saves, compiles and lists the errors", async () => {
+      projects = [thesis];
+      tree = [{ path: "main.tex", kind: "file", size: 5 }];
+      vi.mocked(readProjectFile).mockResolvedValue("\\section{A}");
+      vi.mocked(writeProjectFile).mockResolvedValue();
+      vi.mocked(compileProject).mockResolvedValue({
+        status: "failed",
+        millis: 900,
+        preview: false,
+        log: "",
+        messages: [{ severity: "error", file: "main.tex", line: 1, message: "Bad thing." }],
+      });
+      localStorage.setItem(
+        "paperz.shell",
+        JSON.stringify({ mode: "write", panel: "files", panelOpen: true }),
+      );
+      localStorage.setItem(
+        "paperz.project",
+        JSON.stringify({ projectId: "luan-van", file: "main.tex", open: [] }),
+      );
+      render(<App />);
+      const content = await vi.waitFor(() => {
+        const el = document.querySelector(".cm-content");
+        if (!el) throw new Error("no editor");
+        return el as HTMLElement;
+      });
+      const view = EditorView.findFromDOM(content);
+      act(() => view?.dispatch({ changes: { from: view.state.doc.length, insert: "!" } }));
+      fireEvent.keyDown(content, { key: "Enter", code: "Enter", ctrlKey: true });
+      expect(await screen.findByText("Bad thing.")).toBeTruthy();
+      expect(writeProjectFile).toHaveBeenCalledWith("luan-van", "main.tex", "\\section{A}!");
+      expect(compileProject).toHaveBeenCalledWith("luan-van");
+      expect(
+        vi.mocked(writeProjectFile).mock.invocationCallOrder[0] ?? Infinity,
+      ).toBeLessThan(vi.mocked(compileProject).mock.invocationCallOrder[0] ?? 0);
     });
   });
 });

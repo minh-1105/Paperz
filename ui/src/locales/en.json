@@ -252,7 +252,45 @@
     "failed": "Could not do that: {{message}}",
     "notText": "This file is not UTF-8 text and cannot be edited here.",
     "tooLarge": "This file is larger than 5 MB and does not open in the editor.",
-    "saveFailed": "Not saved: {{message}}",
-    "pdfLater": "The PDF shows here once you compile."
+    "saveFailed": "Not saved: {{message}}"
+  },
+  "compile": {
+    "compile": "Compile",
+    "compileHint": "Compile (Ctrl+Enter)",
+    "compiling": "Compiling…",
+    "engine": "Engine",
+    "auto": "Auto compile",
+    "autoHint": "Compile again when you stop typing",
+    "success": "Compiled · {{seconds}} s",
+    "failed": "Compiled with errors · {{seconds}} s",
+    "timedOut": "The compile took longer than allowed ({{seconds}} s)",
+    "keptPdf": "Showing the last good PDF.",
+    "counts": "Errors: {{errors}} · Warnings: {{warnings}}",
+    "log": "Compile messages",
+    "rawLog": "Full log",
+    "severity": {
+      "error": "Error",
+      "warning": "Warning",
+      "info": "Info"
+    },
+    "noTex": "No TeX was found on this machine, so nothing can compile yet. Install MiKTeX (miktex.org) or TeX Live (tug.org/texlive), then press Look again in Settings.",
+    "openSettings": "Open Settings",
+    "mainMissing": "The project's main file main.tex is missing.",
+    "toolMissing": "The TeX on this machine has no {{program}}. Pick another engine or install it.",
+    "notSaved": "The file could not be saved, so nothing was compiled.",
+    "error": "Could not compile: {{message}}",
+    "never": "No PDF yet. Press Compile or Ctrl+Enter.",
+    "noPdfYet": "No PDF has compiled without errors yet.",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "fitWidth": "Fit width",
+    "zoom": "Zoom {{percent}}%",
+    "save": "Save PDF",
+    "saveFailed": "Could not save the PDF: {{message}}",
+    "pdfFailed": "Could not open the PDF: {{message}}",
+    "page": "Page {{n}}",
+    "backToPdf": "Back to the PDF",
+    "viewing": "Viewing {{name}}",
+    "fileFailed": "Could not open the file: {{message}}"
   }
 }

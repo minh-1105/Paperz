@@ -252,7 +252,45 @@
     "failed": "Không làm được: {{message}}",
     "notText": "Tệp này không phải văn bản UTF-8, không sửa được ở đây.",
     "tooLarge": "Tệp này lớn hơn 5 MB, không mở trong trình soạn.",
-    "saveFailed": "Chưa lưu được: {{message}}",
-    "pdfLater": "Bản PDF sẽ hiện ở đây khi biên dịch."
+    "saveFailed": "Chưa lưu được: {{message}}"
+  },
+  "compile": {
+    "compile": "Biên dịch",
+    "compileHint": "Biên dịch (Ctrl+Enter)",
+    "compiling": "Đang biên dịch…",
+    "engine": "Bộ biên dịch",
+    "auto": "Tự biên dịch",
+    "autoHint": "Biên dịch lại khi ngừng gõ",
+    "success": "Biên dịch xong · {{seconds}} giây",
+    "failed": "Biên dịch có lỗi · {{seconds}} giây",
+    "timedOut": "Biên dịch quá thời gian cho phép ({{seconds}} giây)",
+    "keptPdf": "Đang hiện bản PDF tốt gần nhất.",
+    "counts": "{{errors}} lỗi, {{warnings}} cảnh báo",
+    "log": "Thông báo biên dịch",
+    "rawLog": "Log đầy đủ",
+    "severity": {
+      "error": "Lỗi",
+      "warning": "Cảnh báo",
+      "info": "Thông tin"
+    },
+    "noTex": "Không tìm thấy TeX trên máy nên chưa biên dịch được. Cài MiKTeX (miktex.org) hoặc TeX Live (tug.org/texlive), rồi bấm Dò lại trong Cài đặt.",
+    "openSettings": "Mở Cài đặt",
+    "mainMissing": "Không thấy tệp chính main.tex của dự án.",
+    "toolMissing": "Bản TeX trên máy không có {{program}}. Chọn bộ biên dịch khác hoặc cài thêm.",
+    "notSaved": "Chưa lưu được tệp nên chưa biên dịch.",
+    "error": "Không biên dịch được: {{message}}",
+    "never": "Chưa có bản PDF. Bấm Biên dịch hoặc Ctrl+Enter.",
+    "noPdfYet": "Chưa có bản PDF biên dịch thành công.",
+    "zoomIn": "Phóng to",
+    "zoomOut": "Thu nhỏ",
+    "fitWidth": "Vừa chiều ngang",
+    "zoom": "Thu phóng {{percent}}%",
+    "save": "Lưu PDF",
+    "saveFailed": "Không lưu được PDF: {{message}}",
+    "pdfFailed": "Không mở được PDF: {{message}}",
+    "page": "Trang {{n}}",
+    "backToPdf": "Về bản PDF",
+    "viewing": "Đang xem {{name}}",
+    "fileFailed": "Không mở được tệp: {{message}}"
   }
 }

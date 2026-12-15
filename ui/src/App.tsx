@@ -38,6 +38,12 @@ import {
   deleteProjectPath,
   importProjectFile,
   pickUpload,
+  compileProject,
+  setProjectEngine,
+  projectPreview,
+  readProjectBytes,
+  exportProjectPdf,
+  pickSavePdf,
   type TranslateOptions,
 } from "./api/commands";
 import { AddPaper, pickPdf } from "./AddPaper";
@@ -59,6 +65,8 @@ import { NewProject } from "./write/NewProject";
 import { EditorPane } from "./write/EditorPane";
 import { outline } from "./write/outline";
 import { ProjectFiles } from "./write/ProjectFiles";
+import { PdfPane, previewKind, type PdfPaneApi } from "./write/PdfPane";
+import { useAutoCompile, useCompile, type CompileApi } from "./write/useCompile";
 import {
   loadProjectState,
   parentDirs,
@@ -105,6 +113,20 @@ const PANEL_TITLE: Record<PanelId, string> = {
 };
 
 const FILE_API: FileApi = { read: readProjectFile, write: writeProjectFile };
+const COMPILE_API: CompileApi = { compile: compileProject };
+const PDF_PANE_API: PdfPaneApi = {
+  preview: projectPreview,
+  readBytes: readProjectBytes,
+  texFound: () => texSettings().then((s) => Boolean(s.status.install)),
+  savePdf: async (projectId, name) => {
+    const dest = await pickSavePdf(name);
+    if (!dest) return false;
+    await exportProjectPdf(projectId, dest);
+    return true;
+  },
+};
+/** Auto compile on or off ("1" = on); off unless the user turned it on. */
+const AUTO_COMPILE_KEY = "paperz.autoCompile";
 
 /** `path` after `from` was renamed to `to`, if `path` is `from` or inside it. */
 function movedPath(path: string, from: string, to: string): string | null {
@@ -224,7 +246,46 @@ export function App() {
     () => (project.file?.endsWith(".tex") && currentText ? outline(currentText) : []),
     [project.file, currentText],
   );
-  const [gotoLine, setGotoLine] = useState<{ line: number; seq: number } | undefined>();
+  const [gotoLine, setGotoLine] = useState<
+    { path: string; line: number; seq: number } | undefined
+  >();
+  const goto = (path: string, line: number) =>
+    setGotoLine((g) => ({ path, line, seq: (g?.seq ?? 0) + 1 }));
+  const compile = useCompile(COMPILE_API, projectId, openFile.save);
+  const [autoCompile, setAutoCompile] = useState(
+    () => localStorage.getItem(AUTO_COMPILE_KEY) === "1",
+  );
+  useAutoCompile(autoCompile, currentText, openFile.dirty, compile.compile);
+  // A project image or PDF shown in the right pane instead of the compiled PDF.
+  const [viewing, setViewing] = useState<{ projectId: string; path: string } | null>(null);
+  const viewingPath = viewing && viewing.projectId === projectId ? viewing.path : null;
+  const lastCompile =
+    compile.run.status === "done"
+      ? compile.run.result
+      : compile.run.status === "running"
+        ? compile.run.last
+        : null;
+  const errorLines = useMemo(
+    () =>
+      (lastCompile?.messages ?? [])
+        .filter((m) => m.severity === "error" && m.file === project.file && m.line)
+        .map((m) => m.line ?? 1),
+    [lastCompile, project.file],
+  );
+  /** Opens a project file at a line (from the compile log). */
+  const openAt = (file: string, line: number) => {
+    if (previewKind(file)) return;
+    if (file === project.file) {
+      goto(file, line);
+      return;
+    }
+    void openFile.open(file).then((opened) => {
+      if (opened) {
+        setProject((p) => ({ ...p, open: [...new Set([...p.open, ...parentDirs(file)])] }));
+        goto(file, line);
+      }
+    });
+  };
   // A search hit to outline in the reader; cleared when you open another paper or section.
   const [focus, setFocus] = useState<{ blockId: string; seq: number } | null>(null);
 
@@ -255,7 +316,10 @@ export function App() {
   /** The file panel's actions on the open project. */
   const fileActions = (id: string) => ({
     onToggle: (dir: string) => setProject((p) => toggleDir(p, dir)),
-    onOpen: (path: string) => void openFile.open(path),
+    onOpen: (path: string) => {
+      if (previewKind(path)) setViewing({ projectId: id, path });
+      else void openFile.open(path);
+    },
     onNewFile: (path: string) =>
       createProjectFile(id, path).then(() => {
         bumpTree();
@@ -500,7 +564,7 @@ export function App() {
             file={project.file}
             dirty={openFile.dirty}
             outline={fileOutline}
-            onGoto={(line) => setGotoLine((g) => ({ line, seq: (g?.seq ?? 0) + 1 }))}
+            onGoto={(line) => project.file && goto(project.file, line)}
             {...fileActions(projectId)}
           />
         ) : (
@@ -603,9 +667,33 @@ export function App() {
                   path={project.file}
                   file={openFile}
                   gotoLine={gotoLine}
+                  onCompile={compile.compile}
+                  marks={errorLines}
                 />
               }
-              right={<p className="muted center">{t("files.pdfLater")}</p>}
+              right={
+                projectMeta ? (
+                  <PdfPane
+                    api={PDF_PANE_API}
+                    project={projectMeta}
+                    compile={compile}
+                    onEngine={(engine) =>
+                      void setProjectEngine(projectMeta.id, engine).then(() =>
+                        setProjectsVersion((n) => n + 1),
+                      )
+                    }
+                    auto={autoCompile}
+                    onAuto={(on) => {
+                      localStorage.setItem(AUTO_COMPILE_KEY, on ? "1" : "0");
+                      setAutoCompile(on);
+                    }}
+                    onOpenAt={openAt}
+                    onSettings={() => setScreen("settings")}
+                    viewing={viewingPath}
+                    onBack={() => setViewing(null)}
+                  />
+                ) : null
+              }
             />
           )}
           {reading && adding && (
