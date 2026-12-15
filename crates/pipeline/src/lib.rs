@@ -19,6 +19,7 @@ pub mod config;
 pub mod pdf;
 pub mod summary;
 pub mod terminology;
+pub mod tex;
 
 use std::collections::BTreeSet;
 
