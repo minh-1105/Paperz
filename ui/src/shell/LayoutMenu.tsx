@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "./icons";
+import { useDismiss } from "./useDismiss";
 import type { Layout } from "./layout";
 
 /** A pane name inside a sentence: "Bản dịch" → "bản dịch", but an acronym ("PDF") stays. */
@@ -37,24 +38,12 @@ export function LayoutMenu({
   const { t } = useTranslation();
   const ref = useRef<HTMLDivElement>(null);
 
+  // Presses on the Layout button (the menu's parent) are left to that button.
+  const area = useRef<HTMLElement | null>(null);
   useEffect(() => {
-    const press = (e: PointerEvent) => {
-      const wrap = ref.current?.parentElement ?? ref.current;
-      if (wrap && !wrap.contains(e.target as Node)) onClose();
-    };
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    document.addEventListener("pointerdown", press);
-    document.addEventListener("keydown", key, true);
-    return () => {
-      document.removeEventListener("pointerdown", press);
-      document.removeEventListener("keydown", key, true);
-    };
-  }, [onClose]);
+    area.current = ref.current?.parentElement ?? ref.current;
+  });
+  useDismiss(area, onClose);
 
   const [left, right] = paneNames;
   const choose = (next: Layout) => {

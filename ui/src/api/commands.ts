@@ -43,16 +43,37 @@ export function importPdf(
   return invoke("import_pdf", { path, onProgress });
 }
 
+export interface TranslateOptions {
+  /** Translate blocks that already have a machine translation again. */
+  retranslate: boolean;
+  /** Also replace translations the user wrote. Only after the user confirmed. */
+  overwriteHuman: boolean;
+}
+
 /** Translates one section with the model set for `mode`. `onEvent` reports each block as it
  *  starts and finishes; finished blocks are already saved. Rejects with `model_not_set:<mode>`
- *  or `missing_key:<provider>` when a setting is missing, else with a message. */
+ *  or `missing_key:<provider>` when a setting is missing, `cancelled` when stopped, else with
+ *  a message. */
 export function translateSection(
   docId: string,
   sectionId: string,
   mode: TranslationMode,
+  options: TranslateOptions,
   onEvent: (event: TranslateEvent) => void,
 ): Promise<BlockReport[]> {
   const channel = new Channel<TranslateEvent>();
   channel.onmessage = onEvent;
-  return invoke("translate_section", { docId, sectionId, mode, onEvent: channel });
+  return invoke("translate_section", {
+    docId,
+    sectionId,
+    mode,
+    retranslate: options.retranslate,
+    overwriteHuman: options.overwriteHuman,
+    onEvent: channel,
+  });
+}
+
+/** Stops the running translation; its promise then rejects with `cancelled`. */
+export function cancelTranslation(): Promise<void> {
+  return invoke("cancel_translation");
 }

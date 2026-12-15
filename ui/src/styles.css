@@ -809,3 +809,50 @@ button {
     transition: none;
   }
 }
+
+/* Translate button with its menu of other ways to translate, joined as one control. */
+.split-btn {
+  display: inline-flex;
+}
+
+.split-btn > .tbtn:first-child {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.split-btn > .tbtn.more {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-left: 1px solid var(--paper);
+  padding: 0 7px;
+}
+
+.split-btn > .tbtn.more:not(.solid) {
+  border-left: var(--rule);
+}
+
+.stop-mark {
+  width: 9px;
+  height: 9px;
+  background: currentColor;
+  border-radius: 1px;
+}
+
+.tbtn.ghost {
+  border-color: transparent;
+}
+
+.tbtn.ghost:hover {
+  border-color: var(--ink);
+  background: none;
+}
+
+.notice.confirm p {
+  margin: 0 0 8px;
+}
+
+.confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

@@ -23,6 +23,7 @@ describe("translate progress", () => {
       finished: [],
       failed: 0,
       running: true,
+      stopped: false,
     });
   });
 
@@ -44,5 +45,12 @@ describe("translate progress", () => {
     expect(p.running).toBe(false);
     expect(p.error).toBe("boom");
     expect(finishProgress(startProgress("d", "s1")).error).toBeUndefined();
+  });
+
+  it("ends as stopped without an error", () => {
+    const p = finishProgress(startProgress("d", "s1"), undefined, true);
+    expect(p.running).toBe(false);
+    expect(p.stopped).toBe(true);
+    expect(p.error).toBeUndefined();
   });
 });

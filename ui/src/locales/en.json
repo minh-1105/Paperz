@@ -88,6 +88,16 @@
     "failed_other": "{{count}} blocks could not be translated",
     "modelNotSet": "No model is set for {{mode}} mode. Settings come in a later step; for now set one with: mcp-server set-model {{key}} <provider>::<model> --data-dir <data folder>",
     "missingKey": "No API key is set for {{provider}}. Settings come in a later step; for now store it with: mcp-server set-key {{provider}}",
-    "stopped": "Stopped: {{message}}"
+    "stopped": "Stopped: {{message}}",
+    "stop": "Stop",
+    "stoppedAt": "Stopped at {{done}}/{{total}}",
+    "more": "More ways to translate",
+    "again": "Translate the whole section again",
+    "againHint": "Also blocks that already have a machine translation",
+    "editedAsk_one": "This section has {{count}} block you edited. Keep it or replace it when translating again?",
+    "editedAsk_other": "This section has {{count}} blocks you edited. Keep them or replace them when translating again?",
+    "keepEdited": "Keep your edits",
+    "replaceEdited": "Replace your edits too",
+    "cancel": "Cancel"
   }
 }

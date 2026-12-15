@@ -12,12 +12,14 @@ export interface TranslateProgress {
   /** Units for which no usable translation came back. */
   failed: number;
   running: boolean;
+  /** The user stopped it. */
+  stopped: boolean;
   /** Why the run stopped early, as the command reported it. */
   error?: string;
 }
 
 export function startProgress(docId: string, sectionId: string): TranslateProgress {
-  return { docId, sectionId, total: 0, done: 0, finished: [], failed: 0, running: true };
+  return { docId, sectionId, total: 0, done: 0, finished: [], failed: 0, running: true, stopped: false };
 }
 
 export function applyEvent(p: TranslateProgress, e: TranslateEvent): TranslateProgress {
@@ -36,8 +38,12 @@ export function applyEvent(p: TranslateProgress, e: TranslateEvent): TranslatePr
   }
 }
 
-export function finishProgress(p: TranslateProgress, error?: string): TranslateProgress {
-  const ended: TranslateProgress = { ...p, running: false };
+export function finishProgress(
+  p: TranslateProgress,
+  error?: string,
+  stopped = false,
+): TranslateProgress {
+  const ended: TranslateProgress = { ...p, running: false, stopped };
   if (error !== undefined) ended.error = error;
   return ended;
 }

@@ -88,6 +88,16 @@
     "failed_other": "{{count}} đoạn không dịch được",
     "modelNotSet": "Chưa chọn model cho chế độ {{mode}}. Màn Cài đặt sẽ có ở bước sau; tạm thời chọn bằng lệnh: mcp-server set-model {{key}} <provider>::<model> --data-dir <thư mục dữ liệu>",
     "missingKey": "Chưa có API key cho {{provider}}. Màn Cài đặt sẽ có ở bước sau; tạm thời lưu key bằng lệnh: mcp-server set-key {{provider}}",
-    "stopped": "Dừng giữa chừng: {{message}}"
+    "stopped": "Dừng giữa chừng: {{message}}",
+    "stop": "Dừng",
+    "stoppedAt": "Đã dừng ở {{done}}/{{total}}",
+    "more": "Thêm cách dịch",
+    "again": "Dịch lại cả mục",
+    "againHint": "Dịch lại cả những đoạn đã có bản dịch máy",
+    "editedAsk_one": "Mục này có {{count}} đoạn bạn đã sửa. Dịch lại thì giữ hay thay các đoạn đó?",
+    "editedAsk_other": "Mục này có {{count}} đoạn bạn đã sửa. Dịch lại thì giữ hay thay các đoạn đó?",
+    "keepEdited": "Giữ bản bạn sửa",
+    "replaceEdited": "Thay cả bản bạn sửa",
+    "cancel": "Huỷ"
   }
 }

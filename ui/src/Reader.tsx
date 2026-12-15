@@ -150,6 +150,11 @@ export function Reader({
           <span style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }} />
         </span>
       )}
+      {progress?.stopped && (
+        <span className="failed-note">
+          {t("translate.stoppedAt", { done: progress.done, total: progress.total })}
+        </span>
+      )}
       {progress && !progress.running && progress.failed > 0 && (
         <span className="failed-note">{t("translate.failed", { count: progress.failed })}</span>
       )}

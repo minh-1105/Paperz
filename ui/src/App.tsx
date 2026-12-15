@@ -5,13 +5,16 @@ import {
   importPdf,
   listPapers,
   paperOverview,
+  cancelTranslation,
   sectionView,
   translateSection,
+  type TranslateOptions,
 } from "./api/commands";
 import { AddPaper, pickPdf } from "./AddPaper";
 import type { PaperOverview, SectionView, TranslationMode } from "./api/generated";
 import { ContentsPanel } from "./read/ContentsPanel";
 import { LibraryPanel } from "./read/LibraryPanel";
+import { OverwriteBar } from "./read/OverwriteBar";
 import { TranslateActions, savedMode } from "./read/TranslateActions";
 import {
   applyEvent,
@@ -68,6 +71,10 @@ export function App() {
   const [translateMode, setTranslateMode] = useState<TranslationMode>(savedMode);
   // The one translation running (or the last one, with its result) and its section.
   const [progress, setProgress] = useState<TranslateProgress | null>(null);
+  // Translate again was asked for a section holding your own edits: keep or replace them?
+  const [askOverwrite, setAskOverwrite] = useState<{ docId: string; sectionId: string } | null>(
+    null,
+  );
 
   useEffect(() => saveShell(shell), [shell]);
 
@@ -85,12 +92,13 @@ export function App() {
         e.preventDefault();
         togglePanel();
       } else if (e.key === "Escape") {
-        setAdding(false);
+        if (askOverwrite !== null) setAskOverwrite(null);
+        else setAdding(false);
       }
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [togglePanel]);
+  }, [togglePanel, askOverwrite]);
 
   const [overview, reloadOverview] = useAsync<PaperOverview | null>(
     () => (docId ? paperOverview(docId) : Promise.resolve(null)),
@@ -120,11 +128,12 @@ export function App() {
     reloadPapers();
     setImports((n) => n + 1);
   };
-  const translate = () => {
+  const translate = (options: TranslateOptions) => {
     if (!docId || !sectionId || progress?.running) return;
     const [doc, section] = [docId, sectionId];
+    setAskOverwrite(null);
     setProgress(startProgress(doc, section));
-    translateSection(doc, section, translateMode, (event) => {
+    translateSection(doc, section, translateMode, options, (event) => {
       setProgress((p) => (p ? applyEvent(p, event) : p));
       if (event.event === "block_finished") {
         reloadView();
@@ -136,10 +145,28 @@ export function App() {
         reloadPapers();
       },
       (error: unknown) => {
-        setProgress((p) => (p ? finishProgress(p, translateError(String(error), t)) : p));
+        const text = String(error);
+        setProgress((p) =>
+          p
+            ? text === "cancelled"
+              ? finishProgress(p, undefined, true)
+              : finishProgress(p, translateError(text, t))
+            : p,
+        );
         reloadPapers();
       },
     );
+  };
+  // Translations you wrote in the section on screen.
+  const edited =
+    view.status === "done" && view.value
+      ? (view.value.heading_translation?.origin === "human" ? 1 : 0) +
+        view.value.blocks.filter((b) => b.translation?.origin === "human").length
+      : 0;
+  const translateAgain = () => {
+    if (!docId || !sectionId) return;
+    if (edited > 0) setAskOverwrite({ docId, sectionId });
+    else translate({ retranslate: true, overwriteHuman: false });
   };
   const setMode = (mode: Mode) => update({ mode, panel: panelForMode(shell.panel, mode) });
 
@@ -178,8 +205,10 @@ export function App() {
     <TranslateActions
       mode={translateMode}
       onMode={setTranslateMode}
-      onTranslate={translate}
-      busy={progress?.running === true}
+      onTranslate={() => translate({ retranslate: false, overwriteHuman: false })}
+      onRetranslate={translateAgain}
+      onStop={() => void cancelTranslation()}
+      running={progress?.running === true}
       disabled={adding || !docId || !sectionId}
     />
   );
@@ -256,6 +285,18 @@ export function App() {
           {reading && !adding && docId === null && (
             <p className="muted center">{t("main.pickPaper")}</p>
           )}
+          {reading &&
+            !adding &&
+            askOverwrite &&
+            askOverwrite.docId === docId &&
+            askOverwrite.sectionId === sectionId && (
+              <OverwriteBar
+                edited={edited}
+                onKeep={() => translate({ retranslate: true, overwriteHuman: false })}
+                onReplace={() => translate({ retranslate: true, overwriteHuman: true })}
+                onCancel={() => setAskOverwrite(null)}
+              />
+            )}
           {reading && !adding && shownProgress?.error && (
             <p className="notice" role="alert">
               {shownProgress.error}

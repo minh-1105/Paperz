@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "./i18n";
-import { translateSection } from "./api/commands";
+import { cancelTranslation, translateSection } from "./api/commands";
 import type { PaperOverview, PaperSummary, SectionView, TranslateEvent } from "./api/generated";
 import { App } from "./App";
 
@@ -56,6 +56,7 @@ vi.mock("./api/commands", () => ({
   paperOverview: () => Promise.resolve(overview),
   sectionView: () => Promise.resolve(saved),
   translateSection: vi.fn(),
+  cancelTranslation: vi.fn(),
   importArxiv: vi.fn(),
   importPdf: vi.fn(),
 }));
@@ -66,6 +67,7 @@ beforeEach(() => {
   localStorage.clear();
   saved = view;
   vi.mocked(translateSection).mockReset();
+  vi.mocked(cancelTranslation).mockReset();
 });
 
 async function openPaper() {
@@ -135,17 +137,22 @@ describe("App", () => {
   it("translates the open section, filling rows in as blocks finish", async () => {
     let emit: (e: TranslateEvent) => void = () => {};
     let done: () => void = () => {};
-    vi.mocked(translateSection).mockImplementation((_doc, _section, _mode, onEvent) => {
+    vi.mocked(translateSection).mockImplementation((_doc, _section, _mode, _options, onEvent) => {
       emit = onEvent;
       return new Promise((resolve) => {
         done = () => resolve([]);
       });
     });
     await openPaper();
-    const button = screen.getByRole("button", { name: "Dịch mục này" }) as HTMLButtonElement;
-    fireEvent.click(button);
-    expect(translateSection).toHaveBeenCalledWith("d1", "s1", "draft", expect.any(Function));
-    expect(button.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Dịch mục này" }));
+    expect(translateSection).toHaveBeenCalledWith(
+      "d1",
+      "s1",
+      "draft",
+      { retranslate: false, overwriteHuman: false },
+      expect.any(Function),
+    );
+    expect(screen.getByRole("button", { name: "Dừng" })).toBeTruthy();
     act(() => emit({ event: "section_started", total: 2 }));
     expect(await screen.findByText("Đang dịch 0/2")).toBeTruthy();
     saved = {
@@ -171,7 +178,7 @@ describe("App", () => {
     expect(screen.getByText("Đang dịch 1/2")).toBeTruthy();
     await act(async () => done());
     expect(screen.queryByRole("progressbar")).toBeNull();
-    expect(button.disabled).toBe(false);
+    expect(screen.getByRole("button", { name: "Dịch mục này" })).toBeTruthy();
   });
 
   it("says what to set when no model is chosen", async () => {
@@ -180,6 +187,95 @@ describe("App", () => {
     await openPaper();
     fireEvent.click(screen.getByRole("button", { name: "Dịch mục này" }));
     expect(await screen.findByText(/Chưa chọn model cho chế độ Cẩn thận/)).toBeTruthy();
-    expect(translateSection).toHaveBeenCalledWith("d1", "s1", "careful", expect.any(Function));
+    expect(translateSection).toHaveBeenCalledWith(
+      "d1",
+      "s1",
+      "careful",
+      { retranslate: false, overwriteHuman: false },
+      expect.any(Function),
+    );
+  });
+
+  it("Stop ends the run as stopped, without an error", async () => {
+    let reject: (e: unknown) => void = () => {};
+    vi.mocked(translateSection).mockImplementation(
+      () =>
+        new Promise((_, r) => {
+          reject = r;
+        }),
+    );
+    vi.mocked(cancelTranslation).mockImplementation(() => {
+      reject("cancelled");
+      return Promise.resolve();
+    });
+    await openPaper();
+    fireEvent.click(screen.getByRole("button", { name: "Dịch mục này" }));
+    fireEvent.click(screen.getByRole("button", { name: "Dừng" }));
+    expect(cancelTranslation).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText("Đã dừng ở 0/0")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("translates the section again at once when you edited nothing", async () => {
+    vi.mocked(translateSection).mockResolvedValue([]);
+    await openPaper();
+    fireEvent.click(screen.getByRole("button", { name: "Thêm cách dịch" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Dịch lại cả mục" }));
+    expect(translateSection).toHaveBeenCalledWith(
+      "d1",
+      "s1",
+      "draft",
+      { retranslate: true, overwriteHuman: false },
+      expect.any(Function),
+    );
+  });
+
+  it("asks before replacing translations you edited", async () => {
+    vi.mocked(translateSection).mockResolvedValue([]);
+    saved = {
+      ...view,
+      blocks: [
+        {
+          block: { type: "paragraph", id: "s1.b1", text: "Recurrent models." },
+          translation: { origin: "human", status: "ok", text: "Mô hình hồi quy của tôi." },
+        },
+      ],
+    };
+    await openPaper();
+    const again = () => {
+      fireEvent.click(screen.getByRole("button", { name: "Thêm cách dịch" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Dịch lại cả mục" }));
+    };
+    again();
+    expect(translateSection).not.toHaveBeenCalled();
+    expect(screen.getByText(/1 đoạn bạn đã sửa/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Huỷ" }));
+    expect(screen.queryByText(/1 đoạn bạn đã sửa/)).toBeNull();
+    expect(translateSection).not.toHaveBeenCalled();
+
+    again();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByText(/1 đoạn bạn đã sửa/)).toBeNull();
+
+    again();
+    fireEvent.click(screen.getByRole("button", { name: "Thay cả bản bạn sửa" }));
+    expect(translateSection).toHaveBeenLastCalledWith(
+      "d1",
+      "s1",
+      "draft",
+      { retranslate: true, overwriteHuman: true },
+      expect.any(Function),
+    );
+    await act(async () => {});
+
+    again();
+    fireEvent.click(screen.getByRole("button", { name: "Giữ bản bạn sửa" }));
+    expect(translateSection).toHaveBeenLastCalledWith(
+      "d1",
+      "s1",
+      "draft",
+      { retranslate: true, overwriteHuman: false },
+      expect.any(Function),
+    );
   });
 });

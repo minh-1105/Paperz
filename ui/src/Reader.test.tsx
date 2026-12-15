@@ -133,6 +133,7 @@ describe("Reader", () => {
             finished: ["s1.h"],
             failed: 0,
             running: true,
+            stopped: false,
           },
         })}
       />,
@@ -159,11 +160,32 @@ describe("Reader", () => {
             finished: ["s1.h", "s1.b1"],
             failed: 1,
             running: false,
+            stopped: false,
           },
         })}
       />,
     );
     expect(screen.queryByRole("progressbar")).toBeNull();
     expect(screen.getByText("1 đoạn không dịch được")).toBeTruthy();
+  });
+
+  it("says the run was stopped", () => {
+    render(
+      <Reader
+        {...props({
+          progress: {
+            docId: "d",
+            sectionId: "s1",
+            total: 3,
+            done: 1,
+            finished: ["s1.h"],
+            failed: 0,
+            running: false,
+            stopped: true,
+          },
+        })}
+      />,
+    );
+    expect(screen.getByText("Đã dừng ở 1/3")).toBeTruthy();
   });
 });

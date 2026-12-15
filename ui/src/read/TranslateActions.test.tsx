@@ -5,26 +5,25 @@ import { TranslateActions, savedMode } from "./TranslateActions";
 
 beforeEach(() => localStorage.clear());
 
+const base = {
+  mode: "draft" as const,
+  onMode: () => {},
+  onTranslate: () => {},
+  onRetranslate: () => {},
+  onStop: () => {},
+  running: false,
+};
+
 describe("TranslateActions", () => {
-  it("translates on click, and cannot while busy or without a section", () => {
+  it("translates on click, and cannot without a section", () => {
     const onTranslate = vi.fn();
     const { rerender } = render(
-      <TranslateActions mode="draft" onMode={() => {}} onTranslate={onTranslate} busy={false} />,
+      <TranslateActions {...base} onTranslate={onTranslate} />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Dịch mục này" }));
     expect(onTranslate).toHaveBeenCalledTimes(1);
-    rerender(<TranslateActions mode="draft" onMode={() => {}} onTranslate={onTranslate} busy />);
-    expect((screen.getByRole("button", { name: "Dịch mục này" }) as HTMLButtonElement).disabled).toBe(
-      true,
-    );
-    rerender(
-      <TranslateActions
-        mode="draft"
-        onMode={() => {}}
-        onTranslate={onTranslate}
-        busy={false}
-        disabled
-      />,
+        rerender(
+      <TranslateActions {...base} onTranslate={onTranslate} disabled />,
     );
     expect((screen.getByRole("button", { name: "Dịch mục này" }) as HTMLButtonElement).disabled).toBe(
       true,
@@ -33,7 +32,7 @@ describe("TranslateActions", () => {
 
   it("changes the mode and remembers it", () => {
     const onMode = vi.fn();
-    render(<TranslateActions mode="draft" onMode={onMode} onTranslate={() => {}} busy={false} />);
+    render(<TranslateActions {...base} onMode={onMode} />);
     fireEvent.change(screen.getByRole("combobox", { name: "Chế độ dịch" }), {
       target: { value: "careful" },
     });
@@ -45,5 +44,25 @@ describe("TranslateActions", () => {
     expect(savedMode()).toBe("draft");
     localStorage.setItem("paperz.translateMode", "fast");
     expect(savedMode()).toBe("draft");
+  });
+
+  it("becomes Stop while running", () => {
+    const onStop = vi.fn();
+    render(<TranslateActions {...base} running onStop={onStop} />);
+    expect(screen.queryByRole("button", { name: "Dịch mục này" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Dừng" }));
+    expect(onStop).toHaveBeenCalledTimes(1);
+    expect(
+      (screen.getByRole("button", { name: "Thêm cách dịch" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+  });
+
+  it("offers Translate again in its menu", () => {
+    const onRetranslate = vi.fn();
+    render(<TranslateActions {...base} onRetranslate={onRetranslate} />);
+    fireEvent.click(screen.getByRole("button", { name: "Thêm cách dịch" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Dịch lại cả mục" }));
+    expect(onRetranslate).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 });
