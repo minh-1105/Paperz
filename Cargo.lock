@@ -3170,6 +3170,7 @@ dependencies = [
  "paperz-agents",
  "paperz-core",
  "paperz-llm",
+ "process-wrap",
  "rmcp",
  "schemars 1.2.3",
  "serde",

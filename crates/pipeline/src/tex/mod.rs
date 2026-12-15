@@ -6,6 +6,7 @@
 //! Nothing here uses the network: only local files and local processes.
 
 pub mod args;
+pub mod compile;
 pub mod discover;
 pub mod fonts;
 pub mod log;

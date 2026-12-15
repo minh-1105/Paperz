@@ -12,6 +12,8 @@ publish.workspace = true
 paperz-agents.workspace = true
 paperz-core.workspace = true
 paperz-llm.workspace = true
+# Kills a compile's whole process tree (job object / process group). Already in the tree via rmcp.
+process-wrap = { version = "11.1", default-features = false, features = ["tokio1", "job-object", "process-group", "kill-on-drop", "creation-flags"] }
 rmcp = { workspace = true, features = ["client", "transport-child-process"] }
 schemars.workspace = true
 serde.workspace = true
@@ -20,6 +22,13 @@ sqlx.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["process", "time", "fs"] }
 tracing.workspace = true
+
+# Stand-in for the TeX programs in tests/tex_compile.rs.
+[[bin]]
+name = "fake-tex"
+path = "tests/support/fake_tex.rs"
+test = false
+doc = false
 
 [dev-dependencies]
 paperz-llm = { workspace = true, features = ["test-util"] }
