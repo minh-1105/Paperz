@@ -8,6 +8,7 @@
 pub mod args;
 pub mod discover;
 pub mod fonts;
+pub mod log;
 
 pub use discover::{Distribution, Engine, TexInstall};
 
