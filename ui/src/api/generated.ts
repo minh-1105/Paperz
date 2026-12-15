@@ -198,6 +198,11 @@ export type Distribution = ("miktex" | "tex_live")
  * via the `definition` "Engine".
  */
 export type Engine = ("pdf_latex" | "xe_latex" | "lua_latex")
+/**
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "EntryKind".
+ */
+export type EntryKind = ("file" | "dir")
 
 /**
  * Every type the app sends to its UI. Only its `$defs` are used by the UI; the struct
@@ -220,6 +225,8 @@ term_input: TermInput
 terms_report: TermsReport
 search_results: SearchResults
 tex_settings: TexSettings
+project_meta: ProjectMeta
+file_entry: FileEntry
 }
 /**
  * One paper in the library, with translation progress.
@@ -637,4 +644,47 @@ export interface TexInstall {
 bin_dir: string
 distribution: Distribution
 version: string
+}
+/**
+ * A project's `.paperz/project.json`.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "ProjectMeta".
+ */
+export interface ProjectMeta {
+/**
+ * The folder name; lowercase ASCII letters, digits and `-`.
+ */
+id: string
+name: string
+/**
+ * UTC, `YYYY-MM-DDTHH:MM:SS.mmmZ`.
+ */
+created_at: string
+/**
+ * The file compiled, relative to the project folder.
+ */
+main_file: string
+engine: Engine
+/**
+ * The paper the project was generated from, if any.
+ */
+source_doc?: (string | null)
+}
+/**
+ * A file or folder of a project.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "FileEntry".
+ */
+export interface FileEntry {
+/**
+ * Relative to the project folder, parts separated by `/`.
+ */
+path: string
+kind: EntryKind
+/**
+ * Bytes; 0 for a folder.
+ */
+size: number
 }

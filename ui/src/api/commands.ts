@@ -1,5 +1,6 @@
 // Typed wrappers over the app's Tauri commands (src-tauri/src/commands.rs).
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { open } from "@tauri-apps/plugin-dialog";
 import type {
   ImportSummary,
   PageProgress,
@@ -14,6 +15,9 @@ import type {
   TermInput,
   TermsReport,
   TexSettings,
+  Engine,
+  FileEntry,
+  ProjectMeta,
   LlmSettings,
   TranslateEvent,
   TranslationMode,
@@ -203,4 +207,57 @@ export function rediscoverTex(): Promise<TexSettings> {
 /** Sets the compile timeout in seconds; rejects outside 10–600 s with a message. */
 export function setCompileTimeout(secs: number): Promise<void> {
   return invoke("set_compile_timeout", { secs });
+}
+
+// LaTeX projects. Paths are relative to the project folder, parts separated by "/". Errors the
+// user can act on come as codes: `invalid_path`, `not_found`, `exists`, `not_text`,
+// `too_large`; others as messages.
+
+export function listProjects(): Promise<ProjectMeta[]> {
+  return invoke("list_projects");
+}
+
+/** Creates an empty project with a `main.tex` to start from. */
+export function newProject(name: string, engine: Engine): Promise<ProjectMeta> {
+  return invoke("new_project", { name, engine });
+}
+
+export function projectTree(projectId: string): Promise<FileEntry[]> {
+  return invoke("project_tree", { projectId });
+}
+
+export function readProjectFile(projectId: string, path: string): Promise<string> {
+  return invoke("read_project_file", { projectId, path });
+}
+
+export function writeProjectFile(projectId: string, path: string, text: string): Promise<void> {
+  return invoke("write_project_file", { projectId, path, text });
+}
+
+export function createProjectFile(projectId: string, path: string): Promise<void> {
+  return invoke("create_project_file", { projectId, path });
+}
+
+export function createProjectDir(projectId: string, path: string): Promise<void> {
+  return invoke("create_project_dir", { projectId, path });
+}
+
+export function renameProjectPath(projectId: string, from: string, to: string): Promise<void> {
+  return invoke("rename_project_path", { projectId, from, to });
+}
+
+/** Deletes a file or folder; ask the user first. */
+export function deleteProjectPath(projectId: string, path: string): Promise<void> {
+  return invoke("delete_project_path", { projectId, path });
+}
+
+/** Copies `source` (a path on the machine) into folder `dir` of the project ("" = its root). */
+export function importProjectFile(projectId: string, source: string, dir: string): Promise<FileEntry> {
+  return invoke("import_project_file", { projectId, source, dir });
+}
+
+/** Asks the user for a file to copy into a project. */
+export async function pickUpload(): Promise<string | null> {
+  const path = await open({ multiple: false, directory: false });
+  return typeof path === "string" ? path : null;
 }

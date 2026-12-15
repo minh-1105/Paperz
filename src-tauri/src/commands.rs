@@ -6,6 +6,7 @@ use std::path::Path;
 use paperz_core::edits::{self, HumanSave, HumanTranslation, SetAside};
 use paperz_core::glossary::storage::{self as glossary, GlossaryError, StoredTerm, TermInput};
 use paperz_core::library::{self, LibraryError, PaperOverview, PaperSummary, SectionView};
+use paperz_core::projects::{Engine, FileEntry, ProjectError, ProjectMeta};
 use paperz_core::search::{self, SearchResults};
 use paperz_core::translation::TranslationMode;
 use std::future::Future;
@@ -16,6 +17,7 @@ use paperz_pipeline::config::{self, ConfigError, LlmSettings};
 use paperz_pipeline::pdf::{
     PageProgress, PdfError, Sidecar, SidecarError, import_pdf as import_file,
 };
+use paperz_pipeline::projects::new_project as create_project;
 use paperz_pipeline::summary::ImportSummary;
 use paperz_pipeline::terminology::{self, TermsReport};
 use paperz_pipeline::tex::config::{self as tex_config, TexSettings};
@@ -461,6 +463,140 @@ pub async fn set_compile_timeout(state: State<'_, AppState>, secs: u64) -> Resul
         .map_err(message)
 }
 
+// Project commands are `async` so Tauri runs them off the main thread: a synchronous command
+// would hold up the window while the disk works.
+
+/// A project error; the ones the user can act on are codes the UI words itself.
+fn project_error(error: ProjectError) -> String {
+    match error {
+        ProjectError::InvalidPath(_) | ProjectError::InvalidId(_) => "invalid_path".to_owned(),
+        ProjectError::NotFound(_) => "not_found".to_owned(),
+        ProjectError::Exists(_) => "exists".to_owned(),
+        ProjectError::NotText(_) => "not_text".to_owned(),
+        ProjectError::TooLarge(_) => "too_large".to_owned(),
+        other => message(other),
+    }
+}
+
+/// Every LaTeX project, newest first.
+#[tauri::command]
+pub async fn list_projects(state: State<'_, AppState>) -> Result<Vec<ProjectMeta>, String> {
+    state.projects.list().map_err(project_error)
+}
+
+/// Creates an empty project with a `main.tex` to start from.
+#[tauri::command]
+pub async fn new_project(
+    state: State<'_, AppState>,
+    name: String,
+    engine: Engine,
+) -> Result<ProjectMeta, String> {
+    create_project(&state.projects, &name, engine).map_err(project_error)
+}
+
+/// The files and folders of a project.
+#[tauri::command]
+pub async fn project_tree(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<Vec<FileEntry>, String> {
+    state.projects.tree(&project_id).map_err(project_error)
+}
+
+/// A text file of a project, for the editor.
+#[tauri::command]
+pub async fn read_project_file(
+    state: State<'_, AppState>,
+    project_id: String,
+    path: String,
+) -> Result<String, String> {
+    state
+        .projects
+        .read_text(&project_id, &path)
+        .map_err(project_error)
+}
+
+/// Saves a text file of a project.
+#[tauri::command]
+pub async fn write_project_file(
+    state: State<'_, AppState>,
+    project_id: String,
+    path: String,
+    text: String,
+) -> Result<(), String> {
+    state
+        .projects
+        .write_text(&project_id, &path, &text)
+        .map_err(project_error)
+}
+
+/// Creates an empty file; refuses a name that is taken.
+#[tauri::command]
+pub async fn create_project_file(
+    state: State<'_, AppState>,
+    project_id: String,
+    path: String,
+) -> Result<(), String> {
+    state
+        .projects
+        .create_file(&project_id, &path)
+        .map_err(project_error)
+}
+
+/// Creates a folder; refuses a name that is taken.
+#[tauri::command]
+pub async fn create_project_dir(
+    state: State<'_, AppState>,
+    project_id: String,
+    path: String,
+) -> Result<(), String> {
+    state
+        .projects
+        .create_dir(&project_id, &path)
+        .map_err(project_error)
+}
+
+/// Renames or moves a file or folder; refuses a target that exists.
+#[tauri::command]
+pub async fn rename_project_path(
+    state: State<'_, AppState>,
+    project_id: String,
+    from: String,
+    to: String,
+) -> Result<(), String> {
+    state
+        .projects
+        .rename(&project_id, &from, &to)
+        .map_err(project_error)
+}
+
+/// Deletes a file or a folder with its contents. The UI asks the user first.
+#[tauri::command]
+pub async fn delete_project_path(
+    state: State<'_, AppState>,
+    project_id: String,
+    path: String,
+) -> Result<(), String> {
+    state
+        .projects
+        .delete(&project_id, &path)
+        .map_err(project_error)
+}
+
+/// Copies a file the user picked into a folder of the project.
+#[tauri::command]
+pub async fn import_project_file(
+    state: State<'_, AppState>,
+    project_id: String,
+    source: String,
+    dir: String,
+) -> Result<FileEntry, String> {
+    state
+        .projects
+        .import_file(&project_id, Path::new(&source), &dir)
+        .map_err(project_error)
+}
+
 #[cfg(test)]
 mod tests {
     use paperz_core::translation::TranslationMode;
@@ -471,7 +607,25 @@ mod tests {
 
     use paperz_core::glossary::storage::GlossaryError;
 
-    use super::{CANCELLED, config_error_code, edit_error, glossary_error, until_cancelled};
+    use paperz_core::projects::ProjectError;
+
+    use super::{
+        CANCELLED, config_error_code, edit_error, glossary_error, project_error, until_cancelled,
+    };
+
+    #[test]
+    fn project_errors_become_codes() {
+        let code = |e| project_error(e);
+        assert_eq!(
+            code(ProjectError::InvalidPath("../x".into())),
+            "invalid_path"
+        );
+        assert_eq!(code(ProjectError::InvalidId("X".into())), "invalid_path");
+        assert_eq!(code(ProjectError::Exists("a".into())), "exists");
+        assert_eq!(code(ProjectError::NotText("a".into())), "not_text");
+        assert_eq!(code(ProjectError::TooLarge("a".into())), "too_large");
+        assert_eq!(code(ProjectError::NotFound("a".into())), "not_found");
+    }
 
     #[test]
     fn already_approved_becomes_a_code() {

@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use paperz_core::arxiv::{ArxivClient, HttpFetch};
 use paperz_core::library::Library;
+use paperz_core::projects::Projects;
 use paperz_llm::KeyStore;
 use paperz_pipeline::tex::TexInstall;
 use tokio::sync::{Mutex, watch};
@@ -25,6 +26,8 @@ pub struct AppState {
     /// The TeX found on this machine: `None` until first looked for, then the answer
     /// (`Some(None)` = not found). Held during a lookup, so only one runs at a time.
     pub tex: Mutex<Option<Option<TexInstall>>>,
+    /// The LaTeX projects, in `<data-dir>/projects/`.
+    pub projects: Projects,
 }
 
 impl AppState {
@@ -34,7 +37,9 @@ impl AppState {
         pdf_parser: Option<PathBuf>,
         keys: Arc<dyn KeyStore>,
     ) -> Self {
+        let projects = Projects::new(library.paths().projects());
         Self {
+            projects,
             library,
             arxiv,
             pdf_parser,

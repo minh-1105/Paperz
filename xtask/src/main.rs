@@ -13,6 +13,7 @@ use anyhow::{Context, bail};
 use paperz_core::edits::{HumanSave, SetAside};
 use paperz_core::glossary::storage::{StoredTerm, TermInput};
 use paperz_core::library::{PaperOverview, PaperSummary, SectionView};
+use paperz_core::projects::{FileEntry, ProjectMeta};
 use paperz_core::search::SearchResults;
 use paperz_core::translation::TranslationMode;
 use paperz_pipeline::config::LlmSettings;
@@ -44,6 +45,8 @@ struct Api {
     terms_report: TermsReport,
     search_results: SearchResults,
     tex_settings: TexSettings,
+    project_meta: ProjectMeta,
+    file_entry: FileEntry,
 }
 
 fn main() -> anyhow::Result<()> {

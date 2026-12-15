@@ -115,6 +115,16 @@ fn main() -> anyhow::Result<()> {
             commands::tex_settings,
             commands::rediscover_tex,
             commands::set_compile_timeout,
+            commands::list_projects,
+            commands::new_project,
+            commands::project_tree,
+            commands::read_project_file,
+            commands::write_project_file,
+            commands::create_project_file,
+            commands::create_project_dir,
+            commands::rename_project_path,
+            commands::delete_project_path,
+            commands::import_project_file,
         ])
         .run(tauri::generate_context!())
         .context("the app stopped with an error")

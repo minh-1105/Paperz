@@ -48,6 +48,12 @@
     },
     "tex_settings": {
       "$ref": "#/$defs/TexSettings"
+    },
+    "project_meta": {
+      "$ref": "#/$defs/ProjectMeta"
+    },
+    "file_entry": {
+      "$ref": "#/$defs/FileEntry"
     }
   },
   "required": [
@@ -66,7 +72,9 @@
     "term_input",
     "terms_report",
     "search_results",
-    "tex_settings"
+    "tex_settings",
+    "project_meta",
+    "file_entry"
   ],
   "description": "Every type the app sends to its UI. Only its `$defs` are used by the UI; the struct\nitself is a way to put them in one schema.",
   "title": "Api",
@@ -1453,6 +1461,76 @@
         "lua_latex"
       ],
       "description": "A TeX engine. The program names are `pdflatex`, `xelatex` and `lualatex`."
+    },
+    "ProjectMeta": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "The folder name; lowercase ASCII letters, digits and `-`."
+        },
+        "name": {
+          "type": "string"
+        },
+        "created_at": {
+          "type": "string",
+          "description": "UTC, `YYYY-MM-DDTHH:MM:SS.mmmZ`."
+        },
+        "main_file": {
+          "type": "string",
+          "description": "The file compiled, relative to the project folder."
+        },
+        "engine": {
+          "$ref": "#/$defs/Engine"
+        },
+        "source_doc": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The paper the project was generated from, if any.",
+          "default": null
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "created_at",
+        "main_file",
+        "engine"
+      ],
+      "description": "A project's `.paperz/project.json`."
+    },
+    "FileEntry": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Relative to the project folder, parts separated by `/`."
+        },
+        "kind": {
+          "$ref": "#/$defs/EntryKind"
+        },
+        "size": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "description": "Bytes; 0 for a folder."
+        }
+      },
+      "required": [
+        "path",
+        "kind",
+        "size"
+      ],
+      "description": "A file or folder of a project."
+    },
+    "EntryKind": {
+      "type": "string",
+      "enum": [
+        "file",
+        "dir"
+      ]
     }
   }
 }
