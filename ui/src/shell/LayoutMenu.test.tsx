@@ -58,4 +58,19 @@ describe("LayoutMenu", () => {
     fireEvent.keyDown(document, { key: "Escape" });
     expect(p.onClose).toHaveBeenCalledTimes(2);
   });
+
+  it("keeps an acronym's capitals in the Only items", () => {
+    render(
+      <LayoutMenu
+        layout="both"
+        onLayout={() => {}}
+        panelOpen
+        onTogglePanel={() => {}}
+        paneNames={["Trình soạn", "PDF"]}
+        onClose={() => {}}
+      />,
+    );
+    expect(screen.getByRole("menuitemradio", { name: "Chỉ PDF" })).toBeTruthy();
+    expect(screen.getByRole("menuitemradio", { name: "Chỉ trình soạn" })).toBeTruthy();
+  });
 });

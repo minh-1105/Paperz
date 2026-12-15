@@ -3,6 +3,14 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "./icons";
 import type { Layout } from "./layout";
 
+/** A pane name inside a sentence: "Bản dịch" → "bản dịch", but an acronym ("PDF") stays. */
+function inSentence(name: string): string {
+  const [first, second] = name;
+  if (!first || (second && second === second.toLocaleUpperCase() && second !== second.toLocaleLowerCase()))
+    return name;
+  return first.toLocaleLowerCase() + name.slice(1);
+}
+
 interface Props {
   layout: Layout;
   onLayout: (layout: Layout) => void;
@@ -69,8 +77,8 @@ export function LayoutMenu({
     <div className="menu" role="menu" ref={ref}>
       <div className="menu-cap">{t("shell.show")}</div>
       {radio("both", t("shell.both", { left, right }))}
-      {radio("left", t("shell.only", { name: left.toLocaleLowerCase() }))}
-      {radio("right", t("shell.only", { name: right.toLocaleLowerCase() }))}
+      {radio("left", t("shell.only", { name: inSentence(left) }))}
+      {radio("right", t("shell.only", { name: inSentence(right) }))}
       <hr />
       <button
         type="button"
