@@ -42,6 +42,12 @@ pub enum LibraryError {
     PaperNotFound(String),
     #[error("section {section_id:?} is not in paper {doc_id:?}")]
     SectionNotFound { doc_id: String, section_id: String },
+    #[error("block {block_id:?} is not in paper {doc_id:?}")]
+    BlockNotFound { doc_id: String, block_id: String },
+    #[error("block {block_id:?} of paper {doc_id:?} has no text to translate")]
+    NotTranslatable { doc_id: String, block_id: String },
+    #[error("set-aside translation {id} is not in paper {doc_id:?}")]
+    SetAsideNotFound { doc_id: String, id: i64 },
     #[error("figure file {asset:?} is not in paper {doc_id:?}")]
     AssetNotFound { doc_id: String, asset: String },
     #[error("{path}: {source}")]
@@ -552,7 +558,7 @@ pub async fn outdated_translations(
         .collect()
 }
 
-fn json_column<T: serde::de::DeserializeOwned>(
+pub(crate) fn json_column<T: serde::de::DeserializeOwned>(
     row: &SqliteRow,
     column: &'static str,
 ) -> Result<T, LibraryError> {
@@ -571,7 +577,7 @@ pub struct StoredTranslation {
     pub status: TranslationStatus,
 }
 
-type TranslationRow = (
+pub(crate) type TranslationRow = (
     String,
     String,
     Option<String>,
@@ -597,7 +603,7 @@ pub async fn get_translation(
     row.map(stored_translation).transpose()
 }
 
-fn stored_translation(row: TranslationRow) -> Result<StoredTranslation, LibraryError> {
+pub(crate) fn stored_translation(row: TranslationRow) -> Result<StoredTranslation, LibraryError> {
     let (text, origin, model, prompt_version, mode, status) = row;
     let invalid = |column: &'static str, value: &str| LibraryError::InvalidValue {
         column,

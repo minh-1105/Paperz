@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::str::FromStr;
 
+use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::schema::{Placeholder, PlaceholderKind};
@@ -77,6 +78,21 @@ impl PartialOrd for PlaceholderId {
 impl fmt::Display for PlaceholderId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}{}", self.kind.prefix(), self.n)
+    }
+}
+
+/// Written as its text, e.g. `"M1"`.
+impl JsonSchema for PlaceholderId {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "PlaceholderId".into()
+    }
+
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({ "type": "string", "pattern": "^[MCRUK][1-9][0-9]*$" })
     }
 }
 
@@ -306,7 +322,7 @@ fn count(ids: impl IntoIterator<Item = PlaceholderId>) -> BTreeMap<PlaceholderId
 // ---------------------------------------------------------------------------
 
 /// A problem with the placeholders of a translation.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum PlaceholderIssue {
     /// The source has this placeholder; the translation has fewer copies of it.

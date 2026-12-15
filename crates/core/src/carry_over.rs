@@ -172,7 +172,7 @@ fn content_key(text: &str, placeholders: &Placeholders) -> String {
 }
 
 /// For each old placeholder ID, the ID with the same content in the new table.
-fn new_numbers(old: &Placeholders, new: &Placeholders) -> HashMap<String, String> {
+pub(crate) fn new_numbers(old: &Placeholders, new: &Placeholders) -> HashMap<String, String> {
     let by_content: HashMap<(PlaceholderKind, &str), &String> = new
         .iter()
         .map(|(id, p)| ((p.kind, p.value.as_str()), id))
