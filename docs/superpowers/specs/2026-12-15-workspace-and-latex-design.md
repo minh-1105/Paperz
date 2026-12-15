@@ -247,7 +247,7 @@ Each step runnable; ask before each commit.
 4. Glossary panel and search panel (old part 6). Done.
 5. Settings, including TeX discovery (old part 7). Done.
 6. Projects and file tree, CodeMirror editor, save. Done.
-7. Compile runner, log list, PDF preview (pdf.js).
+7. Compile runner, log list, PDF preview (pdf.js). Done.
 8. Generator and New project from a paper.
 9. SyncTeX arrows; read-only "Trực quan".
 10. PDF figures in the reader with pdf.js (old part 8).
