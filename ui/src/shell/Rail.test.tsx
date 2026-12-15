@@ -1,0 +1,45 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import "../i18n";
+import { Rail, railClick } from "./Rail";
+
+describe("railClick", () => {
+  it("closes the open active panel, opens anything else", () => {
+    expect(railClick({ panel: "contents", panelOpen: true }, "contents")).toEqual({
+      panel: "contents",
+      panelOpen: false,
+    });
+    expect(railClick({ panel: "contents", panelOpen: false }, "contents")).toEqual({
+      panel: "contents",
+      panelOpen: true,
+    });
+    expect(railClick({ panel: "contents", panelOpen: true }, "library")).toEqual({
+      panel: "library",
+      panelOpen: true,
+    });
+  });
+});
+
+describe("Rail", () => {
+  it("shows Library and Contents in read mode, the open one pressed", () => {
+    const onPanel = vi.fn();
+    render(<Rail mode="read" panel="contents" panelOpen onPanel={onPanel} />);
+    expect(screen.getByRole("button", { name: "Thư viện" }).getAttribute("aria-pressed")).toBe(
+      "false",
+    );
+    const contents = screen.getByRole("button", { name: "Mục lục" });
+    expect(contents.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByRole("button", { name: "Tệp của dự án" })).toBeNull();
+    fireEvent.click(contents);
+    expect(onPanel).toHaveBeenCalledWith("contents");
+  });
+
+  it("shows Project files in write mode", () => {
+    render(<Rail mode="write" panel="files" panelOpen={false} onPanel={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Thư viện" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Tệp của dự án" }).getAttribute("aria-pressed"),
+    ).toBe("false");
+    expect(screen.queryByRole("button", { name: "Mục lục" })).toBeNull();
+  });
+});

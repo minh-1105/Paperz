@@ -54,5 +54,23 @@
     "close": "Close",
     "minimize": "Minimize",
     "maximize": "Zoom"
+  },
+  "shell": {
+    "togglePanel": "Show or hide the side panel (Ctrl+B)",
+    "mode": "Mode",
+    "read": "Read & translate",
+    "write": "Write LaTeX",
+    "layout": "Layout",
+    "show": "Show",
+    "both": "{{left}} & {{right}}",
+    "only": "Only {{name}}",
+    "sidePanel": "Side panel",
+    "swap": "Swap original / translation",
+    "tools": "Tools",
+    "library": "Library",
+    "contents": "Contents",
+    "files": "Project files",
+    "resizePanel": "Resize side panel",
+    "resizePanes": "Resize panes"
   }
 }

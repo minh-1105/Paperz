@@ -1,0 +1,51 @@
+import { useTranslation } from "react-i18next";
+import { Icon, type IconName } from "./icons";
+import type { Mode, PanelId } from "./layout";
+
+/** Clicking the icon of the open panel closes it; any other icon opens its panel. */
+export function railClick(
+  state: { panel: PanelId; panelOpen: boolean },
+  clicked: PanelId,
+): { panel: PanelId; panelOpen: boolean } {
+  if (state.panelOpen && state.panel === clicked) return { panel: clicked, panelOpen: false };
+  return { panel: clicked, panelOpen: true };
+}
+
+const ENTRIES: Record<Mode, { id: PanelId; icon: IconName; label: string }[]> = {
+  read: [
+    { id: "library", icon: "library", label: "shell.library" },
+    { id: "contents", icon: "contents", label: "shell.contents" },
+  ],
+  write: [
+    { id: "library", icon: "library", label: "shell.library" },
+    { id: "files", icon: "files", label: "shell.files" },
+  ],
+};
+
+interface Props {
+  mode: Mode;
+  panel: PanelId;
+  panelOpen: boolean;
+  onPanel: (panel: PanelId) => void;
+}
+
+/** The 48 px column of panel icons at the left edge. */
+export function Rail({ mode, panel, panelOpen, onPanel }: Props) {
+  const { t } = useTranslation();
+  return (
+    <nav className="rail" aria-label={t("shell.tools")}>
+      {ENTRIES[mode].map((entry) => (
+        <button
+          key={entry.id}
+          type="button"
+          aria-pressed={panelOpen && panel === entry.id}
+          aria-label={t(entry.label)}
+          title={t(entry.label)}
+          onClick={() => onPanel(entry.id)}
+        >
+          <Icon name={entry.icon} size={18} />
+        </button>
+      ))}
+    </nav>
+  );
+}

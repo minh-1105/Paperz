@@ -54,5 +54,23 @@
     "close": "Đóng",
     "minimize": "Thu nhỏ",
     "maximize": "Phóng to"
+  },
+  "shell": {
+    "togglePanel": "Ẩn/hiện bảng bên (Ctrl+B)",
+    "mode": "Chế độ",
+    "read": "Đọc & dịch",
+    "write": "Viết LaTeX",
+    "layout": "Bố cục",
+    "show": "Hiển thị",
+    "both": "{{left}} & {{right}}",
+    "only": "Chỉ {{name}}",
+    "sidePanel": "Bảng bên",
+    "swap": "Đổi bên gốc / dịch",
+    "tools": "Công cụ",
+    "library": "Thư viện",
+    "contents": "Mục lục",
+    "files": "Tệp của dự án",
+    "resizePanel": "Đổi độ rộng bảng bên",
+    "resizePanes": "Đổi tỉ lệ hai bên"
   }
 }

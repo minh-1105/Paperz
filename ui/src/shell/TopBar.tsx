@@ -1,0 +1,98 @@
+import { useCallback, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { Brand } from "../Brand";
+import { WindowControls, type WindowActions } from "../WindowControls";
+import { Icon } from "./icons";
+import type { Layout, Mode } from "./layout";
+import { LayoutMenu } from "./LayoutMenu";
+
+interface Props {
+  title: string;
+  mode: Mode;
+  onMode: (mode: Mode) => void;
+  panelOpen: boolean;
+  onTogglePanel: () => void;
+  layout: Layout;
+  onLayout: (layout: Layout) => void;
+  paneNames: [string, string];
+  onSwap?: () => void;
+  /** Shown before the Layout button, e.g. the PDF tag of a paper read from a PDF. */
+  tag?: ReactNode;
+  windowActions: WindowActions;
+}
+
+/** The app's title bar (the window has none of its own): it moves the window when dragged
+ *  and zooms it on double-click, through `data-tauri-drag-region`. */
+export function TopBar({
+  title,
+  mode,
+  onMode,
+  panelOpen,
+  onTogglePanel,
+  layout,
+  onLayout,
+  paneNames,
+  onSwap,
+  tag,
+  windowActions,
+}: Props) {
+  const { t } = useTranslation();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+
+  return (
+    <header className="topbar" data-tauri-drag-region>
+      <Brand />
+      <button
+        type="button"
+        className="ibtn"
+        aria-label={t("shell.togglePanel")}
+        title={t("shell.togglePanel")}
+        aria-pressed={panelOpen}
+        onClick={onTogglePanel}
+      >
+        <Icon name="panel" />
+      </button>
+      <span className="topbar-title" data-tauri-drag-region title={title}>
+        {title}
+      </span>
+      <div className="seg" role="group" aria-label={t("shell.mode")}>
+        <button type="button" aria-pressed={mode === "read"} onClick={() => onMode("read")}>
+          <Icon name="read" />
+          {t("shell.read")}
+        </button>
+        <button type="button" aria-pressed={mode === "write"} onClick={() => onMode("write")}>
+          <Icon name="write" />
+          {t("shell.write")}
+        </button>
+      </div>
+      <span className="grow" data-tauri-drag-region />
+      {tag}
+      <div className="menu-wrap">
+        <button
+          type="button"
+          className="tbtn"
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen((open) => !open)}
+        >
+          <Icon name="layout" />
+          {t("shell.layout")}
+          <Icon name="chevron" size={12} />
+        </button>
+        {menuOpen && (
+          <LayoutMenu
+            layout={layout}
+            onLayout={onLayout}
+            panelOpen={panelOpen}
+            onTogglePanel={onTogglePanel}
+            paneNames={paneNames}
+            onSwap={onSwap}
+            onClose={closeMenu}
+          />
+        )}
+      </div>
+      <WindowControls actions={windowActions} />
+    </header>
+  );
+}

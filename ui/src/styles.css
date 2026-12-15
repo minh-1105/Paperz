@@ -448,3 +448,234 @@ button {
   background: var(--ink);
   color: var(--paper);
 }
+
+/* Workspace shell: top bar controls, layout menu, rail, side panel
+   (docs/superpowers/specs/2026-12-15-workspace-and-latex-design.md §5.1). */
+:root {
+  --wash: #f2f2f2;
+  --hair: 1px solid #d0d0d0;
+}
+
+.icon {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.grow {
+  flex: 1;
+  align-self: stretch;
+}
+
+.ibtn {
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.ibtn:hover {
+  background: var(--wash);
+}
+
+.tbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: var(--rule);
+  border-radius: 6px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.tbtn:hover,
+.tbtn[aria-expanded="true"] {
+  background: var(--wash);
+}
+
+.seg {
+  display: inline-flex;
+  flex: none;
+  border: var(--rule);
+  border-radius: 6px;
+  overflow: hidden;
+  height: 28px;
+}
+
+.seg button {
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+.seg button + button {
+  border-left: var(--rule);
+}
+
+.seg button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.menu-wrap {
+  position: relative;
+}
+
+.menu {
+  position: absolute;
+  right: 0;
+  top: 34px;
+  z-index: 20;
+  min-width: 220px;
+  background: var(--paper);
+  border: var(--rule);
+  border-radius: 8px;
+  padding: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+.menu button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: 5px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.menu button:hover {
+  background: var(--wash);
+}
+
+.menu .chk {
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--ink);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.menu [role="menuitemcheckbox"] .chk {
+  border-radius: 3px;
+}
+
+.menu [aria-checked="true"] .chk::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: inherit;
+  background: var(--ink);
+}
+
+.menu hr {
+  border: 0;
+  border-top: var(--hair);
+  margin: 6px 0;
+}
+
+.menu-cap {
+  font-size: 11px;
+  color: var(--muted);
+  padding: 4px 8px;
+}
+
+.rail {
+  width: 48px;
+  flex: none;
+  border-right: var(--rule);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 0;
+  gap: 4px;
+}
+
+.rail button {
+  width: 34px;
+  height: 34px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+}
+
+.rail button:hover {
+  background: var(--wash);
+}
+
+.rail button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.side {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.side-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 8px 0 14px;
+  border-bottom: var(--hair);
+  font-weight: 600;
+  font-size: 12.5px;
+  flex: none;
+}
+
+.side-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.side-body {
+  flex: 1;
+  overflow: auto;
+  padding: 8px;
+}
+
+/* A drag handle: a thin rule with a wider grab area. */
+.resize {
+  flex: none;
+  width: 7px;
+  margin: 0 -3px;
+  position: relative;
+  z-index: 5;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.resize::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  border-left: var(--rule);
+}
+
+.resize:hover::before,
+.resize:focus-visible::before {
+  border-left-width: 3px;
+  left: 2px;
+}
+
+.resize:focus-visible {
+  outline: none;
+}
