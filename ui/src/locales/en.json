@@ -78,7 +78,8 @@
   "write": {
     "noProject": "No LaTeX project yet.",
     "editor": "Editor",
-    "pdf": "PDF"
+    "pdf": "PDF",
+    "pickFile": "Pick a file in the Files panel to open it."
   },
   "translate": {
     "mode": "Translation mode",
@@ -205,5 +206,22 @@
     "timeout": "Longest time for one compile",
     "timeoutSeconds": "Longest time for one compile, in seconds",
     "seconds": "seconds"
+  },
+  "newProject": {
+    "title": "New LaTeX project",
+    "name": "Project name",
+    "engine": "Engine",
+    "xelatex": "XeLaTeX — Vietnamese",
+    "pdflatex": "pdfLaTeX — English",
+    "lualatex": "LuaLaTeX",
+    "engineHint": "XeLaTeX and LuaLaTeX use the Noto Serif fonts shipped in the project, so Vietnamese works. pdfLaTeX is faster for English papers.",
+    "create": "Create",
+    "failed": "Could not create the project: {{message}}"
+  },
+  "projects": {
+    "label": "LaTeX projects",
+    "new": "New project",
+    "empty": "No projects yet.",
+    "loadFailed": "Could not read the projects: {{message}}"
   }
 }

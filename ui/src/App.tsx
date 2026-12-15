@@ -27,6 +27,8 @@ import {
   texSettings,
   rediscoverTex,
   setCompileTimeout,
+  listProjects,
+  newProject,
   type TranslateOptions,
 } from "./api/commands";
 import { AddPaper, pickPdf } from "./AddPaper";
@@ -44,6 +46,8 @@ import { OverwriteBar } from "./read/OverwriteBar";
 import { SetAsidePanel } from "./read/SetAsidePanel";
 import { GlossaryPanel } from "./panels/GlossaryPanel";
 import { SearchPanel } from "./panels/SearchPanel";
+import { NewProject } from "./write/NewProject";
+import { loadProjectState, saveProjectState, type ProjectState } from "./write/projectState";
 import { useGlossary, type GlossaryApi } from "./panels/useGlossary";
 import { needsSettings, settingsMessage } from "./settingsErrors";
 import { TranslateActions, savedMode } from "./read/TranslateActions";
@@ -100,7 +104,7 @@ export function App() {
   const [papers, reloadPapers] = useAsync(listPapers, "papers");
   const [docId, setDocId] = useState<string | null>(null);
   // A view that replaces the panes (no modals): Add paper or Settings.
-  const [screen, setScreen] = useState<"add" | "settings" | null>(null);
+  const [screen, setScreen] = useState<"add" | "settings" | "newProject" | null>(null);
   const adding = screen === "add";
   const setAdding = (on: boolean) => setScreen(on ? "add" : null);
   // Bumped after an import, so an open paper that was re-imported is read again.
@@ -171,6 +175,13 @@ export function App() {
   );
   const asideCount = asides.status === "done" ? asides.value.length : 0;
   const glossary = useGlossary(GLOSSARY_API);
+  // Write mode: the open project, its open file and expanded folders, kept across runs.
+  const [project, setProject] = useState<ProjectState>(() => loadProjectState());
+  useEffect(() => saveProjectState(project), [project]);
+  const [projectsVersion, setProjectsVersion] = useState(0);
+  const [projects] = useAsync(listProjects, `projects:${projectsVersion}`);
+  const projectMeta =
+    projects.status === "done" ? projects.value.find((p) => p.id === project.projectId) : undefined;
   // A search hit to outline in the reader; cleared when you open another paper or section.
   const [focus, setFocus] = useState<{ blockId: string; seq: number } | null>(null);
 
@@ -181,9 +192,18 @@ export function App() {
   };
   const openPaper = (id: string) => {
     setAdding(false);
+    if (shell.mode !== "read") setMode("read");
     setDocId(id);
     setChosenSection(null);
     setFocus(null);
+  };
+  /** Opens a LaTeX project in write mode (keeping its open file if it was open already). */
+  const openProject = (id: string, file: string | null = null) => {
+    setScreen(null);
+    if (shell.mode !== "write") setMode("write");
+    setProject((p) =>
+      p.projectId === id && file === null ? p : { projectId: id, file, open: [] },
+    );
   };
   const imported = () => {
     reloadPapers();
@@ -323,9 +343,11 @@ export function App() {
   const title =
     screen === "settings"
       ? t("settings.title")
-      : !reading
-    ? ""
-    : adding
+      : screen === "newProject"
+        ? t("newProject.title")
+        : !reading
+          ? (projectMeta?.name ?? "")
+          : adding
       ? t("add.title")
       : overview.status === "done" && overview.value
         ? overview.value.title
@@ -358,8 +380,15 @@ export function App() {
             papers={papers}
             selected={docId}
             onSelect={openPaper}
-            onAdd={() => setAdding(true)}
+            onAdd={() => {
+              if (shell.mode !== "read") setMode("read");
+              setAdding(true);
+            }}
             adding={adding}
+            projects={projects}
+            project={reading ? null : project.projectId}
+            onProject={(id) => openProject(id)}
+            onNewProject={() => setScreen("newProject")}
           />
         );
       case "contents":
@@ -450,8 +479,20 @@ export function App() {
               }}
             />
           )}
-          {!reading && screen !== "settings" && (
+          {screen === "newProject" && (
+            <NewProject
+              onCreate={newProject}
+              onDone={(meta) => {
+                setProjectsVersion((n) => n + 1);
+                openProject(meta.id, meta.main_file);
+              }}
+            />
+          )}
+          {!reading && !screen && !project.projectId && (
             <p className="muted center">{t("write.noProject")}</p>
+          )}
+          {!reading && !screen && project.projectId && (
+            <p className="muted center">{t("write.pickFile")}</p>
           )}
           {reading && adding && (
             <AddPaper

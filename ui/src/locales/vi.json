@@ -78,7 +78,8 @@
   "write": {
     "noProject": "Chưa có dự án LaTeX nào.",
     "editor": "Trình soạn",
-    "pdf": "PDF"
+    "pdf": "PDF",
+    "pickFile": "Chọn một tệp trong bảng Tệp để mở."
   },
   "translate": {
     "mode": "Chế độ dịch",
@@ -205,5 +206,22 @@
     "timeout": "Thời gian tối đa mỗi lần biên dịch",
     "timeoutSeconds": "Thời gian tối đa mỗi lần biên dịch, tính bằng giây",
     "seconds": "giây"
+  },
+  "newProject": {
+    "title": "Dự án LaTeX mới",
+    "name": "Tên dự án",
+    "engine": "Bộ biên dịch",
+    "xelatex": "XeLaTeX — tiếng Việt",
+    "pdflatex": "pdfLaTeX — tiếng Anh",
+    "lualatex": "LuaLaTeX",
+    "engineHint": "XeLaTeX và LuaLaTeX dùng phông Noto Serif đi kèm dự án, gõ được tiếng Việt. pdfLaTeX nhanh hơn cho bài tiếng Anh.",
+    "create": "Tạo",
+    "failed": "Không tạo được dự án: {{message}}"
+  },
+  "projects": {
+    "label": "Dự án LaTeX",
+    "new": "Dự án mới",
+    "empty": "Chưa có dự án nào.",
+    "loadFailed": "Không đọc được danh sách dự án: {{message}}"
   }
 }

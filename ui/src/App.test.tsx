@@ -6,6 +6,7 @@ import {
   cancelTranslation,
   proposeSectionTerms,
   searchLibrary,
+  newProject,
   dropSetAside,
   reuseDraft,
   saveTranslation,
@@ -15,6 +16,8 @@ import type {
   PaperOverview,
   PaperSummary,
   SectionView,
+  FileEntry,
+  ProjectMeta,
   SetAside,
   StoredTerm,
   TranslateEvent,
@@ -68,6 +71,15 @@ const view: SectionView = {
 let saved: SectionView = view;
 let asides: SetAside[] = [];
 let terms: StoredTerm[] = [];
+let projects: ProjectMeta[] = [];
+let tree: FileEntry[] = [];
+const thesis: ProjectMeta = {
+  id: "luan-van",
+  name: "Luận văn",
+  created_at: "2026-12-16T00:00:00.000Z",
+  main_file: "main.tex",
+  engine: "xe_latex",
+};
 const pendingTerm = (id: number, source: string): StoredTerm => ({
   id,
   source_term: source,
@@ -127,6 +139,17 @@ vi.mock("./api/commands", () => ({
     }),
   rediscoverTex: vi.fn(),
   setCompileTimeout: vi.fn(),
+  listProjects: () => Promise.resolve(projects),
+  newProject: vi.fn(),
+  projectTree: vi.fn(() => Promise.resolve(tree)),
+  readProjectFile: vi.fn(),
+  writeProjectFile: vi.fn(),
+  createProjectFile: vi.fn(),
+  createProjectDir: vi.fn(),
+  renameProjectPath: vi.fn(),
+  deleteProjectPath: vi.fn(),
+  importProjectFile: vi.fn(),
+  pickUpload: vi.fn(),
 }));
 
 const savedShell = () => JSON.parse(localStorage.getItem("paperz.shell") ?? "null");
@@ -144,6 +167,8 @@ beforeEach(() => {
   vi.mocked(searchLibrary).mockReset();
   asides = [];
   terms = [];
+  projects = [];
+  tree = [];
 });
 
 async function openPaper() {
@@ -615,5 +640,39 @@ describe("App", () => {
     await screen.findByText("Recurrent models.", { selector: ".cell *" });
     const row = document.querySelector('[data-block="s1.b1"]') as HTMLElement;
     expect(row.classList.contains("on")).toBe(true);
+  });
+
+  describe("LaTeX projects", () => {
+    it("the Library lists projects; opening one switches to write mode with its name", async () => {
+      projects = [thesis];
+      render(<App />);
+      fireEvent.click(screen.getByRole("button", { name: "Thư viện" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Luận văn" }));
+      expect(savedShell().mode).toBe("write");
+      expect(screen.getByText("Luận văn", { selector: ".topbar *" })).toBeTruthy();
+      expect(JSON.parse(localStorage.getItem("paperz.project") ?? "null")).toEqual({
+        projectId: "luan-van",
+        file: null,
+        open: [],
+      });
+    });
+
+    it("New project creates one and opens its main file", async () => {
+      vi.mocked(newProject).mockImplementation(() => {
+        projects = [thesis];
+        return Promise.resolve(thesis);
+      });
+      render(<App />);
+      fireEvent.click(screen.getByRole("button", { name: "Thư viện" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Dự án mới" }));
+      fireEvent.change(screen.getByLabelText("Tên dự án"), { target: { value: "Luận văn" } });
+      fireEvent.click(screen.getByRole("button", { name: "Tạo" }));
+      await vi.waitFor(() => expect(savedShell().mode).toBe("write"));
+      expect(newProject).toHaveBeenCalledWith("Luận văn", "xe_latex");
+      expect(JSON.parse(localStorage.getItem("paperz.project") ?? "null")).toMatchObject({
+        projectId: "luan-van",
+        file: "main.tex",
+      });
+    });
   });
 });

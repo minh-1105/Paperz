@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import type { PaperSummary } from "../api/generated";
+import type { PaperSummary, ProjectMeta } from "../api/generated";
 import { Icon } from "../shell/icons";
 import type { AsyncState } from "../useAsync";
 
@@ -10,11 +10,26 @@ interface Props {
   onAdd: () => void;
   /** Add paper is open: the plus button shows pressed. */
   adding: boolean;
+  projects: AsyncState<ProjectMeta[]>;
+  /** The project open in write mode. */
+  project: string | null;
+  onProject: (id: string) => void;
+  onNewProject: () => void;
 }
 
-/** The papers in the library, and the way to add one. Rendered inside a `SidePanel`; its
- *  plus button goes in the panel's head (`LibraryPanel.Tools`). */
-export function LibraryPanel({ papers, selected, onSelect, onAdd, adding }: Props) {
+/** The papers in the library and the way to add one, then the LaTeX projects and the way to
+ *  start one. Rendered inside a `SidePanel`. */
+export function LibraryPanel({
+  papers,
+  selected,
+  onSelect,
+  onAdd,
+  adding,
+  projects,
+  project,
+  onProject,
+  onNewProject,
+}: Props) {
   const { t } = useTranslation();
   return (
     <>
@@ -39,6 +54,40 @@ export function LibraryPanel({ papers, selected, onSelect, onAdd, adding }: Prop
                 onClick={() => onSelect(paper.doc_id)}
               >
                 {paper.title}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="sub-label">
+        <span>{t("projects.label")}</span>
+        <button
+          type="button"
+          className="ibtn"
+          aria-label={t("projects.new")}
+          title={t("projects.new")}
+          onClick={onNewProject}
+        >
+          <Icon name="plus" size={14} />
+        </button>
+      </div>
+      {projects.status === "failed" && (
+        <p className="muted">{t("projects.loadFailed", { message: projects.message })}</p>
+      )}
+      {projects.status === "done" && projects.value.length === 0 && (
+        <p className="muted">{t("projects.empty")}</p>
+      )}
+      {projects.status === "done" && (
+        <ul className="side-list">
+          {projects.value.map((p) => (
+            <li key={p.id}>
+              <button
+                type="button"
+                className={p.id === project ? "side-item on" : "side-item"}
+                onClick={() => onProject(p.id)}
+              >
+                <Icon name="tex" size={14} />
+                {p.name}
               </button>
             </li>
           ))}

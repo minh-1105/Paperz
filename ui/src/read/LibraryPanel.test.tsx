@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import "../i18n";
-import type { PaperSummary } from "../api/generated";
+import type { PaperSummary, ProjectMeta } from "../api/generated";
 import { LibraryPanel } from "./LibraryPanel";
 
 const paper: PaperSummary = {
@@ -17,7 +17,24 @@ const paper: PaperSummary = {
   needs_review: 0,
 };
 
-const base = { selected: null, onSelect: () => {}, onAdd: () => {}, adding: false };
+const base = {
+  selected: null,
+  onSelect: () => {},
+  onAdd: () => {},
+  adding: false,
+  projects: { status: "done" as const, value: [] as ProjectMeta[] },
+  project: null,
+  onProject: () => {},
+  onNewProject: () => {},
+};
+
+const thesis: ProjectMeta = {
+  id: "luan-van",
+  name: "Luận văn",
+  created_at: "2026-12-16T00:00:00.000Z",
+  main_file: "main.tex",
+  engine: "xe_latex",
+};
 
 describe("LibraryPanel", () => {
   it("lists papers and reports the one clicked", () => {
@@ -39,5 +56,26 @@ describe("LibraryPanel", () => {
     render(<LibraryPanel {...base} papers={{ status: "done", value: [] }} onAdd={onAdd} />);
     fireEvent.click(screen.getByRole("button", { name: "Thêm paper" }));
     expect(onAdd).toHaveBeenCalledTimes(1);
+  });
+
+  it("lists the LaTeX projects, opens one and starts a new one", () => {
+    const onProject = vi.fn();
+    const onNewProject = vi.fn();
+    render(
+      <LibraryPanel
+        {...base}
+        papers={{ status: "done", value: [] }}
+        projects={{ status: "done", value: [thesis] }}
+        project="luan-van"
+        onProject={onProject}
+        onNewProject={onNewProject}
+      />,
+    );
+    const item = screen.getByRole("button", { name: "Luận văn" });
+    expect(item.className).toContain("on");
+    fireEvent.click(item);
+    expect(onProject).toHaveBeenCalledWith("luan-van");
+    fireEvent.click(screen.getByRole("button", { name: "Dự án mới" }));
+    expect(onNewProject).toHaveBeenCalled();
   });
 });
