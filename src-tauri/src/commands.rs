@@ -638,6 +638,13 @@ fn compile_failure(error: ProjectCompileError) -> String {
         ProjectCompileError::Compile(CompileError::ToolMissing(program)) => {
             format!("tool_missing:{program}")
         }
+        ProjectCompileError::Refused(findings) => {
+            let first = findings
+                .first()
+                .map(|f| format!("{}:{}", f.file, f.line))
+                .unwrap_or_default();
+            format!("refused:{first}")
+        }
         other => message(other),
     }
 }

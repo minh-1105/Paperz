@@ -95,7 +95,7 @@ pub(crate) fn parent(path: &str) -> &str {
 
 /// Removes `%` comments (outside verbatim-like environments). A comment also
 /// removes its line break, as in TeX.
-pub(crate) fn strip_comments(s: &str) -> String {
+pub fn strip_comments(s: &str) -> String {
     const VERBATIM: &[&str] = &["verbatim", "Verbatim", "lstlisting", "minted", "comment"];
     let mut out = String::with_capacity(s.len());
     let mut in_verbatim: Option<String> = None;

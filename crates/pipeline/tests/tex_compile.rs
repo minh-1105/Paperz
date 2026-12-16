@@ -68,6 +68,7 @@ impl Setup {
             main_file: PathBuf::from("main.tex"),
             engine: Engine::PdfLatex,
             timeout,
+            single_pass: false,
         }
     }
 
@@ -362,6 +363,7 @@ async fn real_xelatex_vietnamese() {
         main_file: PathBuf::from("main.tex"),
         engine: Engine::XeLatex,
         timeout: Duration::from_secs(300),
+        single_pass: false,
     };
     let out = ok(compile(&tex, &req).await);
     eprintln!(

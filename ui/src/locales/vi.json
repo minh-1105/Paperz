@@ -303,6 +303,7 @@
     "openSettings": "Mở Cài đặt",
     "mainMissing": "Không thấy tệp chính main.tex của dự án.",
     "toolMissing": "Bản TeX trên máy không có {{program}}. Chọn bộ biên dịch khác hoặc cài thêm.",
+    "refused": "Không biên dịch: mã nguồn chạy Lua hoặc đọc tệp ngoài dự án ({{where}}). Xoá dòng đó rồi biên dịch lại.",
     "notSaved": "Chưa lưu được tệp nên chưa biên dịch.",
     "error": "Không biên dịch được: {{message}}",
     "never": "Chưa có bản PDF. Bấm Biên dịch hoặc Ctrl+Enter.",

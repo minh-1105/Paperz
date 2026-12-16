@@ -23,7 +23,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 
 pub(crate) use files::normalize;
-pub use files::{DirSource, SourceFiles};
+pub use files::{DirSource, SourceFiles, strip_comments};
 
 use self::inline::Inline;
 use self::scan::{

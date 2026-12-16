@@ -697,6 +697,11 @@ source_doc?: (string | null)
  * The language it was generated in, with `source_doc`.
  */
 source_language?: (ExportLanguage | null)
+/**
+ * The files came from elsewhere (a paper's own source): every compile first checks
+ * them for Lua and for paths outside the project.
+ */
+untrusted?: boolean
 }
 /**
  * A file or folder of a project.

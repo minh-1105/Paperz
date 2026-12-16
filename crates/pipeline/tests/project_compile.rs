@@ -179,3 +179,48 @@ async fn compiles_a_new_project() {
     assert_eq!(out.status, CompileStatus::Success, "{}", out.log);
     assert!(out.preview);
 }
+
+#[tokio::test]
+async fn an_untrusted_project_is_checked_before_compiling() {
+    let setup = Setup::new(
+        json!({"pdflatex": [{"write": {"main.log": CLEAN_LOG, "main.pdf": "%PDF good"}}]}),
+    );
+    let mut meta = ok(setup.projects.meta(&setup.id));
+    meta.untrusted = true;
+    ok(setup.projects.save_meta(&meta));
+    ok(setup.projects.write_text(
+        &setup.id,
+        "main.tex",
+        "\\documentclass{article}\n\\begin{document}\n\\input{../../secret}\n\\end{document}\n",
+    ));
+    let result = compile_project(
+        &setup.projects,
+        &setup.tex,
+        &setup.id,
+        Duration::from_secs(30),
+    )
+    .await;
+    match result {
+        Err(ProjectCompileError::Refused(findings)) => {
+            assert_eq!(findings.len(), 1, "{findings:?}");
+            assert_eq!(
+                (findings[0].file.as_str(), findings[0].line),
+                ("main.tex", 3)
+            );
+        }
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+    assert!(setup.programs_run().is_empty());
+
+    // The same file in a project of the user's own compiles.
+    meta.untrusted = false;
+    ok(setup.projects.save_meta(&meta));
+    let out = ok(compile_project(
+        &setup.projects,
+        &setup.tex,
+        &setup.id,
+        Duration::from_secs(30),
+    )
+    .await);
+    assert_eq!(out.status, CompileStatus::Success);
+}

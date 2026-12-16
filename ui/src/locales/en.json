@@ -303,6 +303,7 @@
     "openSettings": "Open Settings",
     "mainMissing": "The project's main file main.tex is missing.",
     "toolMissing": "The TeX on this machine has no {{program}}. Pick another engine or install it.",
+    "refused": "Not compiled: the source runs Lua or reads files outside the project ({{where}}). Remove that line and compile again.",
     "notSaved": "The file could not be saved, so nothing was compiled.",
     "error": "Could not compile: {{message}}",
     "never": "No PDF yet. Press Compile or Ctrl+Enter.",

@@ -38,6 +38,9 @@ pub struct CompileRequest {
     pub engine: Engine,
     /// For the whole compile, every pass and bibliography run together.
     pub timeout: Duration,
+    /// Run the engine once, without bibliography or reruns: enough to see whether the
+    /// source has errors (used by [`super::bisect`]).
+    pub single_pass: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
@@ -171,7 +174,7 @@ impl Run<'_> {
             Some(s) => s,
             None => return Ok(Ended::TimedOut),
         };
-        if self.log_has_error() {
+        if self.log_has_error() || self.req.single_pass {
             return Ok(Ended::Engine(status));
         }
         let bibliography_ran = match self.bibliography().await? {

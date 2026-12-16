@@ -10,6 +10,7 @@ pub mod compile;
 pub mod config;
 pub mod discover;
 pub mod fonts;
+pub mod guard;
 pub mod log;
 pub mod synctex;
 

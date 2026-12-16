@@ -71,6 +71,10 @@ pub struct ProjectMeta {
     /// The language it was generated in, with `source_doc`.
     #[serde(default)]
     pub source_language: Option<ExportLanguage>,
+    /// The files came from elsewhere (a paper's own source): every compile first checks
+    /// them for Lua and for paths outside the project.
+    #[serde(default)]
+    pub untrusted: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -154,6 +158,7 @@ impl Projects {
             engine,
             source_doc: None,
             source_language: None,
+            untrusted: false,
         };
         self.save_meta(&meta)?;
         Ok(meta)

@@ -1518,6 +1518,11 @@
           ],
           "description": "The language it was generated in, with `source_doc`.",
           "default": null
+        },
+        "untrusted": {
+          "type": "boolean",
+          "description": "The files came from elsewhere (a paper's own source): every compile first checks\nthem for Lua and for paths outside the project.",
+          "default": false
         }
       },
       "required": [

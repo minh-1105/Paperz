@@ -204,7 +204,9 @@ function StatusLine({
         ? t("compile.notSaved")
         : code.startsWith("tool_missing:")
           ? t("compile.toolMissing", { program: code.slice("tool_missing:".length) })
-          : t("compile.error", { message: code });
+          : code.startsWith("refused:")
+            ? t("compile.refused", { where: code.slice("refused:".length) })
+            : t("compile.error", { message: code });
     return (
       <p className="notice" role="alert">
         {message}

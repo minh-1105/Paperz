@@ -21,6 +21,7 @@ use serde::Serialize;
 use crate::tex::TexInstall;
 use crate::tex::compile::{BUILD_DIR, CompileError, CompileRequest, CompileStatus, compile};
 use crate::tex::fonts::{FONTSPEC_PREAMBLE, install_fonts};
+use crate::tex::guard::{GuardFinding, check_dir};
 use crate::tex::log::LogMessage;
 use crate::tex::synctex::{self, PdfSpot, SourceSpot, SyncError};
 
@@ -117,10 +118,14 @@ pub enum ProjectCompileError {
     Project(#[from] ProjectError),
     #[error(transparent)]
     Compile(#[from] CompileError),
+    /// The project is untrusted and its files do something the guard refuses.
+    #[error("the source was refused: {} finding(s)", .0.len())]
+    Refused(Vec<GuardFinding>),
 }
 
-/// Compiles project `id` with its engine and main file. Only a PDF from a compile without
-/// errors becomes the preview, so a failed compile leaves the last good one in place.
+/// Compiles project `id` with its engine and main file. An untrusted project is checked by
+/// [`crate::tex::guard`] first and refused with what it found. Only a PDF from a compile
+/// without errors becomes the preview, so a failed compile leaves the last good one in place.
 pub async fn compile_project(
     projects: &Projects,
     tex: &TexInstall,
@@ -129,11 +134,18 @@ pub async fn compile_project(
 ) -> Result<ProjectCompile, ProjectCompileError> {
     let meta = projects.meta(id)?;
     let dir = projects.dir(id);
+    if meta.untrusted {
+        let findings = check_dir(&dir).map_err(ProjectError::Io)?;
+        if !findings.is_empty() {
+            return Err(ProjectCompileError::Refused(findings));
+        }
+    }
     let request = CompileRequest {
         project_dir: dir.clone(),
         main_file: PathBuf::from(&meta.main_file),
         engine: meta.engine,
         timeout,
+        single_pass: false,
     };
     let outcome = compile(tex, &request).await?;
     if outcome.status == CompileStatus::Success

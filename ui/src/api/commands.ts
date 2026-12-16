@@ -281,7 +281,8 @@ export async function pickUpload(): Promise<string | null> {
   return typeof path === "string" ? path : null;
 }
 
-/** Compiles a project; rejects `no_tex`, `main_missing`, `tool_missing:<program>`, or
+/** Compiles a project; rejects `no_tex`, `main_missing`, `tool_missing:<program>`,
+ *  `refused:<file>:<line>` (an untrusted project failed the guard), or
  *  `cancelled` when a newer compile of the same project started. Save its files first. */
 export function compileProject(projectId: string): Promise<ProjectCompile> {
   return invoke("compile_project", { projectId });
