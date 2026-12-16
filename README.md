@@ -1,25 +1,54 @@
 # PaperZ
 
-PaperZ is a desktop app for reading scientific papers in English and translating them into Vietnamese. It runs on your own computer: the library, translations and glossary stay on disk, and paper text goes only to the LLM provider you pick. If your machine has no MiKTeX or TeX Live, PaperZ compiles with the Tectonic it ships, which downloads the TeX packages a document needs the first time (package files only, nothing from your papers).
+**Read, translate and typeset scientific papers, English → Vietnamese, on your own computer.**
 
-It is also becoming a place to write LaTeX. You will be able to edit `.tex` projects, compile them with the TeX already on your machine, and turn a translated paper into a LaTeX project you can export as PDF.
+[![Release](https://img.shields.io/github/v/release/minh-1105/Paperz?include_prereleases&label=release)](https://github.com/minh-1105/Paperz/releases)
+[![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-black)](#license)
+![Platform](https://img.shields.io/badge/platform-Windows%20x64-black)
 
-## Who it is for
+PaperZ is a desktop app for people who read English research papers and want faithful Vietnamese versions of them. It imports a paper, translates it block by block with the language model you choose, lets you check and correct every block next to the original, and produces a translated PDF that keeps the paper's own layout.
 
-One researcher or student on their own computer who reads English papers and wants Vietnamese versions of them. Expect long sessions of close reading and editing on a desktop.
+Your library, translations and glossary stay on your disk. Paper text is sent only to the model provider you pick.
 
-## What you can do with it
+## Download
 
-- Add papers from arXiv (LaTeX source, or the PDF when that is all arXiv has) or from a PDF on your disk.
-- Read the original and the translation side by side, block by block.
-- Translate one section at a time, in draft mode or in careful mode (careful adds a reviewer), and watch each block arrive.
-- Fix a translation in place. Math, citations and references are locked, so an edit cannot break them.
-- Approve or reject glossary terms that the agents suggest. A term reaches the glossary only after you approve it.
-- See translations that were set aside after a re-import, because the original text under them changed.
-- Choose the model for each mode and store API keys in the OS keychain.
-- Write LaTeX: file tree, editor, compile, PDF preview, and an error list that jumps to the line.
+Get the latest installer from the [Releases page](https://github.com/minh-1105/Paperz/releases): `PaperZ_<version>_x64-setup.exe`, or the `.msi`.
 
-PaperZ also ships an MCP server, so an external agent such as Claude Desktop or Claude Code can search, read and translate papers in the same library. The agent can translate with its own model and store the result with `save_translations`, so a Claude plan is enough and PaperZ needs no API key. PaperZ checks each translation the same way it checks its own: the locked math, citations and references must all be there, and a translation you wrote is never replaced. The installed app includes the MCP server, and Settings → "Translate with your own Claude" shows exactly what to paste into Claude Desktop or Claude Code, with a Copy button. By hand, Claude Desktop's `claude_desktop_config.json` needs this, with the folder of your PaperZ library (the app's data folder, `app.paperz.desktop`):
+> [!NOTE]
+> PaperZ is in preview, and the installer is not code-signed yet. Windows SmartScreen will warn when you run it: choose **More info → Run anyway**. Each release lists the SHA-256 of its files so you can check the download.
+
+## Features
+
+**Import**
+- arXiv papers by ID, from their LaTeX source, or from the PDF when that is all arXiv has.
+- Open-access papers by DOI or PMCID.
+- Any PDF on your disk.
+
+**Translate**
+- Section by section, in *draft* mode or *careful* mode (careful adds a reviewer pass), with each block shown as it arrives.
+- Math, code, citations and cross-references are locked and never sent for translation, so they cannot be broken.
+- A glossary keeps terms consistent. The agents only propose terms; nothing enters the glossary until you approve it.
+- Works with OpenAI, Anthropic, Google Gemini or a local Ollama model. API keys are kept in the Windows Credential Manager.
+
+**Review**
+- The original and the translation side by side, block by block.
+- Edit any translation in place. Your own edits are never overwritten by a later run.
+- After a re-import, translations whose source text changed are set aside for you to review, not silently reused.
+
+**Publish**
+- A translated PDF in the paper's original layout: written into the paper's own LaTeX source when there is one, or laid over the original PDF pages when there is only a PDF.
+- A built-in LaTeX workspace: file tree, editor, compile, PDF preview and an error list that jumps to the line.
+
+## Translate with Claude, without an API key
+
+PaperZ includes an [MCP](https://modelcontextprotocol.io) server. Claude Desktop or Claude Code can connect to it, read the papers in your library, translate them with your own Claude plan, and save the results back. PaperZ checks every translation it receives the same way it checks its own, and never replaces a translation you wrote.
+
+In the app, open **Settings → Translate with your own Claude**. It shows the exact configuration to paste into Claude Desktop, or the command to run for Claude Code, with a Copy button. Then ask Claude, for example, to *"translate section 2 of the ResNet paper into Vietnamese"*.
+
+<details>
+<summary>Manual setup for Claude Desktop</summary>
+
+Add this to `claude_desktop_config.json`, using your PaperZ install folder and library folder (the app's data folder, `app.paperz.desktop`):
 
 ```json
 {
@@ -32,32 +61,51 @@ PaperZ also ships an MCP server, so an external agent such as Claude Desktop or 
 }
 ```
 
-Then ask it, for example, to translate section 2 of a paper into Vietnamese. The MCP server has been tested with an in-memory client but not yet with Claude Desktop.
+</details>
 
-<!--## Design rules
+## Requirements
 
-- Black and white only. Status is shown by shape (outline style, marks), never by colour. No dark mode yet.
-- The workspace is laid out like Overleaf: an icon rail, a side panel and two panes with a divider (the app is moving to this layout now). There is no OS title bar; the app draws round window buttons at the top right.
-- Paper text is set in Noto Serif, the interface in Inter and the PaperZ name in the title bar in DM Sans. All three fonts ship with the app, so nothing is downloaded.
-- The interface is in Vietnamese by default, with English as the second language.
-- There is no AI chat box.-->
+- Windows 10 or 11, x64.
+- A model to translate with: an API key for one of the supported providers, a local Ollama model, or a Claude plan through the MCP server.
+- Optional: [MiKTeX](https://miktex.org) or [TeX Live](https://tug.org/texlive). PaperZ uses them when present. Otherwise it compiles with the bundled [Tectonic](https://tectonic-typesetting.github.io), which supports XeLaTeX and BibTeX only and cannot jump between PDF and source.
 
-## Status
+## Privacy and network use
 
-Early. The backend works: arXiv and PDF import, the translation pipeline, the glossary and the MCP server. Translation has only run against test doubles so far, not a real model. The desktop UI has its shell, the bilingual reader and the Add paper screen. Translating, editing, the glossary screen, settings and LaTeX writing are still to come in the app. The plan for them is in [`docs/superpowers/specs/`](docs/superpowers/specs/).
+PaperZ connects to the network only for:
 
-## Building it
+- the model provider you configure, which receives the text being translated;
+- arXiv, OpenAlex and PubMed Central, when you import a paper from them;
+- Tectonic's package bundle, only if you compile without MiKTeX or TeX Live. The first compile downloads the TeX packages it needs. Only package files are fetched; nothing from your papers is sent.
 
-PaperZ is a Tauri app: a Rust backend and a React interface in a native window, with a Python sidecar that parses PDFs. Install the tools in [`requirements.md`](requirements.md), then:
+There is no telemetry and no account.
+
+## Project status
+
+PaperZ is early software, and the 0.x releases are previews. Import, translation, review, the glossary, the LaTeX workspace and layout-preserving PDF export all work end to end. Expect rough edges, and back up your library folder before upgrading. Only Windows builds are published for now.
+
+Bug reports and suggestions are welcome in [Issues](https://github.com/minh-1105/Paperz/issues).
+
+## Building from source
+
+PaperZ is a [Tauri](https://tauri.app) app: a Rust backend, a React interface, and a Python sidecar that parses PDFs. Install the tools listed in [`requirements.md`](requirements.md), then:
 
 ```bash
 cd ui && pnpm install && cd ..
-cargo tauri dev          # run the app
-cargo test --workspace   # Rust tests
+cargo tauri dev                 # run the app in development mode
+cargo test --workspace          # Rust tests
+
+# full installer, with the PDF sidecar, MCP server and Tectonic bundled
+cargo tauri build --config src-tauri/tauri.bundle.json
 ```
 
-[`agents.md`](agents.md) lists every command (UI, Python sidecar, MCP server) and the rules for contributing. [`architecture.md`](architecture.md) explains how the parts fit together.
+| Document | Contents |
+|---|---|
+| [`architecture.md`](architecture.md) | How the parts fit together: schema, pipeline, agents, MCP tools |
+| [`agents.md`](agents.md) | Every command (Rust, UI, sidecar, MCP server) and the contribution rules |
+| [`requirements.md`](requirements.md) | Toolchain versions |
 
 ## License
 
-MIT OR Apache-2.0.
+Licensed under either of MIT or Apache-2.0, at your option.
+
+Bundled third-party components keep their own licenses, among them Noto Serif, Inter and DM Sans (SIL Open Font License 1.1), Tectonic (MIT) and pypdfium2/PDFium (Apache-2.0 / BSD).
