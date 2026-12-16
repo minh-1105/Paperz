@@ -18,10 +18,25 @@ Your library, translations and glossary stay on your disk. Paper text is sent on
 
 ## Download
 
-Get the latest installer from the [Releases page](https://github.com/minh-1105/Paperz/releases): `PaperZ_<version>_x64-setup.exe`, or the `.msi`.
+**From PowerShell**, in one command. It downloads the newest release, checks it against the release's `SHA256SUMS.txt`, and installs it for your user account (no administrator rights needed):
+
+```powershell
+irm https://raw.githubusercontent.com/minh-1105/Paperz/main/install.ps1 | iex
+```
+
+To pick a version, or only download and check the installer without running it:
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/minh-1105/Paperz/main/install.ps1))) -Version v0.1.0
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/minh-1105/Paperz/main/install.ps1))) -DownloadOnly
+```
+
+The script is [`install.ps1`](install.ps1) in this repository; read it before running it if you prefer.
+
+**By hand**: get `PaperZ_<version>_x64-setup.exe` (or the `.msi`) from the [Releases page](https://github.com/minh-1105/Paperz/releases).
 
 > [!NOTE]
-> PaperZ is in preview, and the installer is not code-signed yet. Windows SmartScreen will warn when you run it: choose **More info → Run anyway**. Each release lists the SHA-256 of its files so you can check the download.
+> PaperZ is in preview, and the installer is not code-signed yet. Windows SmartScreen may warn when you run a downloaded installer: choose **More info → Run anyway**. Each release has a `SHA256SUMS.txt` so you can check the download.
 
 ## Features
 

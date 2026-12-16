@@ -70,6 +70,8 @@ PAPERZ_DATA_DIR=<dir> cargo tauri dev  # ...on another library, e.g. one shared 
 cargo tauri build --config src-tauri/tauri.bundle.json  # package the app with the PDF sidecar, mcp-server and Tectonic (runs build-bundled first)
 PAPERZ_TECTONIC=<tectonic program> cargo tauri dev     # use Tectonic in dev when the machine has no MiKTeX/TeX Live
 # plain `cargo tauri build` packages it without PDF import
+# a GitHub release needs the NSIS installer, the .msi and a SHA256SUMS.txt of both (`<hash> <file name>` per line):
+# install.ps1 (the README's one-line install) refuses a release without it
 ```
 
 ### UI
