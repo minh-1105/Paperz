@@ -19,13 +19,13 @@ One researcher or student on their own computer who reads English papers and wan
 - Choose the model for each mode and store API keys in the OS keychain.
 - Write LaTeX: file tree, editor, compile, PDF preview, and an error list that jumps to the line.
 
-PaperZ also ships an MCP server, so an external agent such as Claude Desktop or Claude Code can search, read and translate papers in the same library. The agent can translate with its own model and store the result with `save_translations`, so a Claude plan is enough and PaperZ needs no API key. PaperZ checks each translation the same way it checks its own: the locked math, citations and references must all be there, and a translation you wrote is never replaced. To connect Claude Desktop, add this to its `claude_desktop_config.json`, with the folder of your PaperZ library (the app's data folder, `app.paperz.desktop`):
+PaperZ also ships an MCP server, so an external agent such as Claude Desktop or Claude Code can search, read and translate papers in the same library. The agent can translate with its own model and store the result with `save_translations`, so a Claude plan is enough and PaperZ needs no API key. PaperZ checks each translation the same way it checks its own: the locked math, citations and references must all be there, and a translation you wrote is never replaced. The installed app includes the MCP server, and Settings → "Translate with your own Claude" shows exactly what to paste into Claude Desktop or Claude Code, with a Copy button. By hand, Claude Desktop's `claude_desktop_config.json` needs this, with the folder of your PaperZ library (the app's data folder, `app.paperz.desktop`):
 
 ```json
 {
   "mcpServers": {
     "paperz": {
-      "command": "<path to>/mcp-server",
+      "command": "<PaperZ install folder>/mcp-server",
       "args": ["--data-dir", "<your PaperZ library folder>"]
     }
   }
@@ -34,13 +34,13 @@ PaperZ also ships an MCP server, so an external agent such as Claude Desktop or 
 
 Then ask it, for example, to translate section 2 of a paper into Vietnamese. The MCP server has been tested with an in-memory client but not yet with Claude Desktop.
 
-## Design rules
+<!--## Design rules
 
 - Black and white only. Status is shown by shape (outline style, marks), never by colour. No dark mode yet.
 - The workspace is laid out like Overleaf: an icon rail, a side panel and two panes with a divider (the app is moving to this layout now). There is no OS title bar; the app draws round window buttons at the top right.
 - Paper text is set in Noto Serif, the interface in Inter and the PaperZ name in the title bar in DM Sans. All three fonts ship with the app, so nothing is downloaded.
 - The interface is in Vietnamese by default, with English as the second language.
-- There is no AI chat box.
+- There is no AI chat box.-->
 
 ## Status
 

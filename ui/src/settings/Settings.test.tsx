@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import "../i18n";
-import type { LlmSettings, TexSettings } from "../api/generated";
+import type { AgentConnection, LlmSettings, TexSettings } from "../api/generated";
 import { Settings, type SettingsApi } from "./Settings";
 
 const miktex: TexSettings = {
@@ -19,9 +19,21 @@ const noTex: TexSettings = {
   timeout_secs: 60,
 };
 
-function fakeApi(start: LlmSettings, tex: TexSettings = miktex): SettingsApi & { current: LlmSettings } {
+const connected: AgentConnection = {
+  mcp_server: "C:\\Program Files\\PaperZ\\mcp-server.exe",
+  data_dir: "C:\\Users\\a\\AppData\\Roaming\\app.paperz.desktop",
+  desktop_config: '{\n  "mcpServers": {\n    "paperz": {}\n  }\n}',
+  code_command: "claude mcp add paperz -- mcp-server.exe --data-dir lib",
+};
+
+function fakeApi(
+  start: LlmSettings,
+  tex: TexSettings = miktex,
+  agent: AgentConnection = connected,
+): SettingsApi & { current: LlmSettings } {
   const api = {
     current: start,
+    agentConnection: vi.fn(() => Promise.resolve(agent)),
     loadTex: vi.fn(() => Promise.resolve(tex)),
     rediscoverTex: vi.fn(() => Promise.resolve(tex)),
     setCompileTimeout: vi.fn((secs: number) =>
@@ -153,5 +165,32 @@ describe("Settings", () => {
       expect(api.setCompileTimeout).toHaveBeenLastCalledWith(90);
       expect(await within(row).findByText("Đã lưu")).toBeTruthy();
     });
+  });
+});
+
+describe("Settings: translating with your own Claude", () => {
+  it("shows what to paste into Claude Desktop and Claude Code, and copies it", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.assign(navigator, { clipboard: { writeText } });
+    render(<Settings api={fakeApi(settings)} />);
+    const desktop = await screen.findByRole("group", { name: "Claude Desktop" });
+    expect(within(desktop).getByText(/"mcpServers"/)).toBeTruthy();
+    fireEvent.click(within(desktop).getByRole("button", { name: "Chép" }));
+    await waitFor(() => expect(within(desktop).getByRole("status").textContent).toBe("Đã chép"));
+    expect(writeText).toHaveBeenCalledWith(connected.desktop_config);
+    const code = screen.getByRole("group", { name: "Claude Code" });
+    expect(within(code).getByText(connected.code_command ?? "")).toBeTruthy();
+  });
+
+  it("says when mcp-server is missing, with nothing to copy", async () => {
+    const missing: AgentConnection = {
+      mcp_server: null,
+      data_dir: "lib",
+      desktop_config: null,
+      code_command: null,
+    };
+    render(<Settings api={fakeApi(settings, miktex, missing)} />);
+    expect(await screen.findByText(/Không tìm thấy chương trình mcp-server/)).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Claude Desktop" })).toBeNull();
   });
 });

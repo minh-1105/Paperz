@@ -49,6 +49,9 @@
     "tex_settings": {
       "$ref": "#/$defs/TexSettings"
     },
+    "agent_connection": {
+      "$ref": "#/$defs/AgentConnection"
+    },
     "project_meta": {
       "$ref": "#/$defs/ProjectMeta"
     },
@@ -91,6 +94,7 @@
     "terms_report",
     "search_results",
     "tex_settings",
+    "agent_connection",
     "project_meta",
     "file_entry",
     "project_compile",
@@ -1690,6 +1694,40 @@
         "lua_latex"
       ],
       "description": "A TeX engine. The program names are `pdflatex`, `xelatex` and `lualatex`."
+    },
+    "AgentConnection": {
+      "type": "object",
+      "properties": {
+        "mcp_server": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The `mcp-server` program, if the app has it (the installed app does; a development\nbuild only after `cargo build -p mcp-server`)."
+        },
+        "data_dir": {
+          "type": "string",
+          "description": "The library the agent works on: the app's own."
+        },
+        "desktop_config": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The `mcpServers` entry for Claude Desktop's `claude_desktop_config.json`."
+        },
+        "code_command": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The command that adds the server to Claude Code."
+        }
+      },
+      "required": [
+        "data_dir"
+      ],
+      "description": "What the Settings screen shows to connect an agent."
     },
     "ProjectMeta": {
       "type": "object",

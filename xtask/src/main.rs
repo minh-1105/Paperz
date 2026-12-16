@@ -3,6 +3,7 @@
 //! - `cargo run -p xtask -- gen-schema`          write the JSON Schemas in `schema/`
 //! - `cargo run -p xtask -- gen-schema --check`  fail if one is out of date (for CI)
 //! - `cargo run -p xtask -- build-sidecar`       build the PDF sidecar program the app ships
+//! - `cargo run -p xtask -- build-bundled`       build the sidecar and `mcp-server` for the app
 //!
 //! `schema/document.schema.json` is the Document contract shared with the PDF sidecar.
 //! `schema/api.schema.json` holds the types the desktop app returns to its UI; `ui` generates
@@ -19,6 +20,7 @@ use paperz_core::projects::{FileEntry, ProjectMeta};
 use paperz_core::search::SearchResults;
 use paperz_core::translation::TranslationMode;
 use paperz_pipeline::config::LlmSettings;
+use paperz_pipeline::connect::AgentConnection;
 use paperz_pipeline::pdf::PageProgress;
 use paperz_pipeline::pdf_project::FromPdf;
 use paperz_pipeline::projects::{FromPaper, ProjectCompile};
@@ -51,6 +53,7 @@ struct Api {
     terms_report: TermsReport,
     search_results: SearchResults,
     tex_settings: TexSettings,
+    agent_connection: AgentConnection,
     project_meta: ProjectMeta,
     file_entry: FileEntry,
     project_compile: ProjectCompile,
@@ -72,7 +75,13 @@ fn main() -> anyhow::Result<()> {
         ["gen-schema"] => gen_schema(false),
         ["gen-schema", "--check"] => gen_schema(true),
         ["build-sidecar"] => build_sidecar(),
-        _ => bail!("usage: cargo run -p xtask -- gen-schema [--check] | build-sidecar"),
+        ["build-bundled"] => {
+            build_sidecar()?;
+            build_mcp_server()
+        }
+        _ => bail!(
+            "usage: cargo run -p xtask -- gen-schema [--check] | build-sidecar | build-bundled"
+        ),
     }
 }
 
@@ -155,16 +164,41 @@ fn build_sidecar() -> anyhow::Result<()> {
     if !status.success() {
         bail!("PyInstaller failed: {status}");
     }
+    let built = dist.join(format!("pdf-parser{}", std::env::consts::EXE_SUFFIX));
+    bundle(&built, "pdf-parser")
+}
+
+/// Builds `mcp-server` (release) for `cargo tauri build` to ship beside the app, so Claude
+/// Desktop or Claude Code can be pointed at it (`paperz_pipeline::connect`).
+fn build_mcp_server() -> anyhow::Result<()> {
+    let root = repo_root();
+    let status = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+        .current_dir(&root)
+        .args(["build", "--release", "-p", "mcp-server"])
+        .status()
+        .context("running cargo build")?;
+    if !status.success() {
+        bail!("building mcp-server failed: {status}");
+    }
+    let built = root
+        .join("target")
+        .join("release")
+        .join(format!("mcp-server{}", std::env::consts::EXE_SUFFIX));
+    bundle(&built, "mcp-server")
+}
+
+/// Copies `built` to `src-tauri/binaries/<name>-<target triple>[.exe]`, where Tauri's
+/// `externalBin` takes it from (`src-tauri/tauri.bundle.json`).
+fn bundle(built: &Path, name: &str) -> anyhow::Result<()> {
     let exe = std::env::consts::EXE_SUFFIX;
-    let built = dist.join(format!("pdf-parser{exe}"));
-    let target = root
+    let target = repo_root()
         .join("src-tauri")
         .join("binaries")
-        .join(format!("pdf-parser-{}{exe}", host_triple()?));
+        .join(format!("{name}-{}{exe}", host_triple()?));
     if let Some(dir) = target.parent() {
         std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     }
-    std::fs::copy(&built, &target)
+    std::fs::copy(built, &target)
         .with_context(|| format!("copying {} to {}", built.display(), target.display()))?;
     eprintln!("wrote {}", target.display());
     Ok(())

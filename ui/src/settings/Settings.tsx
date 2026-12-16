@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { LlmSettings, TexSettings, TranslationMode } from "../api/generated";
+import type { AgentConnection, LlmSettings, TexSettings, TranslationMode } from "../api/generated";
+import { AgentSection } from "./AgentSection";
 import { Row, useRowAction } from "./Row";
 import { TexSection } from "./TexSection";
 
@@ -14,6 +15,7 @@ export interface SettingsApi {
   loadTex: () => Promise<TexSettings>;
   rediscoverTex: () => Promise<TexSettings>;
   setCompileTimeout: (secs: number) => Promise<void>;
+  agentConnection: () => Promise<AgentConnection>;
 }
 
 const PROVIDERS = ["anthropic", "openai", "gemini", "ollama"] as const;
@@ -86,6 +88,7 @@ export function Settings({ api }: { api: SettingsApi }) {
               onSave={(url) => api.setOllamaUrl(url).then(reload)}
             />
           </section>
+          <AgentSection load={api.agentConnection} />
           <TexSection api={api} />
         </>
       )}

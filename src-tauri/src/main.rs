@@ -107,6 +107,7 @@ fn main() -> anyhow::Result<()> {
         .plugin(tauri_plugin_dialog::init())
         .setup(setup)
         .invoke_handler(tauri::generate_handler![
+            commands::agent_connection,
             commands::list_papers,
             commands::paper_overview,
             commands::section_view,

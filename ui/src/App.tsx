@@ -29,6 +29,7 @@ import {
   texSettings,
   rediscoverTex,
   setCompileTimeout,
+  agentConnection,
   listProjects,
   newProject,
   projectTree,
@@ -745,6 +746,7 @@ export function App() {
                 loadTex: texSettings,
                 rediscoverTex,
                 setCompileTimeout,
+                agentConnection,
               }}
             />
           )}

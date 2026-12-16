@@ -18,6 +18,7 @@ use paperz_core::jats::JatsImportError;
 use paperz_llm::{LlmError, ModelRef, ProviderKind};
 use paperz_pipeline::arxiv::{ArxivImportError, import_arxiv as import_from_arxiv};
 use paperz_pipeline::config::{self, ConfigError, LlmSettings};
+use paperz_pipeline::connect::{self, AgentConnection};
 use paperz_pipeline::doi::{DoiImportError, import_doi as import_from_doi};
 use paperz_pipeline::pdf::{
     PageProgress, PdfError, Sidecar, SidecarError, import_pdf as import_file,
@@ -538,6 +539,16 @@ async fn tex_settings_of(state: &AppState, again: bool) -> Result<TexSettings, S
             .await
             .map_err(message)?,
     })
+}
+
+/// How to connect Claude Desktop or Claude Code to this library: the `mcp-server` next to
+/// the app, if there is one, and what to paste.
+#[tauri::command]
+pub fn agent_connection(state: State<'_, AppState>) -> AgentConnection {
+    let server = std::env::current_exe()
+        .ok()
+        .and_then(|exe| connect::mcp_server_beside(&exe));
+    connect::agent_connection(server.as_deref(), state.library.paths().root())
 }
 
 /// What TeX the app found, and the compile timeout.

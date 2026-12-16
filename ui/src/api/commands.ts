@@ -2,6 +2,7 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import type {
+  AgentConnection,
   BlockReport,
   Engine,
   ExportLanguage,
@@ -216,6 +217,11 @@ export function proposeSectionTerms(
 /** Titles and blocks of the library holding every word of `query` (at most 50 hits). */
 export function searchLibrary(query: string): Promise<SearchResults> {
   return invoke("search_library", { query });
+}
+
+/** How to connect Claude Desktop or Claude Code to this library through mcp-server. */
+export function agentConnection(): Promise<AgentConnection> {
+  return invoke("agent_connection");
 }
 
 /** What TeX the app found (looked for on the first call) and the compile timeout. */

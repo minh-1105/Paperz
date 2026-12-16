@@ -46,6 +46,15 @@ async fn serve(dir: &Path, pdf_parser: Option<PathBuf>) -> anyhow::Result<()> {
 
 /// Commands that use the keychain directly run outside the async runtime, where a
 /// blocking keychain is allowed.
+/// `pdf-parser` next to this program, where the installed app puts both.
+fn bundled_pdf_parser() -> Option<std::path::PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let program = exe
+        .parent()?
+        .join(format!("pdf-parser{}", std::env::consts::EXE_SUFFIX));
+    program.is_file().then_some(program)
+}
+
 fn main() -> anyhow::Result<()> {
     // stdout is reserved for the MCP protocol, so logs go to stderr.
     tracing_subscriber::registry()
@@ -78,6 +87,7 @@ fn main() -> anyhow::Result<()> {
             ))
         }
         Command::Serve(dir, pdf_parser) => {
+            let pdf_parser = pdf_parser.or_else(bundled_pdf_parser);
             tokio::runtime::Runtime::new()?.block_on(serve(&dir, pdf_parser))
         }
     }

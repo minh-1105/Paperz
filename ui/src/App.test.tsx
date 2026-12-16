@@ -141,6 +141,8 @@ vi.mock("./api/commands", () => ({
   deleteTerm: vi.fn(),
   proposeSectionTerms: vi.fn(),
   searchLibrary: vi.fn(),
+  agentConnection: () =>
+    Promise.resolve({ mcp_server: null, data_dir: "lib", desktop_config: null, code_command: null }),
   texSettings: () =>
     Promise.resolve({
       status: { install: null, engines: [], bibtex: false, biber: false, synctex: false },

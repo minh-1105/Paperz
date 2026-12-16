@@ -20,7 +20,8 @@ usage: mcp-server --data-dir <dir> [--pdf-parser <program>]  run the MCP server
        mcp-server set-key <provider>                        reads the key from stdin
        mcp-server delete-key <provider>
 PAPERZ_DATA_DIR can be set instead of --data-dir.
---pdf-parser is the PDF sidecar, needed for arXiv papers without LaTeX source.
+--pdf-parser is the PDF sidecar, needed for arXiv papers without LaTeX source;
+by default the pdf-parser next to mcp-server, as the installed app has it.
 Providers: anthropic, openai, gemini, ollama (ollama needs no key).";
 
 #[derive(Debug, PartialEq, Eq)]

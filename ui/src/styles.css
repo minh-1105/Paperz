@@ -1341,6 +1341,19 @@ button {
   border-style: dashed;
 }
 
+/* Settings: text to copy into another program. */
+.snippet {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border: var(--rule);
+  border-radius: 4px;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 .tex-missing {
   margin: 0 0 8px;
   padding: 6px 8px;

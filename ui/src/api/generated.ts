@@ -288,6 +288,7 @@ term_input: TermInput
 terms_report: TermsReport
 search_results: SearchResults
 tex_settings: TexSettings
+agent_connection: AgentConnection
 project_meta: ProjectMeta
 file_entry: FileEntry
 project_compile: ProjectCompile
@@ -721,6 +722,31 @@ export interface TexInstall {
 bin_dir: string
 distribution: Distribution
 version: string
+}
+/**
+ * What the Settings screen shows to connect an agent.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "AgentConnection".
+ */
+export interface AgentConnection {
+/**
+ * The `mcp-server` program, if the app has it (the installed app does; a development
+ * build only after `cargo build -p mcp-server`).
+ */
+mcp_server?: (string | null)
+/**
+ * The library the agent works on: the app's own.
+ */
+data_dir: string
+/**
+ * The `mcpServers` entry for Claude Desktop's `claude_desktop_config.json`.
+ */
+desktop_config?: (string | null)
+/**
+ * The command that adds the server to Claude Code.
+ */
+code_command?: (string | null)
 }
 /**
  * A project's `.paperz/project.json`.
