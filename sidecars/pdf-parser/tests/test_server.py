@@ -46,6 +46,19 @@ def test_parse_pdf_returns_the_document_and_writes_pictures(tmp_path: Path) -> N
     assert document.title == "Linear-Time Attention for Long Documents"
     assert result.structured_content["warnings"] == []
     assert sorted(p.name for p in tmp_path.iterdir()) == ["equation-1.png", "figure-1.png"]
+    assert result.structured_content["layout"]["units"]
+
+
+def test_strip_text_writes_a_copy_without_the_text(tmp_path: Path) -> None:
+    region = {"page": 1, "x0": 0, "top": 0, "x1": 1000, "bottom": 1000, "size": 10, "lines": 1}
+    out = tmp_path / "out.pdf"
+    result = call(
+        "strip_text", {"path": str(TWO_COLUMN), "out_path": str(out), "regions": [region]}
+    )
+    assert not result.is_error, result
+    assert result.structured_content is not None
+    assert result.structured_content["removed"] > 0
+    assert out.is_file()
 
 
 def test_progress_is_sent_for_each_page() -> None:

@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 
 import anyio.from_thread
 import anyio.to_thread
+import pypdfium2 as pdfium
 from mcp.server import MCPServer
 from mcp.server.mcpserver import Context
 from mcp.server.mcpserver.exceptions import ToolError
@@ -14,6 +15,7 @@ from pydantic import Field
 
 from . import PARSER, PARSER_VERSION, schema
 from .document import Parsed, ParseWarning, PdfError, parse
+from .overlay import Layout, Region, StripResult, strip
 
 log = logging.getLogger(__name__)
 
@@ -21,6 +23,7 @@ log = logging.getLogger(__name__)
 class ParseResult(schema.Model):
     document: schema.Document
     warnings: list[ParseWarning]
+    layout: Layout
 
 
 class Capabilities(schema.Model):
@@ -80,7 +83,35 @@ async def parse_pdf(
     except OSError as e:
         raise ToolError(f"cannot write the pictures: {e.strerror}") from e
     log.info("parsed %d sections", len(parsed.document.sections))
-    return ParseResult(document=parsed.document, warnings=parsed.warnings)
+    return ParseResult(document=parsed.document, warnings=parsed.warnings, layout=parsed.layout)
+
+
+@server.tool()
+async def strip_text(
+    path: Annotated[str, Field(description="Absolute path of the PDF file.")],
+    out_path: Annotated[str, Field(description="Absolute path to write the result to.")],
+    regions: Annotated[
+        list[Region],
+        Field(description="Boxes to clear, as `parse_pdf` gives them in `layout`."),
+    ],
+) -> StripResult:
+    """Writes a copy of the PDF without the text inside `regions`, so a translation can be set
+    in its place. Pictures, drawings and other text stay.
+    """
+    source = _absolute("path", path)
+    target = _absolute("out_path", out_path)
+
+    def run() -> StripResult:
+        return strip(source, target, regions)
+
+    try:
+        result = await anyio.to_thread.run_sync(run)
+    except pdfium.PdfiumError as e:
+        raise ToolError(f"{source.name} is not a readable PDF") from e
+    except OSError as e:
+        raise ToolError(f"cannot read or write the PDF: {e.strerror}") from e
+    log.info("removed %d text objects from %d pages", result.removed, result.pages)
+    return result
 
 
 def _absolute(name: str, value: str) -> Path:

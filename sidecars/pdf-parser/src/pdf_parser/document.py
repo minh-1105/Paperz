@@ -22,6 +22,7 @@ from .headings import CAPTION, KNOWN, NUMBERED, REFERENCES, heading
 from .inline import Inline, Vocabulary
 from .layout import Line, order_lines, running_lines, split_lines
 from .names import names_in
+from .overlay import Layout, PageSize, UnitLayout, regions
 
 MAX_PAGES = 500
 PICTURE_SCALE = 200 / 72  # 200 dpi
@@ -52,6 +53,7 @@ class ParseWarning(schema.Model):
 class Parsed:
     document: schema.Document
     warnings: list[ParseWarning]
+    layout: Layout
 
 
 def parse(path: Path, assets: Path | None, on_progress: Progress | None = None) -> Parsed:
@@ -96,6 +98,7 @@ class _Parser:
         self.warnings: list[ParseWarning] = []
         self.pictures = Counter[str]()
         self.missing_pictures = 0
+        self.units: list[UnitLayout] = []
 
     def run(self) -> Parsed:
         flow = self._read()
@@ -125,7 +128,11 @@ class _Parser:
                 schema.Reference(key=key, text=self.inline.plain(entry)) for key, entry in entries
             ],
         )
-        return Parsed(document, self.warnings)
+        layout = Layout(
+            pages=[PageSize(width=page.width, height=page.height) for page in self.pages],
+            units=self.units,
+        )
+        return Parsed(document, self.warnings, layout)
 
     def _warn(self, code: WarningCode, message: str) -> None:
         self.warnings.append(ParseWarning(code=code, message=message))
@@ -233,6 +240,7 @@ class _Parser:
                 if more:
                     text = f"{text} {self.inline.plain(more)}"
                 self._start_section(re.sub(r"\s+", " ", text), level)
+                self._place(f"{self.sections[-1].id}.h", [item, *more])
                 continue
             run_in = RUN_IN_ABSTRACT.match(item.text)
             if run_in and not self.sections:
@@ -320,11 +328,22 @@ class _Parser:
             lines = lines[1:]
         text = self.inline.text(lines)
         if text:
-            self._add(schema.Paragraph(id=self._next_id(), text=text, page=page))
+            block_id = self._next_id()
+            self._place(block_id, lines)
+            self._add(schema.Paragraph(id=block_id, text=text, page=page))
+
+    def _place(self, unit_id: str, lines: list[Line], label: str | None = None) -> None:
+        if lines:
+            self.units.append(UnitLayout(id=unit_id, regions=regions(lines), label=label))
 
     def _add_float(self, item: Float) -> None:
         block_id = self._next_id()
         page = item.page
+        if item.caption and item.kind != "equation":
+            # Before `_caption` takes the label off the first line.
+            found = CAPTION.match(item.caption[0].text)
+            label = found.group(0).strip() if found else None
+            self._place(block_id, list(item.caption), label)
         caption = self._caption(item.caption)
         if item.kind == "table":
             rows = markdown(item.rows)
