@@ -71,9 +71,29 @@ const NAMES: &str = "\\AtBeginDocument{%\n\
 \\def\\itemautorefname{Mục}%\n\
 }\n";
 
-/// The end of the preamble: the bundled font and the Vietnamese names.
+/// Patches for what the translation changes beyond names, applied when the document
+/// starts; each does nothing where its target is missing:
+/// - a class that prints the word `Abstract` (or `ABSTRACT`) itself, not `\abstractname`,
+///   gets `\abstractname`;
+/// - every `wrapfigure` and `wraptable` may move on (as with `R` for `r`): a translation is
+///   longer, and one placed exactly where the original just fitted can run into the
+///   footnotes at the bottom of the page.
+const PATCHES: &str = "\\usepackage{etoolbox}\n\
+\\makeatletter\n\
+\\AtBeginDocument{%\n\
+\\ifdefined\\abstract\n\
+\\patchcmd{\\abstract}{Abstract}{\\abstractname}{}{}%\n\
+\\patchcmd{\\abstract}{ABSTRACT}{\\MakeUppercase{\\abstractname}}{}{}%\n\
+\\fi\n\
+\\ifdefined\\WF@wr\n\
+\\patchcmd{\\WF@wr}{\\global\\WF@floatfalse}{\\global\\WF@floattrue}{}{}%\n\
+\\fi\n\
+}\n\
+\\makeatother\n";
+
+/// The end of the preamble: the bundled font, the Vietnamese names and [`PATCHES`].
 pub fn vietnamese_preamble() -> String {
-    format!("% PaperZ: Vietnamese text.\n{FONTSPEC_PREAMBLE}{NAMES}")
+    format!("% PaperZ: Vietnamese text.\n{FONTSPEC_PREAMBLE}{NAMES}{PATCHES}")
 }
 
 /// A project made by [`project_from_source`].

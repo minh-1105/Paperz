@@ -4,7 +4,7 @@ from pdf_parser.chars import BAD, SPACE, Box, Char, Page
 from pdf_parser.floats import Float, Footnote, Item, Metrics, table_rows, take_floats
 from pdf_parser.headings import heading
 from pdf_parser.inline import Inline, Vocabulary
-from pdf_parser.layout import Line, split_lines
+from pdf_parser.layout import Line, order_lines, split_lines
 
 BODY = Metrics(10, 12)
 WIDTH = 5.0
@@ -139,3 +139,21 @@ def test_text_beside_a_narrow_figure_is_not_its_caption() -> None:
     caption = line("Figure 1: The illustration", 360, 100)
     items = take_floats(page(), [caption, line("The vector is computed as", 100, 112)], BODY)
     assert texts(items) == ["", "The vector is computed as"]
+
+
+def test_a_wide_space_after_a_sentence_in_a_justified_line_does_not_cut_it() -> None:
+    """TeX stretches the space after a full stop most: `framework.    In-` stays one line."""
+    # Every line ends at x = 310, the column's right edge; the gap after the stop is 2 sizes.
+    first = chars("a deep residual learning framework.", 100, 50)
+    second = chars("In-", 310 - 3 * WIDTH, 50)
+    full = [line((("words of running text ") * 4)[:42], 100, 50 + 12 * i) for i in (1, 2)]
+    pieces = split_lines(Page(1, 600, 800, [*first, *second], [], []))
+    found = order_lines(page(), [*pieces, *full], 0)
+    assert found[0].text == "a deep residual learning framework. In-"
+
+
+def test_table_cells_on_one_baseline_stay_apart() -> None:
+    cells = [*chars("Method", 100, 50), *chars("Error", 100 + 6 * WIDTH + 18, 50)]
+    wide = line("words of running text that fill the column", 100, 62)
+    found = order_lines(page(), [*split_lines(Page(1, 600, 800, cells, [], [])), wide], 0)
+    assert [x.text for x in found][:2] == ["Method", "Error"]

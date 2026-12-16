@@ -9,6 +9,8 @@ from .chars import SPACE, Box, Char, Page
 
 # A wider gap, in font sizes, separates columns or table cells.
 CELL_GAP = 1.35
+# ...except after a full stop in a justified line, where TeX stretches the space most.
+SENTENCE_GAP = 3.0
 
 
 @dataclass(slots=True)
@@ -200,13 +202,25 @@ def _join_rows(pieces: list[Line]) -> list[Line]:
         for row in reversed(rows[-8:]):
             size = max(row.size, piece.size)
             gap = piece.box.x0 - row.box.x1
-            if abs(row.base - piece.base) < 0.2 * size and -0.2 * size < gap < CELL_GAP * size:
+            wide = SENTENCE_GAP if _justified(row, piece, size) else CELL_GAP
+            if abs(row.base - piece.base) < 0.2 * size and -0.2 * size < gap < wide * size:
                 row.chars = [*row.chars, SPACE, *piece.chars]
                 row.refresh()
                 break
         else:
             rows.append(piece)
     return sorted(rows, key=lambda r: (round(r.base), r.box.x0))
+
+
+def _justified(row: Line, piece: Line, size: float) -> bool:
+    """Whether `row` and `piece` are one justified line of text, cut after a sentence:
+    `row` starts at the column's left edge (or a paragraph's indent), `piece` ends at its
+    right edge, and `row` ends a sentence."""
+    if row.right <= row.left:
+        return False
+    starts = row.box.x0 < row.left + 2 * size
+    ends = piece.box.x1 > row.right - 0.3 * size
+    return starts and ends and re.search(r"[.?!:;][)\]”’\"']?$", row.text) is not None
 
 
 def running_lines(pages: list[list[Line]], heights: list[float]) -> set[int]:
