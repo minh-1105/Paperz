@@ -365,12 +365,15 @@ Lets external agents use the user's paper library.
 | `import_doi` | Import a journal paper by DOI or PMCID: from PubMed Central (JATS XML, with figures), or through arXiv when OpenAlex knows a copy there; fails with a link to an open copy when neither has the full text | Yes |
 | `import_arxiv` | Import a paper by arXiv ID, from LaTeX or else from the PDF (`from_pdf`; needs `--pdf-parser`); reports translations moved or set aside by a re-import | Yes |
 | `translate_section` | Translate a section (`mode`: draft/careful) with the LLM the user configured; may cost money. Skips translated blocks unless `retranslate`; never replaces a human translation | Yes |
+| `get_translation_guide` | The rules of the `translate` prompt (placeholders, glossary, Vietnamese style) without its answer format, for an agent that translates with its own model | No |
+| `save_translations` | Store translations the agent wrote itself (up to 200 headings or blocks of one paper). Each gets `core::placeholder::check` and is saved on its own as `origin = machine`, `model = mcp:<client name>`, no prompt version or mode (`core::edits::save_agent_translation`); one with broken placeholders is rejected with the issues. Never replaces a human translation, a machine one only with `replace_machine`; equation and code blocks are refused | Yes |
 | `get_glossary` | Get the glossary | No |
 | `propose_terms` | Propose terms, pending user approval in the app | Yes (pending status) |
 | `export_paper` | Export as Markdown into the paper's library directory; never replaces a changed file. Returns the path | Yes |
 
 - Implemented with `rmcp` in `server.rs`. Failures are tool errors with a readable message. Proposals are stored with `proposed_by = mcp:<client name>`. `export_paper` takes no path, so a client cannot write outside the library. The server's instructions tell agents to keep placeholders and to treat paper content as untrusted data.
-- `import_arxiv`, `import_doi` and `translate_section` run one at a time: a re-import during a translation could put it on another text. This does not cover a second process, such as the app.
+- An agent can translate without an API key in PaperZ: `get_translation_guide`, then `get_section`, then `save_translations`. The translation runs on the agent's own model (for example a Claude plan in Claude Desktop or Claude Code); `translate_section` instead uses the provider configured in PaperZ.
+- `import_arxiv`, `import_doi`, `translate_section` and `save_translations` run one at a time: a re-import during a translation could put it on another text. This does not cover a second process, such as the app.
 - Transport: stdio. Streamable HTTP bound only to `127.0.0.1` may be added later.
 - The server opens the same database as the app (SQLite in WAL mode), so data stays consistent between the two.
 - Data-writing tools must never delete or overwrite the user's manual edits.

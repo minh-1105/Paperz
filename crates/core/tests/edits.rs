@@ -1,7 +1,7 @@
 //! Translations a person writes: saved as `origin = human` after a placeholder check, and
 //! translations a re-import set aside, listed, dropped or reused on another block.
 
-use paperz_core::edits::{self, HumanSave, HumanTranslation};
+use paperz_core::edits::{self, AgentSave, AgentTranslation, HumanSave, HumanTranslation};
 use paperz_core::library::{self, Library, LibraryError, MachineTranslation};
 use paperz_core::placeholder::{PlaceholderAllocator, PlaceholderIssue};
 use paperz_core::schema::{
@@ -421,4 +421,140 @@ fn issues_have_a_json_schema() {
         text.contains("missing") && text.contains("malformed"),
         "{text}"
     );
+}
+
+// ---------------------------------------------------------------------------
+// Agent translations
+// ---------------------------------------------------------------------------
+
+impl Fixture {
+    async fn agent(&self, block_id: &str, text: &str, replace_machine: bool) -> AgentSave {
+        self.agent_result(block_id, text, replace_machine)
+            .await
+            .unwrap_or_else(|e| panic!("agent: {e}"))
+    }
+
+    async fn agent_result(
+        &self,
+        block_id: &str,
+        text: &str,
+        replace_machine: bool,
+    ) -> Result<AgentSave, LibraryError> {
+        edits::save_agent_translation(
+            self.library.store(),
+            &AgentTranslation {
+                doc_id: DOC_ID,
+                block_id,
+                text,
+                model: "mcp:test-agent",
+                replace_machine,
+            },
+        )
+        .await
+    }
+}
+
+#[tokio::test]
+async fn saves_agent_translation_as_machine_with_its_name() {
+    let f = Fixture::new(&[SOURCE]).await;
+    assert_eq!(f.agent("s1.b1", GOOD, false).await, AgentSave::Saved);
+    let stored = library::get_translation(f.library.store(), DOC_ID, "s1.b1")
+        .await
+        .unwrap_or_else(|e| panic!("get: {e}"))
+        .unwrap_or_else(|| panic!("no translation"));
+    assert_eq!(stored.text, GOOD);
+    assert_eq!(stored.origin, TranslationOrigin::Machine);
+    assert_eq!(stored.status, TranslationStatus::Ok);
+    assert_eq!(stored.model.as_deref(), Some("mcp:test-agent"));
+    assert_eq!(stored.mode, None);
+    assert_eq!(stored.prompt_version, None);
+    assert_eq!(
+        f.revisions("s1.b1").await,
+        vec![(GOOD.into(), "machine".into())]
+    );
+    assert_eq!(f.agent("s1.h", "Mở đầu", false).await, AgentSave::Saved);
+}
+
+#[tokio::test]
+async fn agent_translation_rejects_dropped_duplicated_translated_and_altered_placeholders() {
+    let f = Fixture::new(&[SOURCE]).await;
+    let cases = [
+        ("Năng lượng và ⟦C1⟧.", "missing"),
+        ("Năng lượng ⟦M1⟧ ⟦M1⟧ và ⟦C1⟧.", "duplicated"),
+        ("Năng lượng ⟦M1⟧ và ⟦Mười⟧ ⟦C1⟧.", "malformed"),
+        ("Năng lượng [[M1]] và ⟦C1⟧.", "altered"),
+    ];
+    for (text, kind) in cases {
+        match f.agent("s1.b1", text, false).await {
+            AgentSave::Rejected { issues } => {
+                let kinds: Vec<String> = issues
+                    .iter()
+                    .map(|i| {
+                        serde_json::to_value(i).unwrap_or_default()["kind"]
+                            .as_str()
+                            .unwrap_or_default()
+                            .to_owned()
+                    })
+                    .collect();
+                assert!(kinds.contains(&kind.to_owned()), "{text:?}: {kinds:?}");
+            }
+            other => panic!("{text:?}: expected rejected, got {other:?}"),
+        }
+    }
+    assert_eq!(f.current("s1.b1").await, None);
+    assert!(f.revisions("s1.b1").await.is_empty());
+}
+
+#[tokio::test]
+async fn agent_translation_never_replaces_a_human_one() {
+    let f = Fixture::new(&["Plain."]).await;
+    assert_eq!(
+        f.saved("s1.b1", "Người dịch.", None).await,
+        HumanSave::Saved
+    );
+    assert_eq!(
+        f.agent("s1.b1", "Máy dịch.", true).await,
+        AgentSave::KeptHuman
+    );
+    assert_eq!(
+        f.current("s1.b1").await,
+        Some(("Người dịch.".into(), TranslationOrigin::Human))
+    );
+}
+
+#[tokio::test]
+async fn agent_translation_replaces_a_machine_one_only_when_asked() {
+    let f = Fixture::new(&["Plain."]).await;
+    f.machine("s1.b1", "Cũ.").await;
+    assert_eq!(
+        f.agent("s1.b1", "Mới.", false).await,
+        AgentSave::KeptMachine
+    );
+    assert_eq!(
+        f.current("s1.b1").await,
+        Some(("Cũ.".into(), TranslationOrigin::Machine))
+    );
+    assert_eq!(f.agent("s1.b1", "Mới.", true).await, AgentSave::Saved);
+    assert_eq!(
+        f.current("s1.b1").await,
+        Some(("Mới.".into(), TranslationOrigin::Machine))
+    );
+    // The same text again adds no revision.
+    assert_eq!(f.agent("s1.b1", "Mới.", true).await, AgentSave::Saved);
+    assert_eq!(f.revisions("s1.b1").await.len(), 2);
+}
+
+#[tokio::test]
+async fn agent_translation_refuses_empty_text_equations_and_unknown_blocks() {
+    let f = Fixture::new(&["Plain."]).await;
+    assert_eq!(f.agent("s1.b1", " \n", false).await, AgentSave::Empty);
+    assert!(matches!(
+        f.agent_result("s1.b2", "E = mc^2", false).await,
+        Err(LibraryError::NotTranslatable { .. })
+    ));
+    assert!(matches!(
+        f.agent_result("s9.b1", "Gì đó.", false).await,
+        Err(LibraryError::BlockNotFound { .. })
+    ));
+    assert_eq!(f.current("s1.b1").await, None);
 }

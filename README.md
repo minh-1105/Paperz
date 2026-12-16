@@ -19,7 +19,20 @@ One researcher or student on their own computer who reads English papers and wan
 - Choose the model for each mode and store API keys in the OS keychain.
 - Write LaTeX: file tree, editor, compile, PDF preview, and an error list that jumps to the line.
 
-PaperZ also ships an MCP server, so an external agent such as Claude Desktop can search, read and translate papers in the same library. It has been tested with an in-memory client but not yet with Claude Desktop.
+PaperZ also ships an MCP server, so an external agent such as Claude Desktop or Claude Code can search, read and translate papers in the same library. The agent can translate with its own model and store the result with `save_translations`, so a Claude plan is enough and PaperZ needs no API key. PaperZ checks each translation the same way it checks its own: the locked math, citations and references must all be there, and a translation you wrote is never replaced. To connect Claude Desktop, add this to its `claude_desktop_config.json`, with the folder of your PaperZ library (the app's data folder, `app.paperz.desktop`):
+
+```json
+{
+  "mcpServers": {
+    "paperz": {
+      "command": "<path to>/mcp-server",
+      "args": ["--data-dir", "<your PaperZ library folder>"]
+    }
+  }
+}
+```
+
+Then ask it, for example, to translate section 2 of a paper into Vietnamese. The MCP server has been tested with an in-memory client but not yet with Claude Desktop.
 
 ## Design rules
 

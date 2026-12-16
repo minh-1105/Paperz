@@ -188,10 +188,12 @@ async fn lists_the_tools_with_their_write_hints() {
         ("get_glossary", true),
         ("get_paper", true),
         ("get_section", true),
+        ("get_translation_guide", true),
         ("import_arxiv", false),
         ("import_doi", false),
         ("list_papers", true),
         ("propose_terms", false),
+        ("save_translations", false),
         ("search_papers", true),
         ("translate_section", false),
     ];
@@ -421,4 +423,93 @@ async fn imports_a_paper_by_pmcid() {
 
     let error = f.error("import_doi", json!({"id": "not a doi"})).await;
     assert!(error.contains("not a DOI or PMCID"), "{error}");
+}
+
+#[tokio::test]
+async fn the_translation_guide_gives_the_rules_without_the_answer_format() {
+    let f = fixture().await;
+    let guide = f.call("get_translation_guide", json!({})).await;
+    let rules = guide["rules"].as_str().unwrap_or_default();
+    assert!(rules.starts_with("Rules:"), "{rules}");
+    assert!(rules.contains("Placeholders"), "{rules}");
+    assert!(rules.contains("get_glossary"), "{rules}");
+    assert!(!rules.contains("JSON"), "{rules}");
+    assert!(!rules.contains("<glossary>"), "{rules}");
+    assert!(guide["version"].as_str().is_some_and(|v| !v.is_empty()));
+}
+
+#[tokio::test]
+async fn saves_translations_an_agent_wrote_and_keeps_human_edits() {
+    let f = fixture().await;
+    let doc_id = f.import().await;
+    let out = f
+        .call(
+            "save_translations",
+            json!({"doc_id": doc_id, "translations": [
+                {"block_id": "s2.h", "text": "Phương pháp"},
+                {"block_id": "s2.b1", "text": "Chúng tôi đo."},
+                {"block_id": "s9.b1", "text": "Không có."},
+            ]}),
+        )
+        .await;
+    assert_eq!(out["saved"], 1);
+    assert_eq!(out["results"][0]["block_id"], "s2.h");
+    assert_eq!(out["results"][0]["result"]["outcome"], "saved");
+    assert_eq!(out["results"][1]["result"]["outcome"], "rejected");
+    assert_eq!(out["results"][1]["result"]["issues"][0]["kind"], "missing");
+    assert_eq!(out["results"][2]["result"]["outcome"], "error");
+
+    // The fixed paragraph is saved; the heading is kept unless replacing is asked for.
+    let fixed = json!({"doc_id": doc_id, "translations": [
+        {"block_id": "s2.h", "text": "Cách làm"},
+        {"block_id": "s2.b1", "text": "Chúng tôi đo ⟦M2⟧."},
+    ]});
+    let out = f.call("save_translations", fixed).await;
+    assert_eq!(out["results"][0]["result"]["outcome"], "kept_machine");
+    assert_eq!(out["results"][1]["result"]["outcome"], "saved");
+
+    let section = f
+        .call("get_section", json!({"doc_id": doc_id, "section_id": "s2"}))
+        .await;
+    assert_eq!(section["heading_translation"]["text"], "Phương pháp");
+    let translation = &section["blocks"][0]["translation"];
+    assert_eq!(translation["text"], "Chúng tôi đo ⟦M2⟧.");
+    assert_eq!(translation["origin"], "machine");
+    assert!(
+        translation["model"]
+            .as_str()
+            .is_some_and(|m| m.starts_with("mcp:")),
+        "{translation}"
+    );
+
+    // A human edit is never replaced.
+    sqlx::query("UPDATE translations SET origin = 'human' WHERE block_id = 's2.b1'")
+        .execute(f.library.store().pool())
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let again = json!({"doc_id": doc_id, "replace_machine": true, "translations": [
+        {"block_id": "s2.h", "text": "Cách làm"},
+        {"block_id": "s2.b1", "text": "Ta đo ⟦M2⟧."},
+    ]});
+    let out = f.call("save_translations", again).await;
+    assert_eq!(out["results"][0]["result"]["outcome"], "saved");
+    assert_eq!(out["results"][1]["result"]["outcome"], "kept_human");
+}
+
+#[tokio::test]
+async fn save_translations_refuses_unknown_papers_and_empty_lists() {
+    let f = fixture().await;
+    let unknown =
+        json!({"doc_id": "sha256:nope", "translations": [{"block_id": "s1.b1", "text": "x"}]});
+    assert!(
+        f.error("save_translations", unknown)
+            .await
+            .contains("not in the library")
+    );
+    let doc_id = f.import().await;
+    f.error(
+        "save_translations",
+        json!({"doc_id": doc_id, "translations": []}),
+    )
+    .await;
 }

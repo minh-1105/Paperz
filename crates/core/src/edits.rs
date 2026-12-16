@@ -1,7 +1,7 @@
-//! Translations a person writes, and the ones a re-import set aside.
+//! Translations a person or an external agent writes, and the ones a re-import set aside.
 //!
-//! A human translation is checked against the block's stored source text, so its
-//! `⟦…⟧` placeholders survive any editor. It replaces a human translation only if
+//! A human or agent translation is checked against the block's stored source text, so its
+//! `⟦…⟧` placeholders survive any editor. An agent translation never replaces a human one. It replaces a human translation only if
 //! the caller shows which one the user saw and chose to replace ([`HumanTranslation::replaces`]).
 //!
 //! Set-aside translations (`outdated_translations`) can be listed, dropped, or reused on
@@ -64,28 +64,7 @@ pub async fn save_human_translation(
         return Ok(HumanSave::Empty);
     }
     let mut tx = store.pool().begin().await?;
-    let source: Option<(Option<String>,)> = sqlx::query_as(
-        "SELECT source_text FROM blocks WHERE doc_id = ? AND block_id = ? AND position >= 0",
-    )
-    .bind(t.doc_id)
-    .bind(t.block_id)
-    .fetch_optional(&mut *tx)
-    .await?;
-    let source = match source {
-        None => {
-            return Err(LibraryError::BlockNotFound {
-                doc_id: t.doc_id.to_owned(),
-                block_id: t.block_id.to_owned(),
-            });
-        }
-        Some((None,)) => {
-            return Err(LibraryError::NotTranslatable {
-                doc_id: t.doc_id.to_owned(),
-                block_id: t.block_id.to_owned(),
-            });
-        }
-        Some((Some(source),)) => source,
-    };
+    let source = block_source(&mut tx, t.doc_id, t.block_id).await?;
     if let Some(id) = t.from_set_aside {
         let found: Option<(i64,)> =
             sqlx::query_as("SELECT id FROM outdated_translations WHERE doc_id = ? AND id = ?")
@@ -157,6 +136,129 @@ pub async fn save_human_translation(
     }
     tx.commit().await?;
     Ok(HumanSave::Saved)
+}
+
+/// A translation an external agent wrote (an MCP client translating with its own model),
+/// to store.
+#[derive(Debug, Clone, Copy)]
+pub struct AgentTranslation<'a> {
+    pub doc_id: &'a str,
+    pub block_id: &'a str,
+    pub text: &'a str,
+    /// Who wrote it, stored as the translation's `model`, e.g. `mcp:claude-code`.
+    pub model: &'a str,
+    /// Also replace an existing machine translation. A human one is never replaced.
+    pub replace_machine: bool,
+}
+
+/// What [`save_agent_translation`] did.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(tag = "outcome", rename_all = "snake_case")]
+pub enum AgentSave {
+    Saved,
+    /// The block has a human translation; nothing changed.
+    KeptHuman,
+    /// The block has a machine translation and replacing it was not asked for; nothing changed.
+    KeptMachine,
+    /// The text breaks the block's placeholders; nothing changed.
+    Rejected {
+        issues: Vec<PlaceholderIssue>,
+    },
+    /// Empty or whitespace only; nothing changed.
+    Empty,
+}
+
+/// Stores a translation an external agent wrote as the block's current one
+/// (`origin = machine`, `status = ok`, no prompt version or mode) and records a revision,
+/// unless the text is unchanged.
+///
+/// The text gets the placeholder check a model's answer gets; equation and code blocks are
+/// refused ([`LibraryError::NotTranslatable`]). A human translation is never replaced, a
+/// machine one only with [`AgentTranslation::replace_machine`].
+pub async fn save_agent_translation(
+    store: &Store,
+    t: &AgentTranslation<'_>,
+) -> Result<AgentSave, LibraryError> {
+    if t.text.trim().is_empty() {
+        return Ok(AgentSave::Empty);
+    }
+    let mut tx = store.pool().begin().await?;
+    let source = block_source(&mut tx, t.doc_id, t.block_id).await?;
+    let current: Option<(String, String)> =
+        sqlx::query_as("SELECT text, origin FROM translations WHERE doc_id = ? AND block_id = ?")
+            .bind(t.doc_id)
+            .bind(t.block_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    match current.as_ref().map(|(_, origin)| origin.as_str()) {
+        Some(origin) if origin == TranslationOrigin::Human.as_str() => {
+            return Ok(AgentSave::KeptHuman);
+        }
+        Some(_) if !t.replace_machine => return Ok(AgentSave::KeptMachine),
+        _ => {}
+    }
+    let issues = placeholder::check(&source, t.text);
+    if !issues.is_empty() {
+        return Ok(AgentSave::Rejected { issues });
+    }
+
+    sqlx::query(
+        "INSERT INTO translations (doc_id, block_id, text, origin, model, prompt_version, mode, status)
+         VALUES (?, ?, ?, 'machine', ?, NULL, NULL, 'ok')
+         ON CONFLICT (doc_id, block_id) DO UPDATE SET
+             text = excluded.text,
+             origin = excluded.origin,
+             model = excluded.model,
+             prompt_version = NULL,
+             mode = NULL,
+             status = excluded.status,
+             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
+    )
+    .bind(t.doc_id)
+    .bind(t.block_id)
+    .bind(t.text)
+    .bind(t.model)
+    .execute(&mut *tx)
+    .await?;
+    let unchanged = current.as_ref().is_some_and(|(text, _)| text == t.text);
+    if !unchanged {
+        sqlx::query(
+            "INSERT INTO revisions (doc_id, block_id, text, origin) VALUES (?, ?, ?, 'machine')",
+        )
+        .bind(t.doc_id)
+        .bind(t.block_id)
+        .bind(t.text)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(AgentSave::Saved)
+}
+
+/// The stored source text of a translatable unit.
+async fn block_source(
+    tx: &mut sqlx::SqliteConnection,
+    doc_id: &str,
+    block_id: &str,
+) -> Result<String, LibraryError> {
+    let source: Option<(Option<String>,)> = sqlx::query_as(
+        "SELECT source_text FROM blocks WHERE doc_id = ? AND block_id = ? AND position >= 0",
+    )
+    .bind(doc_id)
+    .bind(block_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    match source {
+        None => Err(LibraryError::BlockNotFound {
+            doc_id: doc_id.to_owned(),
+            block_id: block_id.to_owned(),
+        }),
+        Some((None,)) => Err(LibraryError::NotTranslatable {
+            doc_id: doc_id.to_owned(),
+            block_id: block_id.to_owned(),
+        }),
+        Some((Some(source),)) => Ok(source),
+    }
 }
 
 /// A translation a re-import set aside, as the UI shows it.
