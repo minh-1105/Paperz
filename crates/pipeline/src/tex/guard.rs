@@ -306,8 +306,10 @@ fn unsafe_path(path: &str) -> bool {
     while let Some(c) = chars.next() {
         match c {
             '\\' => {
-                if chars.peek().is_some_and(|n| n.is_ascii_alphabetic()) {
-                    while chars.peek().is_some_and(|n| n.is_ascii_alphabetic()) {
+                // `@` is a letter in names of style files (`\@tempb`).
+                let letter = |n: &char| n.is_ascii_alphabetic() || *n == '@';
+                if chars.peek().is_some_and(letter) {
+                    while chars.peek().is_some_and(letter) {
                         chars.next();
                     }
                 } else {
@@ -385,6 +387,7 @@ mod tests {
                       \\InputIfFileExists{natbib.cfg}{\\typeout{Local config file used}}{}\n\
                       \\input{\\jobname.aux}\n";
         assert_eq!(issues(natbib), []);
+        assert_eq!(issues("\\IfFileExists{\\@tempb.sty}{}{}\n"), []);
         assert_eq!(issues("\\input{\\detokenize{/etc/passwd}}\n").len(), 1);
         assert_eq!(issues("\\input{..\\secret}\n").len(), 1);
         assert_eq!(issues("\\input{C:\\x\\y}\n").len(), 1);
