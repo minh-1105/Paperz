@@ -24,6 +24,21 @@
       "missing": "Figure file not found",
       "postscript": "EPS/PS figures cannot be shown here",
       "broken": "This figure could not be drawn"
+    },
+    "checks": {
+      "title": "Automatic checks",
+      "numbers": "Numbers differ from the original: {{detail}}",
+      "missing": "missing {{list}}",
+      "added": "added {{list}}",
+      "termNotUsed": "Glossary term “{{source}}” → “{{target}}” not used",
+      "termKept": "Glossary term “{{source}}” should stay in English",
+      "length": "Length is {{percent}}% of the original",
+      "colloquial": "Colloquial word “{{word}}”",
+      "foreignDigits": "Numbers written with non-Arabic digits",
+      "untranslated": "Much English text left untranslated",
+      "spaceBeforePunctuation": "Space before punctuation",
+      "spaceInParentheses": "Space just inside parentheses",
+      "headingPeriod": "Headings should not end with a period"
     }
   },
   "add": {

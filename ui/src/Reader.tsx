@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import type { Block, SectionSummary, SectionView, StoredTranslation } from "./api/generated";
+import type {
+  Block,
+  CheckIssue,
+  SectionSummary,
+  SectionView,
+  StoredTranslation,
+} from "./api/generated";
 import { BlockEditor } from "./edit/BlockEditor";
 import type { EditTarget } from "./read/editing";
 import { ReplaceBar } from "./read/ReplaceBar";
@@ -310,16 +316,25 @@ export function Reader({
             <h2>
               <RichText text={view.heading} view={view} />
             </h2>,
-            <Translated translation={view.heading_translation ?? null} view={view}>
+            <Translated
+              translation={view.heading_translation ?? null}
+              view={view}
+              checks={view.heading_checks}
+            >
               {(text) => <h2>{text}</h2>}
             </Translated>,
             true,
           )}
-        {view.blocks.map(({ block, translation }) =>
+        {view.blocks.map(({ block, translation, checks }) =>
           row(
             block.id,
             <Original block={block} view={view} />,
-            <TranslatedBlock block={block} translation={translation ?? null} view={view} />,
+            <TranslatedBlock
+              block={block}
+              translation={translation ?? null}
+              view={view}
+              checks={checks}
+            />,
             translatable(block),
           ),
         )}
@@ -384,10 +399,12 @@ function TranslatedBlock({
   block,
   translation,
   view,
+  checks,
 }: {
   block: Block;
   translation: StoredTranslation | null;
   view: SectionView;
+  checks: CheckIssue[];
 }) {
   switch (block.type) {
     case "equation":
@@ -395,7 +412,7 @@ function TranslatedBlock({
       return <Original block={block} view={view} />;
     case "paragraph":
       return (
-        <Translated translation={translation} view={view}>
+        <Translated translation={translation} view={view} checks={checks}>
           {(text) => <p>{text}</p>}
         </Translated>
       );
@@ -404,7 +421,7 @@ function TranslatedBlock({
         <figure>
           <FigureView asset={block.asset} />
           {block.caption && (
-            <Translated translation={translation} view={view}>
+            <Translated translation={translation} view={view} checks={checks}>
               {(text) => <figcaption>{text}</figcaption>}
             </Translated>
           )}
@@ -414,7 +431,7 @@ function TranslatedBlock({
       return (
         <figure>
           {block.caption && (
-            <Translated translation={translation} view={view}>
+            <Translated translation={translation} view={view} checks={checks}>
               {(text) => <figcaption>{text}</figcaption>}
             </Translated>
           )}
@@ -428,10 +445,12 @@ function TranslatedBlock({
 function Translated({
   translation,
   view,
+  checks = [],
   children,
 }: {
   translation: StoredTranslation | null;
   view: SectionView;
+  checks?: CheckIssue[];
   children: (text: React.ReactNode) => React.ReactNode;
 }) {
   const { t } = useTranslation();
@@ -447,6 +466,45 @@ function Translated({
       )}
       {human && <span className="mark dot" title={t("reader.human")} />}
       {children(<RichText text={translation.text} view={view} />)}
+      {checks.length > 0 && (
+        <ul className="checks" aria-label={t("reader.checks.title")}>
+          {checks.map((issue, i) => (
+            <li key={i}>{checkText(issue, t)}</li>
+          ))}
+        </ul>
+      )}
     </div>
   );
+}
+
+/** One line for a deterministic check that a translation did not pass. */
+export function checkText(issue: CheckIssue, t: TFunction): string {
+  switch (issue.kind) {
+    case "numbers": {
+      const parts: string[] = [];
+      if (issue.missing.length > 0)
+        parts.push(t("reader.checks.missing", { list: issue.missing.join(", ") }));
+      if (issue.added.length > 0)
+        parts.push(t("reader.checks.added", { list: issue.added.join(", ") }));
+      return t("reader.checks.numbers", { detail: parts.join("; ") });
+    }
+    case "term_not_used":
+      return issue.target_term
+        ? t("reader.checks.termNotUsed", { source: issue.source_term, target: issue.target_term })
+        : t("reader.checks.termKept", { source: issue.source_term });
+    case "length":
+      return t("reader.checks.length", { percent: issue.percent });
+    case "colloquial":
+      return t("reader.checks.colloquial", { word: issue.word });
+    case "foreign_digits":
+      return t("reader.checks.foreignDigits");
+    case "untranslated":
+      return t("reader.checks.untranslated");
+    case "space_before_punctuation":
+      return t("reader.checks.spaceBeforePunctuation");
+    case "space_in_parentheses":
+      return t("reader.checks.spaceInParentheses");
+    case "heading_period":
+      return t("reader.checks.headingPeriod");
+  }
 }

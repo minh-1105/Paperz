@@ -67,8 +67,9 @@ const view: SectionView = {
   doc_id: "d1",
   section_id: "s1",
   heading: "Introduction",
+  heading_checks: [],
   level: 1,
-  blocks: [{ block: { type: "paragraph", id: "s1.b1", text: "Recurrent models." } }],
+  blocks: [{ block: { type: "paragraph", id: "s1.b1", text: "Recurrent models." }, checks: [] }],
   placeholders: {},
   placeholder_text: {},
 };
@@ -280,6 +281,7 @@ describe("App", () => {
       blocks: [
         {
           block: { type: "paragraph", id: "s1.b1", text: "Recurrent models." },
+          checks: [],
           translation: { origin: "machine", status: "ok", text: "Các mô hình hồi quy." },
         },
       ],
@@ -357,6 +359,7 @@ describe("App", () => {
       blocks: [
         {
           block: { type: "paragraph", id: "s1.b1", text: "Recurrent models." },
+          checks: [],
           translation: { origin: "human", status: "ok", text: "Mô hình hồi quy của tôi." },
         },
       ],
@@ -425,6 +428,7 @@ describe("App", () => {
       blocks: [
         {
           block: { type: "paragraph", id: "s1.b1", text: "Recurrent models." },
+          checks: [],
           translation: { origin: "machine", status: "ok", text: "Mô hình hồi quy." },
         },
       ],
@@ -434,6 +438,7 @@ describe("App", () => {
       blocks: [
         {
           block: { type: "paragraph", id: "s1.b1", text: "Recurrent models." },
+          checks: [],
           translation: { origin: "human", status: "ok", text },
         },
       ],
@@ -544,6 +549,7 @@ describe("App", () => {
         blocks: [
           {
             block: { type: "paragraph", id: "s1.b1", text: "Recurrent models." },
+            checks: [],
             translation: { origin: "human", status: "ok", text: "Của tôi." },
           },
         ],

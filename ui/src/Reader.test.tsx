@@ -10,15 +10,17 @@ const view: SectionView = {
   doc_id: "d",
   section_id: "s1",
   heading: "Background",
+  heading_checks: [],
   heading_translation: { origin: "machine", status: "ok", text: "Bối cảnh" },
   level: 1,
   blocks: [
     {
       block: { type: "paragraph", id: "s1.b1", text: "We cite ⟦C1⟧ for ⟦M1⟧." },
+      checks: [],
       translation: { origin: "machine", status: "needs_review", text: "Chúng tôi trích ⟦C1⟧." },
     },
-    { block: { type: "equation", id: "s1.b2", latex: "a+b" } },
-    { block: { type: "paragraph", id: "s1.b3", text: "Untranslated." } },
+    { block: { type: "equation", id: "s1.b2", latex: "a+b" }, checks: [] },
+    { block: { type: "paragraph", id: "s1.b3", text: "Untranslated." }, checks: [] },
   ],
   placeholders: {
     C1: { kind: "citation", value: "\\cite{x}" },
@@ -102,6 +104,33 @@ describe("Reader", () => {
     expect(b1?.classList.contains("needs-review")).toBe(true);
     expect(getByText("Chưa dịch")).toBeTruthy();
     expect(b1?.textContent).toContain("Chúng tôi trích [1].");
+  });
+
+  it("lists the checks a translation did not pass under it", () => {
+    const checked: SectionView = {
+      ...view,
+      heading_checks: [{ kind: "heading_period" }],
+      blocks: [
+        {
+          block: { type: "paragraph", id: "s1.b1", text: "We have 12 items in the dataset." },
+          translation: { origin: "machine", status: "ok", text: "Có các mục." },
+          checks: [
+            { kind: "numbers", missing: ["12"], added: [] },
+            { kind: "term_not_used", source_term: "dataset", target_term: "tập dữ liệu" },
+          ],
+        },
+      ],
+    };
+    const { container } = render(<Reader {...props({ view: checked })} />);
+    const items = (id: string) =>
+      Array.from(container.querySelectorAll(`[data-block="${id}"] .checks li`)).map(
+        (li) => li.textContent,
+      );
+    expect(items("s1.b1")).toEqual([
+      "Số liệu khác bản gốc: thiếu 12",
+      "Chưa dùng thuật ngữ «dataset» → «tập dữ liệu»",
+    ]);
+    expect(items("s1.h")).toEqual(["Tiêu đề không nên kết thúc bằng dấu chấm"]);
   });
 
   it('layout "right" with the translation on the right shows only the translation', () => {

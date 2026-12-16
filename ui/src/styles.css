@@ -394,6 +394,22 @@ button {
   left: -28px;
 }
 
+.checks {
+  margin: 6px 0 0;
+  padding: 4px 0 0 10px;
+  border-left: 1.5px dotted var(--ink);
+  list-style: none;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 12px;
+}
+
+.checks li::before {
+  content: "? ";
+  color: var(--ink);
+  font-weight: 600;
+}
+
 .btn.solid {
   background: var(--ink);
   color: var(--paper);

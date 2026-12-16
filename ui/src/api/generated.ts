@@ -28,6 +28,40 @@ export type TranslationMode = ("draft" | "careful")
  */
 export type TranslationStatus = ("ok" | "needs_review")
 /**
+ * One finding.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "CheckIssue".
+ */
+export type CheckIssue = ({
+kind: "numbers"
+missing: string[]
+added: string[]
+} | {
+kind: "foreign_digits"
+} | {
+kind: "untranslated"
+} | {
+kind: "term_not_used"
+source_term: string
+/**
+ * `None` when the term is to be kept in English.
+ */
+target_term?: (string | null)
+} | {
+kind: "length"
+percent: number
+} | {
+kind: "space_before_punctuation"
+} | {
+kind: "space_in_parentheses"
+} | {
+kind: "colloquial"
+word: string
+} | {
+kind: "heading_period"
+})
+/**
  * A unit of content. Block IDs are stable (`s{section}.b{block}`); translations,
  * edits and comments attach to them.
  * 
@@ -348,6 +382,10 @@ doc_id: string
 section_id: string
 heading: string
 heading_translation?: (StoredTranslation | null)
+/**
+ * What [`checks::check`] found in the heading's translation.
+ */
+heading_checks: CheckIssue[]
 level: number
 blocks: BlockView[]
 /**
@@ -387,6 +425,10 @@ status: TranslationStatus
 export interface BlockView {
 block: Block
 translation?: (StoredTranslation | null)
+/**
+ * What [`checks::check`] found in the translation; empty without one.
+ */
+checks: CheckIssue[]
 }
 /**
  * Original content hidden behind a `⟦<KIND><n>⟧` placeholder.

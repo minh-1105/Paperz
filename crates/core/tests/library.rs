@@ -1,3 +1,4 @@
+use paperz_core::checks::CheckIssue;
 use paperz_core::library::{
     self, Library, LibraryError, MachineTranslation, SaveOutcome, UsageRecord,
 };
@@ -535,4 +536,42 @@ async fn search_limits_hits_and_shortens_text() {
     assert!(snippet.contains("needle"), "{snippet}");
     assert!(snippet.chars().count() <= 242);
     assert!(snippet.starts_with('…') && snippet.ends_with('…'));
+}
+
+#[tokio::test]
+async fn a_section_view_carries_the_checks() {
+    let mut doc = document();
+    doc.sections[0].blocks[2] = Block::Paragraph {
+        id: "s1.b3".into(),
+        text: "Accuracy rose to 75.4 on the test set.".into(),
+        page: None,
+    };
+    let (_dir, library) = open_with(&doc).await;
+    for (block, text) in [
+        ("s1.h", "Giới thiệu."),
+        ("s1.b1", "Một ⟦M1⟧."),
+        ("s1.b3", "Độ chính xác tăng lên 75,8 trên tập kiểm tra."),
+    ] {
+        library::save_machine_translation(
+            library.store(),
+            &machine(block, text, TranslationStatus::Ok),
+            false,
+        )
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    }
+    let view = library
+        .section_view(DOC_ID, "s1")
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(view.heading_checks, [CheckIssue::HeadingPeriod]);
+    assert_eq!(view.blocks[0].checks, []);
+    assert_eq!(view.blocks[1].checks, [], "an equation has no translation");
+    assert_eq!(
+        view.blocks[2].checks,
+        [CheckIssue::Numbers {
+            missing: vec!["75.4".into()],
+            added: vec!["75.8".into()],
+        }]
+    );
 }

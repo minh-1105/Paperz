@@ -7,6 +7,7 @@ pub mod arxiv;
 pub mod assets;
 pub mod cache;
 pub mod carry_over;
+pub mod checks;
 pub mod edits;
 pub mod export;
 pub mod glossary;

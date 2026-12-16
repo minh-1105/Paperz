@@ -20,6 +20,7 @@ use sqlx::{Row, SqliteConnection};
 
 use crate::assets::{self, AssetFile};
 use crate::carry_over::{self, CarryOver, Revision};
+use crate::checks::{self, CheckIssue};
 use crate::export::{self, ExportLanguage, ExportOptions, MarkdownExport};
 use crate::paths::{InvalidDocId, LibraryPaths};
 use crate::placeholder;
@@ -263,13 +264,32 @@ impl Library {
                 section_id: section_id.to_owned(),
             })?;
         let mut translations = translations_for_doc(&self.store, doc_id).await?;
+        // The checks are hints: without the glossary they still run, minus the term check.
+        let terms = crate::glossary::storage::approved_terms(&self.store)
+            .await
+            .unwrap_or_else(|e| {
+                tracing::warn!(error = %e, "glossary not read for the checks");
+                Vec::new()
+            });
         let heading_translation = translations.remove(&section.heading_id());
+        let heading_checks = heading_translation
+            .as_ref()
+            .map(|t| checks::check(&section.heading, &t.text, true, &terms))
+            .unwrap_or_default();
         let blocks = section
             .blocks
             .into_iter()
-            .map(|block| BlockView {
-                translation: translations.remove(block.id()),
-                block,
+            .map(|block| {
+                let translation = translations.remove(block.id());
+                let checks = match (block.translatable_text(), &translation) {
+                    (Some(source), Some(t)) => checks::check(source, &t.text, false, &terms),
+                    _ => Vec::new(),
+                };
+                BlockView {
+                    translation,
+                    checks,
+                    block,
+                }
             })
             .collect::<Vec<BlockView>>();
         let numbers = crate::export::citation_numbers(&doc);
@@ -291,6 +311,7 @@ impl Library {
             section_id: section.id,
             heading: section.heading,
             heading_translation,
+            heading_checks,
             level: section.level,
             blocks,
             placeholders,
@@ -379,6 +400,8 @@ pub struct SectionView {
     pub section_id: String,
     pub heading: String,
     pub heading_translation: Option<StoredTranslation>,
+    /// What [`checks::check`] found in the heading's translation.
+    pub heading_checks: Vec<CheckIssue>,
     pub level: u8,
     pub blocks: Vec<BlockView>,
     /// The placeholders used in this section, to restore `⟦…⟧` tokens.
@@ -393,6 +416,8 @@ pub struct SectionView {
 pub struct BlockView {
     pub block: Block,
     pub translation: Option<StoredTranslation>,
+    /// What [`checks::check`] found in the translation; empty without one.
+    pub checks: Vec<CheckIssue>,
 }
 
 /// IDs of a section's translatable units, in order: the heading, then blocks.

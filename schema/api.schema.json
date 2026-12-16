@@ -294,6 +294,13 @@
             }
           ]
         },
+        "heading_checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CheckIssue"
+          },
+          "description": "What [`checks::check`] found in the heading's translation."
+        },
         "level": {
           "type": "integer",
           "format": "uint8",
@@ -325,6 +332,7 @@
         "doc_id",
         "section_id",
         "heading",
+        "heading_checks",
         "level",
         "blocks",
         "placeholders",
@@ -413,6 +421,163 @@
       ],
       "description": "Whether a translation can be shown as-is."
     },
+    "CheckIssue": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "numbers"
+            },
+            "missing": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "added": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "missing",
+            "added"
+          ],
+          "description": "Numbers of the source not in the translation, or the other way round (as written in\nthe source; the translation may write `0,5` for `0.5` and `1.000` for `1,000`)."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "foreign_digits"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "description": "Digits of another script (`٣`, `３`)."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "untranslated"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "description": "Much of the text is still English."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "term_not_used"
+            },
+            "source_term": {
+              "type": "string"
+            },
+            "target_term": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "`None` when the term is to be kept in English."
+            }
+          },
+          "required": [
+            "kind",
+            "source_term"
+          ],
+          "description": "An approved glossary term of the source is not written as the glossary says."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "length"
+            },
+            "percent": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "kind",
+            "percent"
+          ],
+          "description": "The translation is much shorter or longer than the source."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "space_before_punctuation"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "description": "A space before `, . ; : ? !`."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "space_in_parentheses"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "description": "A space just inside parentheses: `( x )`."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "colloquial"
+            },
+            "word": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "word"
+          ],
+          "description": "Spoken Vietnamese (`nhé`, `ạ`…)."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "heading_period"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "description": "A heading that ends with a period."
+        }
+      ],
+      "description": "One finding."
+    },
     "BlockView": {
       "type": "object",
       "properties": {
@@ -428,10 +593,18 @@
               "type": "null"
             }
           ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CheckIssue"
+          },
+          "description": "What [`checks::check`] found in the translation; empty without one."
         }
       },
       "required": [
-        "block"
+        "block",
+        "checks"
       ],
       "description": "A block and its current translation."
     },

@@ -6,18 +6,21 @@ const view: SectionView = {
   doc_id: "d",
   section_id: "s1",
   heading: "Background",
+  heading_checks: [],
   level: 1,
   blocks: [
     {
       block: { type: "paragraph", id: "s1.b1", text: "We use ⟦M1⟧." },
+      checks: [],
       translation: { origin: "human", status: "ok", text: "Dùng ⟦M1⟧." },
     },
-    { block: { type: "equation", id: "s1.b2", latex: "a+b" } },
+    { block: { type: "equation", id: "s1.b2", latex: "a+b" }, checks: [] },
     {
       block: { type: "figure", id: "s1.b3", caption: "A cat." },
+      checks: [],
       translation: { origin: "machine", status: "ok", text: "Con mèo." },
     },
-    { block: { type: "figure", id: "s1.b4" } },
+    { block: { type: "figure", id: "s1.b4" }, checks: [] },
   ],
   placeholders: { M1: { kind: "math_inline", value: "x" } },
   placeholder_text: {},

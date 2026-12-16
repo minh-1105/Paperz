@@ -24,6 +24,21 @@
       "missing": "Không tìm thấy file hình",
       "postscript": "Hình EPS/PS không hiển thị được ở đây",
       "broken": "Không vẽ được hình này"
+    },
+    "checks": {
+      "title": "Kiểm tra tự động",
+      "numbers": "Số liệu khác bản gốc: {{detail}}",
+      "missing": "thiếu {{list}}",
+      "added": "thêm {{list}}",
+      "termNotUsed": "Chưa dùng thuật ngữ «{{source}}» → «{{target}}»",
+      "termKept": "Thuật ngữ «{{source}}» nên giữ nguyên tiếng Anh",
+      "length": "Độ dài bằng {{percent}}% bản gốc",
+      "colloquial": "Từ khẩu ngữ «{{word}}»",
+      "foreignDigits": "Số viết bằng chữ số không phải Ả Rập",
+      "untranslated": "Còn nhiều chữ tiếng Anh chưa dịch",
+      "spaceBeforePunctuation": "Có dấu cách trước dấu câu",
+      "spaceInParentheses": "Có dấu cách ngay trong ngoặc",
+      "headingPeriod": "Tiêu đề không nên kết thúc bằng dấu chấm"
     }
   },
   "add": {
