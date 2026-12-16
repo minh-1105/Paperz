@@ -141,8 +141,8 @@
     "replaceEdited": "Thay cả bản bạn sửa",
     "cancel": "Huỷ",
     "openSettings": "Mở Cài đặt",
-    "makeLatex": "Tạo bản LaTeX",
-    "makeLatexHint": "Tạo một dự án LaTeX từ bài báo này và bản dịch của nó"
+    "makeLatex": "Xuất PDF dịch",
+    "makeLatexHint": "Tạo bản PDF tiếng Việt giữ nguyên bố cục bài gốc (hoặc một dự án LaTeX) từ bài báo này và bản dịch của nó"
   },
   "settings": {
     "title": "Cài đặt",

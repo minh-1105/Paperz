@@ -141,8 +141,8 @@
     "replaceEdited": "Replace your edits too",
     "cancel": "Cancel",
     "openSettings": "Open Settings",
-    "makeLatex": "Make LaTeX",
-    "makeLatexHint": "Make a LaTeX project from this paper and its translation"
+    "makeLatex": "Translated PDF",
+    "makeLatexHint": "Make a Vietnamese PDF in the paper's own layout (or a LaTeX project) from this paper and its translation"
   },
   "settings": {
     "title": "Settings",

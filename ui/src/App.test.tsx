@@ -706,7 +706,7 @@ describe("App", () => {
       });
     });
 
-    it("Tạo bản LaTeX makes a project from the open paper", async () => {
+    it("Xuất PDF dịch makes a project from the open paper", async () => {
       vi.mocked(newProjectFromPaper).mockImplementation(() => {
         projects = [thesis];
         return Promise.resolve({ project: thesis, untranslated: 0 });
@@ -723,7 +723,7 @@ describe("App", () => {
         });
       });
       await openPaper();
-      const make = await screen.findByRole("button", { name: "Tạo bản LaTeX" });
+      const make = await screen.findByRole("button", { name: "Xuất PDF dịch" });
       await vi.waitFor(() => expect((make as HTMLButtonElement).disabled).toBe(false));
       fireEvent.click(make);
       expect((screen.getByLabelText(/Bài báo đang mở/) as HTMLInputElement).checked).toBe(true);
