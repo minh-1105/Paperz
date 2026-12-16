@@ -4,7 +4,7 @@
  * This interface was referenced by `Api`'s JSON-Schema
  * via the `definition` "SourceKind".
  */
-export type SourceKind = ("arxiv_latex" | "pdf_basic" | "pdf_full")
+export type SourceKind = (("arxiv_latex" | "pdf_basic" | "pdf_full") | "jats")
 /**
  * Who wrote a translation. `Human` translations are never overwritten without
  * the user's confirmation.

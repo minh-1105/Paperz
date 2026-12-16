@@ -241,7 +241,10 @@ impl<F: Fn(&str) -> bool> Writer<'_, F> {
             let (mark, text) = self.chosen(&unit);
             let mut text = one_line(&text);
             // PDF headings keep their printed number; LaTeX numbers sections itself.
-            if self.doc.source.kind != SourceKind::ArxivLatex {
+            if matches!(
+                self.doc.source.kind,
+                SourceKind::PdfBasic | SourceKind::PdfFull
+            ) {
                 text = strip_number(&text).to_owned();
             }
             let mut lines = mark.map(|m| format!("{m}\n")).unwrap_or_default();

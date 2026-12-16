@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::Context;
+use paperz_core::academic::AcademicClient;
 use paperz_core::arxiv::ArxivClient;
 use paperz_core::library::Library;
 use paperz_llm::log::may_log;
@@ -32,7 +33,13 @@ async fn open(dir: &Path) -> anyhow::Result<Library> {
 
 async fn serve(dir: &Path, pdf_parser: Option<PathBuf>) -> anyhow::Result<()> {
     let keys: Arc<dyn KeyStore> = Arc::new(Keychain);
-    let server = PaperzServer::new(open(dir).await?, ArxivClient::new()?, keys, pdf_parser);
+    let server = PaperzServer::new(
+        open(dir).await?,
+        ArxivClient::new()?,
+        AcademicClient::new()?,
+        keys,
+        pdf_parser,
+    );
     server.serve(stdio()).await?.waiting().await?;
     Ok(())
 }

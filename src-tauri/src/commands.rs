@@ -13,9 +13,12 @@ use paperz_core::search::{self, SearchResults};
 use paperz_core::translation::TranslationMode;
 use std::future::Future;
 
+use paperz_core::academic::AcademicError;
+use paperz_core::jats::JatsImportError;
 use paperz_llm::{LlmError, ModelRef, ProviderKind};
 use paperz_pipeline::arxiv::{ArxivImportError, import_arxiv as import_from_arxiv};
 use paperz_pipeline::config::{self, ConfigError, LlmSettings};
+use paperz_pipeline::doi::{DoiImportError, import_doi as import_from_doi};
 use paperz_pipeline::pdf::{
     PageProgress, PdfError, Sidecar, SidecarError, import_pdf as import_file,
 };
@@ -143,6 +146,65 @@ pub async fn import_arxiv(
             );
             Err(sidecar_message(e, not_set_up))
         }
+    }
+}
+
+/// Adds a paper named by DOI or PMCID: from PubMed Central as JATS XML, or from arXiv
+/// when OpenAlex knows a copy there. `on_progress` is as in [`import_arxiv`].
+///
+/// Errors the UI shows its own text for: `invalid_doi`, `doi_not_found`,
+/// `no_full_text:<url>` (the URL of an open copy, possibly empty), `service_unavailable:<name>`
+/// (a service answered with a server error; worth trying again later), `pdf_parser_missing`.
+#[tauri::command]
+pub async fn import_doi(
+    state: State<'_, AppState>,
+    id: String,
+    on_progress: Channel<PageProgress>,
+) -> Result<ImportSummary, String> {
+    let id = id.trim();
+    if id.is_empty() {
+        return Err("empty_id".to_owned());
+    }
+    let _one_at_a_time = state.writing.lock().await;
+    let progress = |p: PageProgress| {
+        let _ = on_progress.send(p);
+    };
+    let imported = import_from_doi(
+        &state.library,
+        &state.arxiv,
+        &state.academic,
+        id,
+        || start_sidecar(&state),
+        progress,
+    )
+    .await;
+    match imported {
+        Ok(paper) => Ok(ImportSummary::of_doi(&paper)),
+        Err(e) => Err(doi_error(e)),
+    }
+}
+
+fn doi_error(error: DoiImportError) -> String {
+    match error {
+        DoiImportError::Academic(AcademicError::InvalidId(_)) => "invalid_doi".to_owned(),
+        DoiImportError::Academic(AcademicError::NotFound { .. })
+        | DoiImportError::Jats(JatsImportError::Academic(AcademicError::NotFound { .. })) => {
+            "doi_not_found".to_owned()
+        }
+        DoiImportError::Academic(AcademicError::Http { service, status })
+        | DoiImportError::Jats(JatsImportError::Academic(AcademicError::Http {
+            service,
+            status,
+        })) if status >= 500 => {
+            format!("service_unavailable:{service}")
+        }
+        DoiImportError::NoOpenFullText { open_url, .. } => {
+            format!("no_full_text:{}", open_url.unwrap_or_default())
+        }
+        DoiImportError::Arxiv(ArxivImportError::Pdf(PdfError::Sidecar(SidecarError::NotSetUp))) => {
+            "pdf_parser_missing".to_owned()
+        }
+        other => message(other),
     }
 }
 

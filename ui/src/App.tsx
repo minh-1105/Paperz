@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import {
   deleteApiKey,
   importArxiv,
+  importDoi,
   importPdf,
   llmSettings,
   setApiKey,
@@ -817,7 +818,7 @@ export function App() {
           )}
           {reading && adding && (
             <AddPaper
-              importers={{ arxiv: importArxiv, pdf: importPdf, pickPdf }}
+              importers={{ arxiv: importArxiv, doi: importDoi, pdf: importPdf, pickPdf }}
               onImported={imported}
               onOpen={openPaper}
             />

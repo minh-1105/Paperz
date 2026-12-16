@@ -1,0 +1,977 @@
+---
+source: crates/core/tests/jats.rs
+expression: doc
+---
+{
+  "schema_version": 2,
+  "doc_id": "sha256:test",
+  "source": {
+    "kind": "jats",
+    "ref": "PMC13624498"
+  },
+  "title": "Surveillance-Driven Machine Learning for Prediction of Antimicrobial Susceptibility: An Explainable Modeling Framework using the Pfizer ATLAS Dataset (2004 - 2023)",
+  "authors": [
+    "Raphael Mutua",
+    "David Gichohi",
+    "Samuel K. Ndegwa",
+    "Rahma O. Golicha",
+    "Frida Njeru",
+    "Benson Kituku"
+  ],
+  "sections": [
+    {
+      "id": "s1",
+      "heading": "Abstract",
+      "level": 1,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s1.b1",
+          "text": "⟦F1⟧Background⟦/F1⟧ Antimicrobial resistance (AMR) is currently a major global health problem, with Sub-Saharan Africa bearing the brunt of the burden. This heavy burden of AMR is mainly due to poor diagnostic infrastructure and limited Antimicrobial Stewardship (AMS) programs. Timely pathogen detection and Antimicrobial Susceptibility Testing (AST) are crucial for improving patient health outcomes. Conventional culture-based AST methods take 48–72 hours, raising the need for immediate empirical antibiotic therapy. This calls for the development of rapid and easy-to-use techniques for AMR prediction and monitoring for routine and epidemiological surveillance."
+        },
+        {
+          "type": "paragraph",
+          "id": "s1.b2",
+          "text": "⟦F1⟧Methods⟦/F1⟧ We developed surveillance-driven Machine Learning (ML) models using the Pfizer Antimicrobial Testing Leadership and Surveillance (ATLAS) dataset (2004–2023). The study integrated a rule-based Minimum Inhibitory Concentration (MIC) interpretive tool with antibiotic-specific predictive models. It also incorporated an interactive dashboard for data visualization and decision support. Model performance was evaluated using training and testing accuracy, alongside robustness assessments."
+        },
+        {
+          "type": "paragraph",
+          "id": "s1.b3",
+          "text": "⟦F1⟧Results⟦/F1⟧ The predictive models demonstrated testing accuracies ranging between 57% and 88% across antibiotics. Bacterial families and species were the best predictors of antibiotic susceptibility, with geographic location, specimen source, and clinical specialty also contributing significantly. In contrast, demographic variables showed comparatively lower predictive value."
+        },
+        {
+          "type": "paragraph",
+          "id": "s1.b4",
+          "text": "⟦F1⟧Conclusion⟦/F1⟧ Routinely collected AMR surveillance data can be leveraged to develop interpretive and scalable predictive models. Such models are more compatible with existing surveillance infrastructure and may be integrated into clinical workflows with relatively minimal additional resource requirements."
+        },
+        {
+          "type": "paragraph",
+          "id": "s1.b5",
+          "text": "Keywords: Antimicrobial Resistance; Machine Learning; AMR Surveillance; Predictive Modelling; Antimicrobial Susceptibility"
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "heading": "Introduction",
+      "level": 1,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s2.b1",
+          "text": "Antimicrobial Resistance (AMR) has emerged as one of the defining public health challenges of the twenty-first century ⟦C1⟧. According to the Global Burden of Disease, bacterial AMR was associated with 4.95 million global deaths in 2019, with 1.27 million deaths being directly attributable to resistant infections ⟦C2⟧. This presents a significant global health challenge, with Sub-Saharan Africa bearing a disproportionate burden ⟦C3⟧. These findings highlight the urgent need for improved surveillance, diagnostics, and stewardship strategies capable of mitigating the spread of resistant pathogens ⟦C4⟧."
+        },
+        {
+          "type": "paragraph",
+          "id": "s2.b2",
+          "text": "Timely pathogen detection and Antimicrobial Susceptibility Testing (AST) are central to effective therapy. Conventional culture-based AST methods typically require 48–72 hours, during which empirical antibiotic therapy is initiated ⟦C5⟧. During this interval, clinicians must initiate empirical antibiotic therapy, often relying on broad-spectrum agents to ensure adequate coverage. In many Low- and Middle-Income Countries (LMICs), where diagnostic infrastructure and Antimicrobial Stewardship (AMS) programs may be limited, empirical prescribing often involves broad-spectrum agents, contributing to resistance selection ⟦C6⟧."
+        },
+        {
+          "type": "paragraph",
+          "id": "s2.b3",
+          "text": "Beyond its clinical consequences, delayed susceptibility results also have economic implications. Empirical broad-spectrum therapy is associated with increased drug expenditure, prolonged hospital stays, and a higher risk of treatment failure or complications requiring additional interventions ⟦C2⟧. These downstream effects collectively impose substantial costs on already constrained healthcare systems, particularly in LMICs ⟦C7⟧."
+        },
+        {
+          "type": "paragraph",
+          "id": "s2.b4",
+          "text": "Global surveillance platforms have been established to monitor emerging resistance patterns and guide public health ⟦C8⟧. Platforms such as the World Health Organization Global Antimicrobial Resistance Surveillance System (GLASS) compile susceptibility data from participating laboratories across multiple regions ⟦C9⟧. These datasets provide valuable epidemiological insights into the geographic distribution of resistance across pathogens and antimicrobial agents. However, surveillance datasets are often analyzed descriptively rather than being used as predictive tools capable of informing clinical decision-making."
+        },
+        {
+          "type": "paragraph",
+          "id": "s2.b5",
+          "text": "Recent advances in Machine Learning (ML) have demonstrated substantial potential for predicting antimicrobial resistance phenotypes ⟦C10⟧. Many ML approaches rely on genomic sequencing data, which can capture genetic determinants of resistance with a high predictive accuracy ⟦C11⟧. However, genomic prediction frameworks require specialized sequencing infrastructure, bioinformatics expertise, and significant computational resources. These requirements limit their scalability in many LMIC contexts where genomic sequencing capacity remains unevenly distributed ⟦C12⟧."
+        },
+        {
+          "type": "paragraph",
+          "id": "s2.b6",
+          "text": "Consequently, there is growing interest in alternative modeling approaches that leverage routinely collected surveillance metadata rather than genomic features ⟦C13⟧. Epidemiological variables such as pathogen species, geographic locations, specimen source, and temporal trends may capture underlying resistance ecology and therefore provide useful predictive signals. Models based on these variables may be more readily deployable in routine clinical settings, particularly in resource-constrained environments where microbiological and epidemiological data are available but genomic sequencing is not."
+        },
+        {
+          "type": "paragraph",
+          "id": "s2.b7",
+          "text": "The Pfizer Antimicrobial Testing Leadership and Surveillance (ATLAS) program provides one of the most comprehensive global datasets for AMR surveillance. The ATLAS database compiles standardized susceptibility testing data from participating laboratories worldwide and spans more than two decades of resistance monitoring ⟦C14⟧. The dataset includes Minimum Inhibitory Concentration (MIC) measurements, susceptibility interpretations, pathogen identification, specimen type, and country, making it very suitable for data-driven modeling approaches."
+        },
+        {
+          "type": "paragraph",
+          "id": "s2.b8",
+          "text": "In addition to its breadth of coverage, the longitudinal nature of the ATLAS dataset offers an opportunity to explore temporal dynamics of resistance and to develop predictive frameworks that account for evolving epidemiological patterns. Such analyses can support both clinical decision-making and broader public health planning by identifying emerging resistance trends and informing stewardship interventions."
+        },
+        {
+          "type": "paragraph",
+          "id": "s2.b9",
+          "text": "Despite the availability of extensive global surveillance datasets, relatively few studies have explored their potential for predictive modeling of antimicrobial susceptibility. This represents a critical opportunity to enhance the practical utility of surveillance systems."
+        },
+        {
+          "type": "paragraph",
+          "id": "s2.b10",
+          "text": "To address these challenges, this study integrates interpretive breakpoint translation with antibiotic-specific ML prediction using ATLAS data within a One Health-informed stewardship framework."
+        },
+        {
+          "type": "paragraph",
+          "id": "s2.b11",
+          "text": "This study specifically aimed to;"
+        },
+        {
+          "type": "paragraph",
+          "id": "s2.b12",
+          "text": "1. Develop a rule-based MIC interpretive engine capable of translating raw MIC measurements into standardized susceptibility categories based on established clinical breakpoints."
+        },
+        {
+          "type": "paragraph",
+          "id": "s2.b13",
+          "text": "2. Train antibiotic-specific ML models to predict susceptibility using structured surveillance metadata."
+        },
+        {
+          "type": "paragraph",
+          "id": "s2.b14",
+          "text": "3. Evaluate model performance using robust statistical metrics, including Area Under the Receiver Operating Characteristic Curve (AUROC), accuracy, precision, and recall."
+        },
+        {
+          "type": "paragraph",
+          "id": "s2.b15",
+          "text": "4. Apply SHapley Additive exPlanations (SHAP) methods to assess model interpretability and identify key predictors influencing resistance predictions."
+        },
+        {
+          "type": "paragraph",
+          "id": "s2.b16",
+          "text": "5. Provide open-source, reproducible tools that can support AMS and surveillance initiatives."
+        },
+        {
+          "type": "paragraph",
+          "id": "s2.b17",
+          "text": "By combining interpretive algorithms with explainable machine learning tools, this work aims to demonstrate how routinely collected surveillance data can be transformed into decision-support tools capable of informing empirical antibiotic prescribing, improving surveillance analytics, and strengthening AMS strategies in resource-limited settings."
+        }
+      ]
+    },
+    {
+      "id": "s3",
+      "heading": "Methods",
+      "level": 1,
+      "blocks": []
+    },
+    {
+      "id": "s4",
+      "heading": "Study design and data source",
+      "level": 2,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s4.b1",
+          "text": "This study was designed as a retrospective secondary analysis of global antimicrobial resistance surveillance data derived from the Pfizer ATLAS program. The ATLAS database compiles standardized antimicrobial susceptibility testing results from participating laboratories across multiple continents, spanning the period 2004–2023."
+        },
+        {
+          "type": "paragraph",
+          "id": "s4.b2",
+          "text": "The dataset includes organism-level MIC measurements, interpreted susceptibility classifications, patient demographic characteristics, clinical source information, and geographic identifiers. This data is integrated using standardized laboratory methodologies and centralized quality control procedures, aligned with Clinical and Laboratory Standards Institute (CLSI) or European Committee on Antimicrobial Susceptibility Testing (EUCAST) guidelines, enabling cross-site comparability of susceptibility results."
+        },
+        {
+          "type": "paragraph",
+          "id": "s4.b3",
+          "text": "For the predictive modeling component, we intentionally restricted analyses to African isolates collected between 2019 and 2023. Resistance patterns exhibit substantial geographic heterogeneity and may evolve rapidly over time. Limiting the dataset to recent isolates from a specific region improves the contextual relevance and reduces the influence of historical resistance dynamics that may no longer reflect current epidemiological conditions."
+        },
+        {
+          "type": "paragraph",
+          "id": "s4.b4",
+          "text": "Focusing on recent African data also aligns with the broader objective of developing predictive tools that are applicable within LMIC contexts. The epidemiology of AMR differs significantly between regions due to variations in antibiotic use patterns, healthcare infrastructure, infection prevention practices, and regulatory environments. Models trained on globally aggregated datasets may therefore perform poorly when applied to specific regional contexts. By restricting training data to African isolates, this study aimed to enhance the external validity of predictions for stewardship applications in Sub-Saharan Africa (SSA)."
+        },
+        {
+          "type": "paragraph",
+          "id": "s4.b5",
+          "text": "All analyses were conducted using Python (v3.10) within a reproducible computational environment. The modeling workflow incorporated standard data preprocessing steps, including missing-value handling, categorical feature encoding, and normalization where appropriate. Feature engineering was performed to transform raw surveillance variables into structured predictors suitable for machine learning algorithms. Model development and evaluation were conducted using the Extreme Gradient Boosting (XGBoost)."
+        },
+        {
+          "type": "paragraph",
+          "id": "s4.b6",
+          "text": "To ensure reproducibility, the computational environment was containerized, and all analyses were version-controlled using Git. This was done to facilitate independent verification of the modeling workflow and support transparent reporting of the procedures."
+        }
+      ]
+    },
+    {
+      "id": "s5",
+      "heading": "Data preprocessing and inclusion criteria",
+      "level": 2,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s5.b1",
+          "text": "The Pfizer Atlas antibiotics dataset had data collected between 2004 and 2023 across 83 countries in the world. It comprised over 960,000 bacterial isolates."
+        },
+        {
+          "type": "paragraph",
+          "id": "s5.b2",
+          "text": "To develop a predictive model, we used a subset of this dataset. The subset was extracted based on temporal and geographic relevance to ensure contextual applicability. We focused on isolates between 2019 and 2023 from African countries."
+        },
+        {
+          "type": "paragraph",
+          "id": "s5.b3",
+          "text": "In data processing, we first excluded records with missing and inconsistent entries. To ensure compatibility with machine learning algorithms, we standardized and encoded categorical variables. We retained MIC values for the interpretive model for susceptibility categories: Susceptible, Intermediate, and Resistant."
+        },
+        {
+          "type": "paragraph",
+          "id": "s5.b4",
+          "text": "The inclusion criteria for the antibiotics in the model were based on sufficient susceptible instances in the dataset. This was to ensure our model remains stable. This resulted in the inclusion of commonly used and clinically relevant antibiotics such as Gentamicin, Amikacin, Imipenem, and Ceftazidime, among others."
+        }
+      ]
+    },
+    {
+      "id": "s6",
+      "heading": "Development of an interactive dashboard",
+      "level": 2,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s6.b1",
+          "text": "We developed an integrated, web-based interactive dashboard for the analysis, model output, and visualization of AMR resistance trends (Figure 1). The dashboard enabled users to:"
+        },
+        {
+          "type": "paragraph",
+          "id": "s6.b2",
+          "text": "1. Explore AMR trends across countries, organisms and antibiotics"
+        },
+        {
+          "type": "paragraph",
+          "id": "s6.b3",
+          "text": "2. Interact with an interpretive model that translates MIC values into clinical susceptibility categories based on organism, specimen source, and antibiotic class (Figure 2)."
+        },
+        {
+          "type": "paragraph",
+          "id": "s6.b4",
+          "text": "3. Engage with a predictive model to identify the most effective antibiotic based on patient and isolate’s characteristics, including species, family, country, gender, age group, clinical specialty, and specimen source (Figure 3)."
+        },
+        {
+          "type": "figure",
+          "id": "s6.b5",
+          "caption": "Interactive dashboard for AMR surveillance and prediction. The interface allows users to explore AMR trends across countries, organisms, and antibiotics through dynamic filtering and visualization tools.",
+          "asset": "wellcomeopenres-11-29157-g0000.webp"
+        },
+        {
+          "type": "figure",
+          "id": "s6.b6",
+          "caption": "Rule-based MIC interpretive tool for susceptibility classification. The tool converts MIC values into standardized susceptibility categories based on organism, specimen source, and antibiotic class.",
+          "asset": "wellcomeopenres-11-29157-g0001.webp"
+        },
+        {
+          "type": "figure",
+          "id": "s6.b7",
+          "caption": "Machine learning model for antimicrobial susceptibility prediction. The model generates probabilistic predictions of antibiotic effectiveness based on epidemiological and clinical input variables.",
+          "asset": "wellcomeopenres-11-29157-g0002.webp"
+        },
+        {
+          "type": "paragraph",
+          "id": "s6.b8",
+          "text": "The dashboard served as a central interface for surveillance-driven decision-making, enabling clinicians, researchers, and policymakers to derive actionable insights from complex AMR datasets."
+        }
+      ]
+    },
+    {
+      "id": "s7",
+      "heading": "Development of the interpretive tool",
+      "level": 2,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s7.b1",
+          "text": "The interpretive tool (Figure 2) was developed as a rule-based system to translate MMIC values into clinical susceptibility categories (Susceptible (S), Intermediate (I) and Resistant (R)) based on the organism, sample source, and antibiotic class."
+        },
+        {
+          "type": "paragraph",
+          "id": "s7.b2",
+          "text": "The interpretive rules were derived from the dataset by mapping MIC thresholds to susceptibility outcomes based on organism type, antibiotic class, and specimen source. These rules were encoded into structured JavaScript Object Notation (JSON) format and implemented using Python."
+        },
+        {
+          "type": "paragraph",
+          "id": "s7.b3",
+          "text": "Integrated within the dashboard, the tool guided the user through a structured interpretation workflow. Upon entry of the organism name, the system dynamically displayed a list of antibiotics recommended for that organism in accordance with Clinical and Laboratory Standards Institute (CLSI) guidelines. Users then input the corresponding MIC values, after which the system automatically generated susceptibility interpretations for the selected antibiotics. This streamlined process supported standardized, accurate, and rapid clinical decision-making."
+        }
+      ]
+    },
+    {
+      "id": "s8",
+      "heading": "Machine learning model development",
+      "level": 2,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s8.b1",
+          "text": "We developed and trained seven antibiotic-specific models (Figure 3) using the XGBoost ensemble algorithm, focusing on antibiotics with the highest proportion of susceptible cases: Gentamicin, Ceftazidime-avibactam, Amikacin, Imipenem, Piperacillin-tazobactam, Ceftolozane-tazobactam, and Ceftazidime. The input features included bacterial species, family, country, gender, age group, and specimen source, among others."
+        },
+        {
+          "type": "paragraph",
+          "id": "s8.b2",
+          "text": "Pre-modeling exploratory analyses identified key resistant species and country-level variability in resistance patterns. Hyperparameter tuning was performed to optimize the model performance. Model evaluation metrics considered both training and testing accuracy; however, class imbalance (S/I/R) affected generalization performance, especially for underrepresented classes."
+        }
+      ]
+    },
+    {
+      "id": "s9",
+      "heading": "Model evaluation and statistical analysis",
+      "level": 2,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s9.b1",
+          "text": "The primary evaluation metrics were model accuracy, training accuracy, and test accuracy. Accuracy was defined as the proportion of correctly classified instances across susceptibility categories."
+        },
+        {
+          "type": "paragraph",
+          "id": "s9.b2",
+          "text": "In addition, model performance was assessed using precision, recall, and AUROC to provide a more comprehensive evaluation across classification thresholds."
+        },
+        {
+          "type": "paragraph",
+          "id": "s9.b3",
+          "text": "Model robustness was assessed using comparative performance across antibiotics, sensitivity to class distribution, and consistency between training and testing results."
+        },
+        {
+          "type": "paragraph",
+          "id": "s9.b4",
+          "text": "Class imbalance across susceptibility categories was explicitly considered when interpreting performance metrics, particularly for underrepresented classes."
+        }
+      ]
+    },
+    {
+      "id": "s10",
+      "heading": "Results",
+      "level": 1,
+      "blocks": []
+    },
+    {
+      "id": "s11",
+      "heading": "Dataset characteristics",
+      "level": 2,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s11.b1",
+          "text": "The dataset is one of the most comprehensive global AMR repositories, with isolates spanning multiple continents and years. It included diverse bacterial species and antibiotic susceptibility profiles, with variability across countries and specimen sources."
+        },
+        {
+          "type": "paragraph",
+          "id": "s11.b2",
+          "text": "It was highly imbalanced, where susceptible isolates had higher proportions than intermediate and resistant categories."
+        }
+      ]
+    },
+    {
+      "id": "s12",
+      "heading": "Model performance",
+      "level": 2,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s12.b1",
+          "text": "The predictive models demonstrated variable performance across antibiotics, reflecting differences in data distribution and complexity of resistance patterns. Testing accuracies ranged from 57% to 88%. The training and testing accuracies of the models are shown in Table 1."
+        },
+        {
+          "type": "table",
+          "id": "s12.b2",
+          "markdown": "| Model | Susceptible instances | Training accuracy | Testing accuracy |\n|---|---|---|---|\n| Tigecycline_XGB | 9890 | 95% | 88% |\n| Meropenem_I | 8036 | 83% | 71% |\n| Levofloxacin_I | 7720 | 70% | 58% |\n| Ceftazidime avibactam_I | 7394 | 86% | 76% |\n| Amikacin_I | 7339 | 76% | 57% |\n| Imipenem_I | 6787 | 78% | 64% |\n| Piperacillin tazobactam_I | 6101 | 73% | 62% |\n| Gentamicin_I | 6080 | 79% | 65% |\n| Ceftolozane tazobactam_I | 5522 | 83% | 62% |\n| Ceftazidime_I | 5211 | 74% | 62% |",
+          "caption": "Performance metrics of antibiotic-specific machine learning models."
+        }
+      ]
+    },
+    {
+      "id": "s13",
+      "heading": "Model interpretability using SHapley Additive exPlanations (SHAP)",
+      "level": 2,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s13.b1",
+          "text": "To enhance the transparency and interpretability of the machine learning models, SHAP was employed to quantify feature contributions to model predictions."
+        },
+        {
+          "type": "paragraph",
+          "id": "s13.b2",
+          "text": "SHAP analysis revealed that:"
+        },
+        {
+          "type": "paragraph",
+          "id": "s13.b3",
+          "text": "1. Bacterial species and family were the most influential predictors of antibiotic susceptibility."
+        },
+        {
+          "type": "paragraph",
+          "id": "s13.b4",
+          "text": "2. Geographic location (country) significantly influenced resistance patterns, reflecting regional variability."
+        },
+        {
+          "type": "paragraph",
+          "id": "s13.b5",
+          "text": "3. Specimen source and clinical specialty contributed to prediction outcomes, indicating context-specific resistance trends."
+        },
+        {
+          "type": "paragraph",
+          "id": "s13.b6",
+          "text": "4. Demographic factors such as age group and gender had a relatively lower but still notable influence."
+        },
+        {
+          "type": "paragraph",
+          "id": "s13.b7",
+          "text": "This interpretability framework strengthens the applicability of the model in real-world clinical and surveillance settings."
+        }
+      ]
+    },
+    {
+      "id": "s14",
+      "heading": "Conceptual framework for surveillance-driven prediction",
+      "level": 2,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s14.b1",
+          "text": "The study proposes a surveillance-driven prediction framework that integrates retrospective AMR data, machine learning models, and interactive visualization tools into a unified decision-support system."
+        },
+        {
+          "type": "paragraph",
+          "id": "s14.b2",
+          "text": "The framework is structured into four layers: data, processing, modeling, and application."
+        },
+        {
+          "type": "paragraph",
+          "id": "s14.b3",
+          "text": "1. Data Layer—Large-scale AMR datasets are collected from multiple sources, including clinical laboratories, surveillance networks, and public repositories."
+        },
+        {
+          "type": "paragraph",
+          "id": "s14.b4",
+          "text": "2. Processing Layer—The collected data undergoes cleaning, filtering, and feature engineering to ensure quality and suitability for modeling."
+        },
+        {
+          "type": "paragraph",
+          "id": "s14.b5",
+          "text": "3. Modeling Layer—Both interpretive and predictive models are developed."
+        },
+        {
+          "type": "paragraph",
+          "id": "s14.b6",
+          "text": "4. Application Layer—The processed data and model outputs are delivered through an interactive dashboard, enabling clinicians, researchers, and policymakers to access actionable insights in real-time."
+        },
+        {
+          "type": "paragraph",
+          "id": "s14.b7",
+          "text": "This layered framework facilitates evidence-based decision-making across clinical and public health settings."
+        }
+      ]
+    },
+    {
+      "id": "s15",
+      "heading": "Discussion",
+      "level": 1,
+      "blocks": []
+    },
+    {
+      "id": "s16",
+      "heading": "Principal findings",
+      "level": 2,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s16.b1",
+          "text": "This study demonstrates that routinely collected AMR surveillance data can be leveraged to build both interpretive and predictive tools that are potentially deployable in resource-limited settings. Unlike genomic machine-learning models that require sequencing infrastructure, the approach presented here operates on epidemiological metadata derived from routine surveillance systems, enhancing scalability and practical applicability."
+        },
+        {
+          "type": "paragraph",
+          "id": "s16.b2",
+          "text": "The dual-model approach developed in this study addresses two complementary challenges in AMS."
+        },
+        {
+          "type": "paragraph",
+          "id": "s16.b3",
+          "text": "First, the MIC interpretation engine provides a systematic method for translating raw laboratory measurements into standardized susceptibility categories. Such tools, based on current guidelines, can help harmonize susceptibility interpretation across datasets and support automated data processing in surveillance pipelines."
+        },
+        {
+          "type": "paragraph",
+          "id": "s16.b4",
+          "text": "Second, the machine learning prediction models generate probabilistic estimates of antimicrobial susceptibility before laboratory confirmation. These predictions could potentially inform empirical prescribing decisions during the period between specimen collection and the availability of AST results."
+        },
+        {
+          "type": "paragraph",
+          "id": "s16.b5",
+          "text": "Importantly, the integration of explainable machine learning methods provides transparency regarding the variables driving model predictions. This feature is particularly important in a clinical decision-support context, where interpretability is necessary to foster trust among clinicians and policymakers."
+        }
+      ]
+    },
+    {
+      "id": "s17",
+      "heading": "Comparison with existing literature",
+      "level": 2,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s17.b1",
+          "text": "Previous studies have demonstrated the potential of machine learning approaches for predicting AMR using genomic features such as k-mer frequencies and resistance gene profiles ⟦C11⟧. These models often achieve high predictive performance because they directly capture genetic determinants of resistance mechanisms."
+        },
+        {
+          "type": "paragraph",
+          "id": "s17.b2",
+          "text": "However, genomic approaches also present significant implementation challenges. Whole-genome sequencing requires specialized laboratory equipment, bioinformatics expertise, and computational infrastructure that may not be readily available in many healthcare settings, particularly in LMICs ⟦C15⟧."
+        },
+        {
+          "type": "paragraph",
+          "id": "s17.b3",
+          "text": "In contrast, models based on surveillance metadata can be developed using routinely collected clinical and epidemiological information. Such models are therefore more compatible with existing surveillance infrastructure and may be integrated into clinical workflows with relatively minimal additional resource requirements."
+        },
+        {
+          "type": "paragraph",
+          "id": "s17.b4",
+          "text": "Recent work has begun exploring this paradigm, demonstrating that epidemiological predictors such as geographic location, pathogen species, and specimen source can provide meaningful predictive signals for resistance phenotypes ⟦C13⟧. This study contributes to this emerging literature by applying these principles to a large global dataset and focusing specifically on the African context."
+        }
+      ]
+    },
+    {
+      "id": "s18",
+      "heading": "Biological and epidemiological implications",
+      "level": 2,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s18.b1",
+          "text": "The prominence of geographic location and pathogen species as important predictors in SHAP analyses highlights the spatial and ecological heterogeneity of AMR."
+        },
+        {
+          "type": "paragraph",
+          "id": "s18.b2",
+          "text": "Resistance patterns are shaped by multiple interacting factors, including local antibiotic consumption practices, infection prevention policies, environmental reservoirs of resistance genes, and patterns of healthcare utilization ⟦C16⟧. As a result, the prevalence of resistance may vary substantially even between neighboring countries or healthcare systems ⟦C17⟧."
+        },
+        {
+          "type": "paragraph",
+          "id": "s18.b3",
+          "text": "The strong influence of geographic variables observed in this study underscores the importance of context-specific surveillance and modeling. Predictive tools that fail to account for regional variation may produce misleading estimates of susceptibility and could inadvertently contribute to inappropriate prescribing decisions."
+        },
+        {
+          "type": "paragraph",
+          "id": "s18.b4",
+          "text": "The comparatively lower predictive performance observed for fluoroquinolone resistance may reflect the complex genetic mechanisms underlying resistance to this class of antibiotics. Fluoroquinolone resistance can arise through multiple pathways, including chromosomal mutations in target genes and plasmid-mediated resistance determinants. These mechanisms may spread rapidly across bacterial populations, leading to dynamic resistance patterns that are difficult to capture using static surveillance features."
+        },
+        {
+          "type": "paragraph",
+          "id": "s18.b5",
+          "text": "Future modeling approaches may therefore benefit from incorporating temporal variables or time-series frameworks capable of capturing evolving resistance trends."
+        }
+      ]
+    },
+    {
+      "id": "s19",
+      "heading": "Public health and policy implications",
+      "level": 2,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s19.b1",
+          "text": "Predictive AMR models derived from surveillance data have several potential applications in public health and AMS."
+        },
+        {
+          "type": "paragraph",
+          "id": "s19.b2",
+          "text": "First, they may support empirical antibiotic selection in clinical settings where laboratory results are not immediately available. Even modest improvements in the accuracy of empirical prescribing could reduce inappropriate use of broad-spectrum antibiotics and the emergence of resistance ⟦C18⟧."
+        },
+        {
+          "type": "paragraph",
+          "id": "s19.b3",
+          "text": "Second, predictive models can enhance the national surveillance systems by identifying the emerging resistance trends and forecasting future resistance patterns. Such insights could inform resource allocation, design of AMS programs, and infection prevention strategies."
+        },
+        {
+          "type": "paragraph",
+          "id": "s19.b4",
+          "text": "Third, these models may support pharmaceutical research and development by identifying geographic regions where resistance to specific antibiotics is increasing, thereby guiding clinical trial site selection and prioritization of novel antimicrobial agents."
+        },
+        {
+          "type": "paragraph",
+          "id": "s19.b5",
+          "text": "From a health-economic perspective, predictive AMR models may also contribute to cost-effective healthcare delivery. The earlier identification of likely effective therapies could reduce unnecessary antibiotic use, shorten hospital stays, and decrease the incidence of treatment failures requiring costly second-line therapies. Integrating predictive analytics into stewardship programs may therefore yield both clinical and economic benefits."
+        },
+        {
+          "type": "paragraph",
+          "id": "s19.b6",
+          "text": "At the policy level, the integration of machine learning-based predictive tools into national AMR surveillance frameworks could strengthen evidence-based decision-making. Governments and global health organizations are increasingly emphasizing data-driven approaches to combat AMR. The development of scalable predictive models based on existing surveillance infrastructure represents a practical step towards operationalizing this vision."
+        }
+      ]
+    },
+    {
+      "id": "s20",
+      "heading": "Limitations",
+      "level": 1,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s20.b1",
+          "text": "Several limitations should be considered when interpreting the findings of this study."
+        },
+        {
+          "type": "paragraph",
+          "id": "s20.b2",
+          "text": "First, the dataset is derived from surveillance systems rather than population-based sampling, which may introduce selection bias towards tertiary care centers and urban healthcare facilities."
+        },
+        {
+          "type": "paragraph",
+          "id": "s20.b3",
+          "text": "Second, class imbalance within susceptibility categories may inflate apparent performance metrics, particularly when resistant isolates represent a minority of observations."
+        },
+        {
+          "type": "paragraph",
+          "id": "s20.b4",
+          "text": "Third, the dataset lacks detailed patient-level clinical information such as prior antibiotic exposure, comorbidities, hospitalization history, and treatment outcomes. The absence of these variables limits the ability of the models to generate individualized predictions."
+        },
+        {
+          "type": "paragraph",
+          "id": "s20.b5",
+          "text": "Finally, temporal drift in resistance patterns was not explicitly modeled in the current analysis. Resistance prevalence can change rapidly over time, and models trained on historical data may require periodic retraining to maintain predictive accuracy."
+        },
+        {
+          "type": "paragraph",
+          "id": "s20.b6",
+          "text": "Future research should therefore focus on prospective validation of predictive models within clinical workflows, integration of temporal modeling approaches, and incorporation of additional clinical variables that may improve predictive accuracy."
+        }
+      ]
+    },
+    {
+      "id": "s21",
+      "heading": "Conclusion",
+      "level": 1,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s21.b1",
+          "text": "AMR continues to threaten the effectiveness of modern antimicrobial therapy and represents a growing challenge for global health systems. Strengthening surveillance capacity and improving the timeliness of susceptibility information are therefore central to AMS and effective clinical decision-making. In this study, we explored the potential of leveraging global antimicrobial surveillance data to develop interpretable machine learning models capable of predicting antimicrobial susceptibility outcomes."
+        },
+        {
+          "type": "paragraph",
+          "id": "s21.b2",
+          "text": "By integrating a rule-based MIC interpretation tool with antibiotic-specific predictive modeling, our approach demonstrates how routinely collected surveillance data can be transformed into analytical tools that extend beyond traditional descriptive reporting. The results suggest that epidemiological and microbiological metadata contain meaningful predictive signals that can support probabilistic estimations of resistance patterns. Importantly, the use of explainable machine learning methods enabled the identification of key features influencing model predictions, enhancing transparency and interpretability."
+        },
+        {
+          "type": "paragraph",
+          "id": "s21.b3",
+          "text": "The findings also highlight the potential value of surveillance-driven predictive modeling within AMS frameworks. In settings where laboratory turnaround times remain prolonged or diagnostic infrastructure is limited, predictive insights derived from existing surveillance datasets may help support empirical prescribing decisions and guide stewardship interventions. Such approaches may be particularly relevant to LMICs where the burden of resistant infections is high but access to advanced genomic diagnostics remains limited."
+        },
+        {
+          "type": "paragraph",
+          "id": "s21.b4",
+          "text": "Beyond immediate clinical applications, the integration of predictive analytics with large-scale surveillance platforms may also contribute to improved resistance monitoring and policy planning. By identifying emerging resistance patterns and geographic heterogeneity in susceptibility trends, predictive models can support more responsive stewardship strategies and inform resource allocation for AMR control."
+        },
+        {
+          "type": "paragraph",
+          "id": "s21.b5",
+          "text": "Several challenges, however, remain. Including the need for external validation across independent surveillance datasets, incorporation of patient-level clinical variables, and exploration of temporal forecasting methods capable of capturing evolving resistance dynamics. Future work should also examine the integration of surveillance-based prediction tools within clinical decision support systems and national AMS programs."
+        },
+        {
+          "type": "paragraph",
+          "id": "s21.b6",
+          "text": "In conclusion, this study demonstrates that ML approaches applied to global antimicrobial surveillance datasets can generate interpretable predictions of antimicrobial susceptibility using routinely collected epidemiological data. This study illustrates how surveillance data may be leveraged to enhance AMS, strengthen resistance monitoring, and support evidence-based responses to the threat of AMR."
+        }
+      ]
+    },
+    {
+      "id": "s22",
+      "heading": "Mathematical scripts",
+      "level": 1,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s22.b1",
+          "text": "No explicit mathematical equations were used. All modeling was implemented using standard machine learning algorithms (XGBoost) in Python."
+        }
+      ]
+    },
+    {
+      "id": "s23",
+      "heading": "Ethics and consent",
+      "level": 1,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s23.b1",
+          "text": "Ethical approval and consent were not required. Ethical approval was not required for this study, as it used secondary, de-identified data from the Pfizer ATLAS database."
+        }
+      ]
+    },
+    {
+      "id": "s24",
+      "heading": "Data availability",
+      "level": 1,
+      "blocks": []
+    },
+    {
+      "id": "s25",
+      "heading": "Source data",
+      "level": 2,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s25.b1",
+          "text": "The antimicrobial susceptibility data used in this study were obtained from the Pfizer ATLAS program. Access to this dataset is available through the Vivli data sharing platform, subject to data access agreements, using the following information: Data contributor name: Pfizer (AMR); DOI: ⟦U1⟧; AMR ID: VIV00007930; and Dataset ID: ATLAS_Antibiotics."
+        },
+        {
+          "type": "paragraph",
+          "id": "s25.b2",
+          "text": "The interpretive model was trained using MIC breakpoints and guidelines in the 35th edition of the CLSI 2025 standards ⟦C19⟧."
+        }
+      ]
+    },
+    {
+      "id": "s26",
+      "heading": "Underlying data",
+      "level": 2,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s26.b1",
+          "text": "No new primary data were generated in this study."
+        }
+      ]
+    },
+    {
+      "id": "s27",
+      "heading": "Extended data",
+      "level": 2,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s27.b1",
+          "text": "No extended data are associated with this article."
+        }
+      ]
+    },
+    {
+      "id": "s28",
+      "heading": "Software availability",
+      "level": 1,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s28.b1",
+          "text": "Source code available from:"
+        },
+        {
+          "type": "paragraph",
+          "id": "s28.b2",
+          "text": "⟦U2⟧"
+        },
+        {
+          "type": "paragraph",
+          "id": "s28.b3",
+          "text": "⟦U3⟧"
+        },
+        {
+          "type": "paragraph",
+          "id": "s28.b4",
+          "text": "Archived software available from:"
+        },
+        {
+          "type": "paragraph",
+          "id": "s28.b5",
+          "text": "⟦U4⟧"
+        },
+        {
+          "type": "paragraph",
+          "id": "s28.b6",
+          "text": "⟦U5⟧"
+        },
+        {
+          "type": "paragraph",
+          "id": "s28.b7",
+          "text": "License:"
+        },
+        {
+          "type": "paragraph",
+          "id": "s28.b8",
+          "text": "MIT License."
+        },
+        {
+          "type": "paragraph",
+          "id": "s28.b9",
+          "text": "Software environment: Analysis and modeling were done using Python 3.10, XGBoost, and SHAP."
+        }
+      ]
+    }
+  ],
+  "placeholders": {
+    "C1": {
+      "kind": "citation",
+      "value": "\\cite{ref2}"
+    },
+    "C10": {
+      "kind": "citation",
+      "value": "\\cite{ref10}"
+    },
+    "C11": {
+      "kind": "citation",
+      "value": "\\cite{ref10,ref16}"
+    },
+    "C12": {
+      "kind": "citation",
+      "value": "\\cite{ref13,ref14}"
+    },
+    "C13": {
+      "kind": "citation",
+      "value": "\\cite{ref4}"
+    },
+    "C14": {
+      "kind": "citation",
+      "value": "\\cite{ref22}"
+    },
+    "C15": {
+      "kind": "citation",
+      "value": "\\cite{ref14}"
+    },
+    "C16": {
+      "kind": "citation",
+      "value": "\\cite{ref7,ref21}"
+    },
+    "C17": {
+      "kind": "citation",
+      "value": "\\cite{ref6}"
+    },
+    "C18": {
+      "kind": "citation",
+      "value": "\\cite{ref3}"
+    },
+    "C19": {
+      "kind": "citation",
+      "value": "\\cite{ref5}"
+    },
+    "C2": {
+      "kind": "citation",
+      "value": "\\cite{ref12}"
+    },
+    "C3": {
+      "kind": "citation",
+      "value": "\\cite{ref9}"
+    },
+    "C4": {
+      "kind": "citation",
+      "value": "\\cite{ref1}"
+    },
+    "C5": {
+      "kind": "citation",
+      "value": "\\cite{ref18}"
+    },
+    "C6": {
+      "kind": "citation",
+      "value": "\\cite{ref15}"
+    },
+    "C7": {
+      "kind": "citation",
+      "value": "\\cite{ref17}"
+    },
+    "C8": {
+      "kind": "citation",
+      "value": "\\cite{ref8}"
+    },
+    "C9": {
+      "kind": "citation",
+      "value": "\\cite{ref20}"
+    },
+    "F1": {
+      "kind": "format",
+      "value": "bold"
+    },
+    "U1": {
+      "kind": "url",
+      "value": "https://doi.org/10.25934/PR00007930"
+    },
+    "U2": {
+      "kind": "url",
+      "value": "https://github.com/davidgichohi/amr-predictor"
+    },
+    "U3": {
+      "kind": "url",
+      "value": "https://github.com/davidgichohi/AMR-MIC-1"
+    },
+    "U4": {
+      "kind": "url",
+      "value": "https://doi.org/10.5281/zenodo.19681458"
+    },
+    "U5": {
+      "kind": "url",
+      "value": "https://doi.org/10.5281/zenodo.19681397"
+    }
+  },
+  "references": [
+    {
+      "key": "ref1",
+      "text": "Ahmed R : Emerging Trends in Antimicrobial Resistance: A Global Review of Surveillance, Challenges, and Strategies. Premier J. Public Health. 2025. 10.70389/PJPH.100023"
+    },
+    {
+      "key": "ref2",
+      "text": "Baekkeskov E Pierre J : More than medicine: Antimicrobial resistance (AMR) as a social and political challenge that can be overcome. J. Eur. Publ. Policy. 2024;31(12):3941–3956. 10.1080/13501763.2024.2410919"
+    },
+    {
+      "key": "ref3",
+      "text": "Bassetti S Tschudin-Sutter S Egli A : Optimizing antibiotic therapies to reduce the risk of bacterial resistance. Eur. J. Intern. Med. 2022;99:7–12. 35074246 10.1016/j.ejim.2022.01.029"
+    },
+    {
+      "key": "ref4",
+      "text": "Chindelevitch L Jauneikaite E Wheeler NE : Applying data technologies to combat AMR: Current status, challenges, and opportunities on the way forward. (arXiv:2208.04683). arXiv. 2022. 10.48550/arXiv.2208.04683"
+    },
+    {
+      "key": "ref5",
+      "text": "Clinical and Laboratories Standards Institute: CLSI. Performance Standards for Antimicrobial Susceptibility Testing. 35th Ed. CLSI Supplement M100;2025. Scribd. Reference Source"
+    },
+    {
+      "key": "ref6",
+      "text": "Coque TM Cantón R Pérez-Cobas AE : Antimicrobial Resistance in the Global Health Network: Known Unknowns and Challenges for Efficient Responses in the 21st Century. Microorganisms. 2023;11(4). 37110473 10.3390/microorganisms11041050 PMC10144039"
+    },
+    {
+      "key": "ref7",
+      "text": "Hossain AKMZ Chowdhury AMMA : Understanding the Evolution and Transmission Dynamics of Antibiotic Resistance Genes: A Comprehensive Review. J. Basic Microbiol. 2024;64(10):e2400259. 10.1002/jobm.20240025939113256"
+    },
+    {
+      "key": "ref8",
+      "text": "Jia P Liu S Yang S : Innovations in Public Health Surveillance for Emerging Infections. Annu. Rev. Public Health. 2023;44:55–74. 10.1146/annurev-publhealth-051920-09314136626834"
+    },
+    {
+      "key": "ref9",
+      "text": "Kariuki S Kering K Wairimu C : Antimicrobial Resistance Rates and Surveillance in Sub-Saharan Africa: Where Are We Now? Infection and Drug Resistance. 2022;Volume 15:3589–3609. 35837538 10.2147/IDR.S342753 PMC9273632"
+    },
+    {
+      "key": "ref10",
+      "text": "Kim JI Maguire F Tsang KK : Machine Learning for Antimicrobial Resistance Prediction: Current Practice, Limitations, and Clinical Perspective. Clin. Microbiol. Rev. 2022;35(3):e0017921–e0017921. 35612324 10.1128/cmr.00179-21 PMC9491192"
+    },
+    {
+      "key": "ref22",
+      "text": "Leclerc QJ Naylor NR Aiken AM : Feasibility of informing syndrome-level empiric antibiotic recommendations using publicly available antibiotic resistance datasets. Wellcome Open Res.2020;4:140. 10.12688/wellcomeopenres.15477.2 PMC732772232656364"
+    },
+    {
+      "key": "ref12",
+      "text": "Lucidi C Di Gregorio V Ceccarelli G : A cost analysis of a broad-spectrum antibiotic therapy in the empirical treatment of health care-associated infections in cirrhotic patients. Clinicoecon. Outcomes Res. 2017;9:385–390. 28721080 10.2147/CEOR.S130725 PMC5498774"
+    },
+    {
+      "key": "ref13",
+      "text": "Murray CJL Ikuta KS Sharara F : Global burden of bacterial antimicrobial resistance in 2019: A systematic analysis. Lancet. 2022;399(10325):629–655. 35065702 10.1016/S0140-6736(21)02724-0 PMC8841637"
+    },
+    {
+      "key": "ref14",
+      "text": "Nkhono W Lieshout E van Calis J : Machine learning for predicting clinical outcomes of hospitalised children: A systematic review of applications in low- and middle-income countries. EClinicalMedicine. 2026;91:103743. 41567717 10.1016/j.eclinm.2025.103743 PMC12818084"
+    },
+    {
+      "key": "ref15",
+      "text": "Olorunkosebi MT Ebiala FI Alfred KA : Real-Time Genomic Surveillance for Multidrug-Resistant Pathogens in Low-Resource Settings: A Narrative Review of Challenges, Innovations, and Implementation Frameworks. J. Med. Health Res. 2025;10(2):461–474. 10.56557/jomahr/2025/v10i210043"
+    },
+    {
+      "key": "ref16",
+      "text": "Reali S Kwang YC Cho J-G : Factors influencing physicians’ antimicrobial prescribing decisions: A systematic review of qualitative studies. Br. J. Clin. Pharmacol. 2025;91(5):1330–1351. 40070317 10.1002/bcp.70011 PMC12035593"
+    },
+    {
+      "key": "ref17",
+      "text": "Ren Y Chakraborty T Doijad S : Prediction of antimicrobial resistance based on whole-genome sequencing and machine learning. Bioinformatics. 2022;38(2):325–334. 34613360 10.1093/bioinformatics/btab681 PMC8722762"
+    },
+    {
+      "key": "ref18",
+      "text": "Sulis G Sayood S Gandra S : Antimicrobial resistance in low- and middle-income countries: Current status and future directions. Expert Rev. Anti-Infect. Ther. 2022;20(2):147–160. 34225545 10.1080/14787210.2021.1951705"
+    },
+    {
+      "key": "ref19",
+      "text": "Syal K Mo M Yu H : Current and emerging techniques for antibiotic susceptibility tests. Theranostics. 2017;7(7):1795–1805. 28638468 10.7150/thno.19217 PMC5479269"
+    },
+    {
+      "key": "ref20",
+      "text": "WHO: GLASS manual for antimicrobial resistance surveillance in common bacteria causing human infection. World Health Organization;2023."
+    },
+    {
+      "key": "ref21",
+      "text": "Ye Z Li M Jing Y : What Are the Drivers Triggering Antimicrobial Resistance Emergence and Spread? Outlook from a One Health Perspective. Antibiotics. 2025;14(6). 40558133 10.3390/antibiotics14060543 PMC12189934"
+    }
+  ]
+}

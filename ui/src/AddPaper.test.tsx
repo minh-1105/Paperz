@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import "./i18n";
-import { AddPaper, type Importers } from "./AddPaper";
+import { AddPaper, isDoiOrPmcid, type Importers } from "./AddPaper";
 import type { ImportSummary, PageProgress } from "./api/generated";
 
 const summary: ImportSummary = {
@@ -17,6 +17,7 @@ const summary: ImportSummary = {
 function importers(overrides: Partial<Importers>): Importers {
   return {
     arxiv: () => Promise.reject(new Error("unused")),
+    doi: () => Promise.reject(new Error("unused")),
     pdf: () => Promise.reject(new Error("unused")),
     pickPdf: () => Promise.resolve(null),
     ...overrides,
@@ -69,5 +70,53 @@ describe("AddPaper", () => {
       fireEvent.click(screen.getByText("Chọn file PDF…"));
     });
     expect(pdf).not.toHaveBeenCalled();
+  });
+
+  it("sends DOIs and PMCIDs to the DOI import", async () => {
+    const doi = vi.fn(() => Promise.resolve(summary));
+    const arxiv = vi.fn();
+    render(<AddPaper importers={importers({ doi, arxiv })} onImported={() => {}} onOpen={() => {}} />);
+    fireEvent.change(screen.getByPlaceholderText("1706.03762"), { target: { value: " PMC13624498 " } });
+    await act(async () => {
+      fireEvent.click(screen.getByText("Nhập"));
+    });
+    expect(doi).toHaveBeenCalledWith("PMC13624498", expect.any(Function));
+    expect(arxiv).not.toHaveBeenCalled();
+  });
+
+  it("says when there is no open full text, with a link to an open copy", async () => {
+    const doi = vi.fn(() => Promise.reject("no_full_text:https://example.org/paper"));
+    render(<AddPaper importers={importers({ doi })} onImported={() => {}} onOpen={() => {}} />);
+    fireEvent.change(screen.getByPlaceholderText("1706.03762"), { target: { value: "10.1000/closed" } });
+    await act(async () => {
+      fireEvent.click(screen.getByText("Nhập"));
+    });
+    expect(screen.getByText(/không có toàn văn mở.*https:\/\/example\.org\/paper/)).toBeTruthy();
+  });
+
+  it("asks to try again when a service is down", async () => {
+    const doi = vi.fn(() => Promise.reject("service_unavailable:Europe PMC"));
+    render(<AddPaper importers={importers({ doi })} onImported={() => {}} onOpen={() => {}} />);
+    fireEvent.change(screen.getByPlaceholderText("1706.03762"), { target: { value: "PMC1" } });
+    await act(async () => {
+      fireEvent.click(screen.getByText("Nhập"));
+    });
+    expect(screen.getByText("Europe PMC đang không phản hồi. Hãy thử lại sau.")).toBeTruthy();
+  });
+
+  it("tells DOIs and PMCIDs from arXiv IDs", () => {
+    for (const id of [
+      "10.1371/journal.pone.0123456",
+      "doi:10.1000/x",
+      "https://doi.org/10.1000/x",
+      "PMC123",
+      "https://pmc.ncbi.nlm.nih.gov/articles/PMC123/",
+      "https://europepmc.org/article/PMC/PMC123",
+    ]) {
+      expect(isDoiOrPmcid(id), id).toBe(true);
+    }
+    for (const id of ["1706.03762", "2401.00001v2", "https://arxiv.org/abs/1706.03762", "hep-th/9901001"]) {
+      expect(isDoiOrPmcid(id), id).toBe(false);
+    }
   });
 });

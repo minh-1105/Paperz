@@ -43,8 +43,8 @@
   },
   "add": {
     "title": "Thêm paper",
-    "arxivLabel": "Từ arXiv",
-    "arxivHint": "Nhập mã arXiv (1706.03762) hoặc đường link. Paper có mã nguồn LaTeX sẽ đọc chuẩn hơn; nếu chỉ có PDF thì mất lâu hơn.",
+    "arxivLabel": "Từ arXiv, DOI hoặc PubMed Central",
+    "arxivHint": "Nhập mã arXiv (1706.03762), DOI (10.1371/…) hoặc PMCID (PMC1234567), hoặc đường link. Paper có mã nguồn LaTeX hoặc có trên PubMed Central sẽ đọc chuẩn hơn; nếu chỉ có PDF thì mất lâu hơn.",
     "import": "Nhập",
     "pdfLabel": "Từ file PDF trên máy",
     "pickPdf": "Chọn file PDF…",
@@ -62,8 +62,13 @@
     "warnings_other": "{{count}} chỗ đọc chưa tốt",
     "open": "Mở paper",
     "noPdfParser": "Không tìm thấy chương trình đọc PDF. Khi chạy thử, hãy chạy `uv sync` trong sidecars/pdf-parser hoặc đặt biến PAPERZ_PDF_PARSER.",
-    "emptyId": "Hãy nhập mã arXiv.",
-    "failed": "Không nhập được: {{message}}"
+    "emptyId": "Hãy nhập mã arXiv, DOI hoặc PMCID.",
+    "failed": "Không nhập được: {{message}}",
+    "invalidDoi": "Đây không phải DOI hay PMCID.",
+    "doiNotFound": "Không tìm thấy paper có DOI hoặc PMCID này, hoặc toàn văn của nó không mở.",
+    "noFullText": "Cả PubMed Central lẫn arXiv đều không có toàn văn mở của paper này. Hãy tải PDF về rồi thêm bằng file.",
+    "openCopy": "Có thể đọc bản mở tại: {{url}}",
+    "serviceUnavailable": "{{service}} đang không phản hồi. Hãy thử lại sau."
   },
   "window": {
     "close": "Đóng",

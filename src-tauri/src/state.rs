@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use paperz_core::academic::AcademicClient;
 use paperz_core::arxiv::{ArxivClient, HttpFetch};
 use paperz_core::library::Library;
 use paperz_core::projects::Projects;
@@ -14,6 +15,8 @@ use tokio::sync::{Mutex, watch};
 pub struct AppState {
     pub library: Library,
     pub arxiv: ArxivClient<HttpFetch>,
+    /// OpenAlex and PubMed Central, for import by DOI or PMCID.
+    pub academic: AcademicClient<HttpFetch>,
     /// The program that reads PDFs, started for each PDF import. `None` if it was not found.
     pub pdf_parser: Option<PathBuf>,
     /// API keys for the LLM providers (the OS keychain).
@@ -37,6 +40,7 @@ impl AppState {
     pub fn new(
         library: Library,
         arxiv: ArxivClient<HttpFetch>,
+        academic: AcademicClient<HttpFetch>,
         pdf_parser: Option<PathBuf>,
         keys: Arc<dyn KeyStore>,
     ) -> Self {
@@ -45,6 +49,7 @@ impl AppState {
             projects,
             library,
             arxiv,
+            academic,
             pdf_parser,
             keys,
             writing: Mutex::new(()),

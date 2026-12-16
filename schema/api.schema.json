@@ -216,11 +216,20 @@
       "description": "Where the document content came from."
     },
     "SourceKind": {
-      "type": "string",
-      "enum": [
-        "arxiv_latex",
-        "pdf_basic",
-        "pdf_full"
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "arxiv_latex",
+            "pdf_basic",
+            "pdf_full"
+          ]
+        },
+        {
+          "type": "string",
+          "const": "jats",
+          "description": "Full text as JATS XML from PubMed Central or Europe PMC; the reference is the\nPMCID (`PMC1234567`)."
+        }
       ]
     },
     "SectionSummary": {

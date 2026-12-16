@@ -128,6 +128,7 @@ vi.mock("./api/commands", () => ({
   setApiKey: vi.fn(),
   deleteApiKey: vi.fn(),
   importArxiv: vi.fn(),
+  importDoi: vi.fn(),
   importPdf: vi.fn(),
   saveTranslation: vi.fn(),
   setAsideList: () => Promise.resolve(asides),

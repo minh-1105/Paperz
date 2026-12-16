@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use paperz_core::academic::{AcademicClient, urls};
 use paperz_core::arxiv::{self, ArxivClient, ArxivError, Fetch, FetchResponse};
 use paperz_core::glossary::storage::{self as glossary_storage, TermInput, TermStatus};
 use paperz_core::library::Library;
@@ -38,10 +39,35 @@ impl Fetch for Recorded {
             b"<feed><entry><id>http://arxiv.org/abs/2401.00001v7</id><title>Only a PDF</title></entry></feed>".to_vec()
         } else if url == arxiv::urls(&id("2401.00001v7")).1 {
             b"%PDF-1.5 a paper".to_vec()
+        } else if let Some(body) = pmc(url) {
+            body
         } else {
             return Err(ArxivError::NotFound);
         };
         Ok(FetchResponse { status: 200, body })
+    }
+}
+
+const PMCID: &str = "PMC13624498";
+
+/// PubMed Central's copy of the PMC fixture, without its figures.
+fn pmc(url: &str) -> Option<Vec<u8>> {
+    let fixture = |name: &str| {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures/pmc-13624498")
+            .join(name);
+        std::fs::read(path).unwrap_or_else(|e| panic!("{e}"))
+    };
+    let folder = format!("{PMCID}.1");
+    if url == urls::pmc_versions(PMCID) {
+        let listing = format!("<CommonPrefixes><Prefix>{folder}/</Prefix></CommonPrefixes>");
+        Some(listing.into_bytes())
+    } else if url == urls::pmc_file(&format!("{folder}/{folder}.json")) {
+        Some(fixture("version.json"))
+    } else if url == urls::pmc_file(&format!("{folder}/{folder}.xml")) {
+        Some(fixture("article.xml"))
+    } else {
+        None
     }
 }
 
@@ -82,6 +108,7 @@ async fn fixture_with(pdf_parser: Option<PathBuf>) -> Fixture {
     let server = PaperzServer::new(
         library.clone(),
         arxiv,
+        AcademicClient::with_fetch(Recorded),
         Arc::new(MemoryKeys::default()),
         pdf_parser,
     );
@@ -162,6 +189,7 @@ async fn lists_the_tools_with_their_write_hints() {
         ("get_paper", true),
         ("get_section", true),
         ("import_arxiv", false),
+        ("import_doi", false),
         ("list_papers", true),
         ("propose_terms", false),
         ("search_papers", true),
@@ -376,4 +404,21 @@ async fn translation_errors_say_what_to_do() {
     let section = json!({"doc_id": doc_id, "section_id": "s2"});
     let section = f.call("get_section", section).await;
     assert!(section.to_string().contains("Phương pháp"), "{section}");
+}
+
+#[tokio::test]
+async fn imports_a_paper_by_pmcid() {
+    let f = fixture().await;
+    let imported = f.call("import_doi", json!({"id": "PMC13624498"})).await;
+    assert_eq!(imported["source_ref"], PMCID);
+    assert_eq!(imported["from_pdf"], false);
+    let title = imported["title"].as_str().unwrap_or_default();
+    assert!(title.starts_with("Surveillance-Driven"), "{title}");
+    let warnings = imported["warnings"].to_string();
+    assert!(warnings.contains("could not be downloaded"), "{warnings}");
+    let papers = f.call("list_papers", json!({})).await;
+    assert_eq!(papers["papers"].as_array().map(Vec::len), Some(1));
+
+    let error = f.error("import_doi", json!({"id": "not a doi"})).await;
+    assert!(error.contains("not a DOI or PMCID"), "{error}");
 }

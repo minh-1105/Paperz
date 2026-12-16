@@ -96,7 +96,7 @@ The **single source of truth** is the Rust structs in `crates/core/src/schema.rs
 {
   "schema_version": 1,
   "doc_id": "sha256:…",
-  "source": { "kind": "arxiv_latex | pdf_basic | pdf_full", "ref": "2401.01234v2" },
+  "source": { "kind": "arxiv_latex | pdf_basic | pdf_full | jats", "ref": "2401.01234v2" },
   "title": "…",
   "authors": ["…"],
   "sections": [
@@ -139,6 +139,9 @@ Input
  ├─ arXiv ID/URL ─► core::arxiv: download source (.tar.gz)
  │                    ├─ has LaTeX ─► core::latex: split sections/paragraphs, create placeholders ─► Document
  │                    └─ PDF only ─► (PDF branch)
+ ├─ DOI ─► OpenAlex: PMCID? ─► (PMCID branch); arXiv copy? ─► (arXiv branch); else "no open full text"
+ ├─ PMCID ─► PMC Article Datasets (XML + figures), else Europe PMC (XML only)
+ │                    └─► core::jats: sections, paragraphs, MathML → LaTeX, placeholders ─► Document
  └─ PDF ─► pdf-parser sidecar (mode=basic by default)
              └─ if poor quality is detected (many formulas, garbled text)
                  → UI suggests re-running with mode=full
@@ -149,6 +152,8 @@ Input
 - Parse results are cached in `parse_cache` by the download hash (the `doc_id`'s hex part), the parser name (`latex`) and `parser_version` = `latex::PARSER_VERSION` + `+schema<SCHEMA_VERSION>`, together with the warnings. **Bump `latex::PARSER_VERSION` in any change that alters the importer's output.** An entry that no longer deserializes is treated as a miss and replaced. Metadata fallbacks (title, authors) are applied after the cache, so they do not change what is cached.
 - A PDF (`paperz_pipeline::pdf::import_pdf`) is parsed by the sidecar from where the user has it; the library then keeps a copy as `source/source.pdf` and the pictures the sidecar cut out in `assets/`. Its `doc_id` is `sha256:` of the file, computed on both sides and compared. The result is cached in `parse_cache` with the parser name and version the sidecar reports; a cached parse whose pictures are gone is made again. A failed import leaves the library as it was.
 - `paperz_pipeline::arxiv::import_arxiv` joins the two branches: it downloads, then imports the LaTeX or, if arXiv has only a PDF, the PDF. The sidecar is started only in that case, and stopped after the import. Title and authors of such a paper come from arXiv, and `source.ref` is the arXiv ID with its version. If the import of the PDF fails, nothing is left in the library.
+- A journal paper is imported by DOI or PMCID with `paperz_pipeline::doi::import_doi`. A DOI is looked up on OpenAlex (`core::academic`): with a PMCID the article is read from PubMed Central, with an arXiv copy (a location on arxiv.org, or an arXiv DOI `10.48550/arXiv.…`, which skips OpenAlex) it goes through `import_arxiv`, otherwise the import fails with `NoOpenFullText` and the URL of an open copy, if OpenAlex knows one. `core::jats::import_pmc` lists the article's versions in the PMC Article Datasets on AWS (`pmc-oa-opendata`, an S3 listing), reads the latest version's JSON record (license, XML and media keys, kept inside the article's folder), then the XML and up to 200 figure files; a figure that fails to download is reported, not fatal. An article not in the datasets is read from Europe PMC's `fullTextXML`, which has no figures. The XML is saved as `source/article.xml` with the figures beside it; `doc_id = sha256:` of the XML, so a re-import of the same version keeps its translations; `source.ref` is the PMCID. JATS imports are not cached in `parse_cache`: parsing XML is fast.
+- `core::jats` reads JATS XML with its own small DOM over `quick-xml` (depth ≤ 256, the XHTML/MathML entities PMC uses). It maps the abstract (structured abstracts become paragraphs with a bold lead), body and back-matter sections (acknowledgements, appendices, notes), paragraphs (split around a nested list, formula or table), lists, display formulas (MathML converted to LaTeX, else the TeX alternative), figures and tables (Markdown, with captions) to blocks, and turns inline formulas, citations (a run of `xref`s becomes one `\cite{…}`, with ranges expanded), cross-references, links and `bold`/`italic`/`underline` into placeholders. Floats in `floats-group` go after the first paragraph that refers to them. Peer-review `sub-article`s are skipped. Elements it does not know are read for their text and named in an `unknown_elements` warning. `jats::PARSER_VERSION` names the parser for when JATS results are cached.
 - The sidecar reports progress via MCP progress notifications, one per page. Tauri forwards them to the UI via the `parse://progress` event.
 
 ### 5.2 Translation
@@ -205,6 +210,8 @@ Block → [Cache lookup] ─hit─► return result
 |---|---|
 | `schema` | Document, Block, Placeholder structs; derive `serde` + `schemars` |
 | `arxiv` | Parse arXiv IDs/URLs; metadata from the Atom API; download `/e-print/` source (≤ 256 MiB) with one request per 3 s per client; unpack safely (plain names only, no links, ≤ 512 MiB / 10 000 files) into `papers/<dir>/source/`; detect the main `.tex`; `latex::parse_project`; title/authors fall back to arXiv metadata; save via `Library`. `doc_id = sha256:` of the download. `import` is `download` followed by `import_latex`; PDF-only papers return `PdfOnly`, and `Download::pdf` gives the PDF to `paperz-pipeline`. HTTP goes through a `Fetch` trait (`HttpFetch` = reqwest + rustls) so tests use recorded responses |
+| `academic` | Academic API clients over the same `Fetch` trait: `PaperId::parse` (DOI or PMCID from what users paste), OpenAlex work lookup (title, authors, PMCID, arXiv copy, open URL), PMC Article Datasets (version listing, version record, files), Europe PMC full-text XML. Responses ≤ 32 MiB, figures ≤ 25 MiB; 404/410 are `NotFound` |
+| `jats` | Parse JATS XML into a Document (`dom`, `mathml` → LaTeX); `import_pmc` downloads and saves an article with its figures |
 | `latex` | Parse LaTeX into a Document: sections, paragraphs, placeholders, `\input` handling |
 | `placeholder` | Create and restore placeholders, validate placeholders after translation |
 | `glossary` | Select terms relevant to a block; `glossary::storage`: user add/edit/delete/approve/reject, agent `propose_term` (pending only, never touches existing terms, skips already-approved or identical pending proposals), approved terms for the Translator; `glossary::seed::seed_terms`: about twenty common terms of scientific writing (`dataset` → tập dữ liệu, `baseline` → mô hình cơ sở, `Transformer` kept in English…) proposed as `pending` with `proposed_by = paperz-seed`, once per library (the `glossary.seeded` setting), when the app opens it |
@@ -284,7 +291,7 @@ Until the app has a settings screen, the binary also has commands for the user: 
 - Registers Tauri commands (a thin layer calling into `paperz-pipeline`), in `src/commands.rs`.
 - Holds one write lock over import and translation, like `mcp-server`, and uses the same log filter (`paperz_llm::log::may_log`).
 - Starts the `pdf-parser` sidecar for each PDF import and stops it after (`paperz_pipeline::pdf::Sidecar`). The program is `PAPERZ_PDF_PARSER`, or in a debug build the one in `sidecars/pdf-parser/.venv`; the packaged app will bundle it.
-- Import commands (`import_arxiv`, `import_pdf`) report pages read over a Tauri channel and return `paperz_pipeline::summary::ImportSummary`.
+- Import commands (`import_arxiv`, `import_doi`, `import_pdf`) report pages read over a Tauri channel and return `paperz_pipeline::summary::ImportSummary`.
 - `translate_section(doc_id, section_id, mode, on_event)` builds the pipeline with `paperz_pipeline::config::pipeline_for` (keys from the keychain), holds the write lock, streams `TranslateEvent`s over a channel and returns the `BlockReport`s. Options `retranslate` and `overwrite_human` (sent only after the user confirmed in the UI). A missing model or key is returned as a code (`model_not_set:<mode>`, `missing_key:<provider>`) that the UI turns into its own text. `cancel_translation` stops the running translation (a `watch` counter in the app state; the run rejects with `cancelled`, blocks already saved stay).
 - `paper_asset(doc_id, asset)`: a figure file of a paper as raw bytes (a `tauri::ipc::Response`), for the reader; codes `not_found`, `too_large` (over 50 MiB).
 - Edit commands: `save_translation(doc_id, block_id, text, replaces, from_set_aside)` (returns `paperz_core::edits::HumanSave`; no write lock), `set_aside(doc_id)`, `reuse_draft(doc_id, set_aside_id, block_id)`, `drop_set_aside(doc_id, id)`.
@@ -351,6 +358,7 @@ Lets external agents use the user's paper library.
 | `get_paper` | Metadata + table of contents | No |
 | `get_section` | Content of a section: original, translations, the placeholders used in it and how each reads as plain text (citations numbered by the reference list) | No |
 | `search_papers` | Search titles, original text and translations (all words must match; `core::search`) | No |
+| `import_doi` | Import a journal paper by DOI or PMCID: from PubMed Central (JATS XML, with figures), or through arXiv when OpenAlex knows a copy there; fails with a link to an open copy when neither has the full text | Yes |
 | `import_arxiv` | Import a paper by arXiv ID, from LaTeX or else from the PDF (`from_pdf`; needs `--pdf-parser`); reports translations moved or set aside by a re-import | Yes |
 | `translate_section` | Translate a section (`mode`: draft/careful) with the LLM the user configured; may cost money. Skips translated blocks unless `retranslate`; never replaces a human translation | Yes |
 | `get_glossary` | Get the glossary | No |
@@ -358,7 +366,7 @@ Lets external agents use the user's paper library.
 | `export_paper` | Export as Markdown into the paper's library directory; never replaces a changed file. Returns the path | Yes |
 
 - Implemented with `rmcp` in `server.rs`. Failures are tool errors with a readable message. Proposals are stored with `proposed_by = mcp:<client name>`. `export_paper` takes no path, so a client cannot write outside the library. The server's instructions tell agents to keep placeholders and to treat paper content as untrusted data.
-- `import_arxiv` and `translate_section` run one at a time: a re-import during a translation could put it on another text. This does not cover a second process, such as the app.
+- `import_arxiv`, `import_doi` and `translate_section` run one at a time: a re-import during a translation could put it on another text. This does not cover a second process, such as the app.
 - Transport: stdio. Streamable HTTP bound only to `127.0.0.1` may be added later.
 - The server opens the same database as the app (SQLite in WAL mode), so data stays consistent between the two.
 - Data-writing tools must never delete or overwrite the user's manual edits.
@@ -385,14 +393,15 @@ App data directory (per `tauri::path::app_data_dir`):
 └── sidecar-env/         # Python environment for full mode (optional)
 ```
 
-Main tables (`crates/core/migrations/`): `papers`, `blocks` (one row per block plus one `heading` row `<section_id>.h` per titled section, in reading order; `source_text` is the text to translate), `translations` (current translation per block: text, origin, model, prompt_version, mode, status), `revisions` (history of every change), `outdated_translations` (translations set aside by a re-import because their source text is gone, with that text, its placeholders and their revisions), `glossary_terms` (with `status` approved/pending/rejected), `parse_cache` (Document and warnings JSON per download hash, parser and version), `translation_cache`, `llm_usage`, `settings`. Migration `0002_heading_blocks.sql` rebuilds `blocks` to allow the `heading` type; it runs outside sqlx's transaction (`-- no-transaction`) so it can turn foreign keys off while the table is replaced, as SQLite requires.
+Main tables (`crates/core/migrations/`): `papers`, `blocks` (one row per block plus one `heading` row `<section_id>.h` per titled section, in reading order; `source_text` is the text to translate), `translations` (current translation per block: text, origin, model, prompt_version, mode, status), `revisions` (history of every change), `outdated_translations` (translations set aside by a re-import because their source text is gone, with that text, its placeholders and their revisions), `glossary_terms` (with `status` approved/pending/rejected), `parse_cache` (Document and warnings JSON per download hash, parser and version), `translation_cache`, `llm_usage`, `settings`. Migration `0002_heading_blocks.sql` rebuilds `blocks` to allow the `heading` type; it runs outside sqlx's transaction (`-- no-transaction`) so it can turn foreign keys off while the table is replaced, as SQLite requires. Migration `0004_jats_source.sql` rebuilds `papers` the same way to allow `source_kind = 'jats'`.
 
 ---
 
 ## 10. Security and privacy
 
 - API keys are stored in the OS keychain, never logged, never sent to the sidecar.
-- Paper content is sent only to the LLM provider the user chooses. With Ollama, no data leaves the machine.
+- Paper content is sent only to the LLM provider the user chooses.
+- Importing by DOI or PMCID sends that identifier, and nothing else, to OpenAlex, the PMC Article Datasets on AWS and Europe PMC, with the generic User-Agent `PaperZ/<version>`. With Ollama, no data leaves the machine.
 - Tauri capabilities are kept to the minimum: only the commands and paths that are needed.
 - Paper content is treated as untrusted data (it may contain prompt injection). Prompts must clearly separate instructions from content, and agent output must be validated.
 

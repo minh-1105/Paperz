@@ -7,6 +7,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use paperz_core::academic::AcademicClient;
 use paperz_core::arxiv::{ArxivClient, Fetch};
 use paperz_core::carry_over::CarryOver;
 use paperz_core::export::ExportLanguage;
@@ -19,7 +20,9 @@ use paperz_core::translation::TranslationMode;
 use paperz_llm::{KeyStore, LlmError};
 use paperz_pipeline::arxiv::{ArxivImportError, ImportedPaper, import_arxiv};
 use paperz_pipeline::config::{self, ConfigError};
+use paperz_pipeline::doi::{DoiImportError, DoiImported, import_doi};
 use paperz_pipeline::pdf::{PdfError, Sidecar, SidecarError};
+use paperz_pipeline::summary::ImportSummary;
 use paperz_pipeline::{BlockReport, TranslateOptions};
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
@@ -67,6 +70,13 @@ pub struct SearchParams {
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct ImportParams {
     /// An arXiv ID (`2401.01234`, `2401.01234v2`) or arxiv.org URL.
+    id: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct DoiParams {
+    /// A DOI (`10.1371/journal.pone.0123456`, `doi:…`, a doi.org link) or a PubMed Central ID
+    /// (`PMC1234567`, a PMC or Europe PMC article link).
     id: String,
 }
 
@@ -120,7 +130,7 @@ pub struct Imported {
     doc_id: String,
     title: String,
     authors: Vec<String>,
-    /// The arXiv ID and version that was imported.
+    /// What was imported: the arXiv ID and version, or the PMCID.
     source_ref: String,
     sections: usize,
     /// What happened to translations from an earlier import of the same version.
@@ -198,10 +208,47 @@ fn import_message(error: ArxivImportError) -> String {
     text
 }
 
+impl Imported {
+    fn of_arxiv(paper: ImportedPaper) -> Self {
+        let (from_pdf, document, translations, warnings) = match paper {
+            ImportedPaper::Latex(import) => {
+                let warnings = import.warnings.iter().map(ToString::to_string).collect();
+                (false, import.document, import.translations, warnings)
+            }
+            ImportedPaper::Pdf { import, .. } => {
+                let warnings = import.warnings.into_iter().map(|w| w.message).collect();
+                (true, import.document, import.translations, warnings)
+            }
+        };
+        Self {
+            sections: document.sections.len(),
+            doc_id: document.doc_id,
+            title: document.title,
+            authors: document.authors,
+            source_ref: document.source.reference,
+            from_pdf,
+            translations,
+            warnings,
+        }
+    }
+}
+
+fn doi_message(error: DoiImportError) -> String {
+    match error {
+        DoiImportError::Arxiv(e) => import_message(e),
+        DoiImportError::NoOpenFullText {
+            open_url: Some(ref url),
+            ..
+        } => format!("{error}; an open copy may be read at {url}"),
+        other => message(other),
+    }
+}
+
 /// The MCP server over one library.
 pub struct PaperzServer<F> {
     library: Library,
     arxiv: Arc<ArxivClient<F>>,
+    academic: AcademicClient<F>,
     keys: Arc<dyn KeyStore>,
     /// The program that reads PDFs, started when a paper needs it.
     pdf_parser: Option<PathBuf>,
@@ -216,12 +263,14 @@ impl<F: Fetch + 'static> PaperzServer<F> {
     pub fn new(
         library: Library,
         arxiv: ArxivClient<F>,
+        academic: AcademicClient<F>,
         keys: Arc<dyn KeyStore>,
         pdf_parser: Option<PathBuf>,
     ) -> Self {
         Self {
             library,
             arxiv: Arc::new(arxiv),
+            academic,
             keys,
             pdf_parser,
             writing: Mutex::new(()),
@@ -313,25 +362,53 @@ impl<F: Fetch + 'static> PaperzServer<F> {
         let paper = import_arxiv(&self.library, &self.arxiv, &p.id, start, |_| {})
             .await
             .map_err(import_message)?;
-        let (from_pdf, document, translations, warnings) = match paper {
-            ImportedPaper::Latex(import) => {
-                let warnings = import.warnings.iter().map(ToString::to_string).collect();
-                (false, import.document, import.translations, warnings)
-            }
-            ImportedPaper::Pdf { import, .. } => {
-                let warnings = import.warnings.into_iter().map(|w| w.message).collect();
-                (true, import.document, import.translations, warnings)
-            }
+        Ok(Json(Imported::of_arxiv(paper)))
+    }
+
+    /// Add a journal paper to the library by DOI or PubMed Central ID. Its full text is read
+    /// from PubMed Central (open-access papers only, with figures when PMC has them), or from
+    /// arXiv when the paper is there. Fails with a link to an open copy, if one is known, when
+    /// neither has the full text. Looks the DOI up on OpenAlex. Writes data: importing the
+    /// same version again refreshes its text; translations stay with their text.
+    #[tool(annotations(
+        read_only_hint = false,
+        destructive_hint = false,
+        open_world_hint = true
+    ))]
+    async fn import_doi(
+        &self,
+        Parameters(p): Parameters<DoiParams>,
+    ) -> Result<Json<Imported>, String> {
+        let _one_at_a_time = self.writing.lock().await;
+        let start = || async {
+            let program = self.pdf_parser.as_ref().ok_or(SidecarError::NotSetUp)?;
+            Sidecar::spawn(tokio::process::Command::new(program)).await
         };
-        Ok(Json(Imported {
-            sections: document.sections.len(),
-            doc_id: document.doc_id,
-            title: document.title,
-            authors: document.authors,
-            source_ref: document.source.reference,
-            from_pdf,
-            translations,
-            warnings,
+        let paper = import_doi(
+            &self.library,
+            &self.arxiv,
+            &self.academic,
+            &p.id,
+            start,
+            |_| {},
+        )
+        .await
+        .map_err(doi_message)?;
+        Ok(Json(match paper {
+            DoiImported::Arxiv(paper) => Imported::of_arxiv(paper),
+            DoiImported::Jats(import) => {
+                let warnings = ImportSummary::of_jats(&import).warnings;
+                Imported {
+                    sections: import.document.sections.len(),
+                    doc_id: import.document.doc_id,
+                    title: import.document.title,
+                    authors: import.document.authors,
+                    source_ref: import.document.source.reference,
+                    from_pdf: false,
+                    translations: import.translations,
+                    warnings,
+                }
+            }
         }))
     }
 

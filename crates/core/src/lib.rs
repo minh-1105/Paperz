@@ -3,6 +3,7 @@
 //! lives in `paperz-pipeline`; the Tauri app and `mcp-server` are thin shells
 //! over these two crates.
 
+pub mod academic;
 pub mod arxiv;
 pub mod assets;
 pub mod cache;
@@ -11,6 +12,7 @@ pub mod checks;
 pub mod edits;
 pub mod export;
 pub mod glossary;
+pub mod jats;
 pub mod latex;
 pub mod library;
 pub mod paths;

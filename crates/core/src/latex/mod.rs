@@ -15,6 +15,7 @@
 
 mod files;
 mod inline;
+pub(crate) use inline::tidy;
 pub mod inplace;
 mod macros;
 mod names;

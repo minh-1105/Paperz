@@ -64,6 +64,8 @@ pub fn media_type(asset: &str) -> &'static str {
         "eps" | "ps" => "application/postscript",
         "png" => "image/png",
         "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
         "svg" => "image/svg+xml",
         _ => "image/*",
     }

@@ -49,6 +49,9 @@ pub enum SourceKind {
     ArxivLatex,
     PdfBasic,
     PdfFull,
+    /// Full text as JATS XML from PubMed Central or Europe PMC; the reference is the
+    /// PMCID (`PMC1234567`).
+    Jats,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

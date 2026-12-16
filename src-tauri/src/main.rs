@@ -10,6 +10,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::Context;
+use paperz_core::academic::AcademicClient;
 use paperz_core::arxiv::ArxivClient;
 use paperz_core::library::Library;
 use paperz_llm::Keychain;
@@ -72,6 +73,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(AppState::new(
         library,
         ArxivClient::new()?,
+        AcademicClient::new()?,
         pdf_parser,
         Arc::new(Keychain),
     ));
@@ -99,6 +101,7 @@ fn main() -> anyhow::Result<()> {
             commands::paper_overview,
             commands::section_view,
             commands::import_arxiv,
+            commands::import_doi,
             commands::import_pdf,
             commands::translate_section,
             commands::cancel_translation,

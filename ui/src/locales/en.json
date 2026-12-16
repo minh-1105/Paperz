@@ -43,8 +43,8 @@
   },
   "add": {
     "title": "Add a paper",
-    "arxivLabel": "From arXiv",
-    "arxivHint": "Enter an arXiv ID (1706.03762) or link. Papers with LaTeX source read better; a PDF-only paper takes longer.",
+    "arxivLabel": "From arXiv, a DOI or PubMed Central",
+    "arxivHint": "Enter an arXiv ID (1706.03762), a DOI (10.1371/…) or a PMCID (PMC1234567), or a link. Papers with LaTeX source or in PubMed Central read better; a PDF-only paper takes longer.",
     "import": "Import",
     "pdfLabel": "From a PDF file on this computer",
     "pickPdf": "Choose a PDF file…",
@@ -62,8 +62,13 @@
     "warnings_other": "{{count}} parts read poorly",
     "open": "Open the paper",
     "noPdfParser": "The PDF reader was not found. In development, run `uv sync` in sidecars/pdf-parser or set PAPERZ_PDF_PARSER.",
-    "emptyId": "Enter an arXiv ID.",
-    "failed": "Import failed: {{message}}"
+    "emptyId": "Enter an arXiv ID, a DOI or a PMCID.",
+    "failed": "Import failed: {{message}}",
+    "invalidDoi": "This is not a DOI or a PMCID.",
+    "doiNotFound": "No paper with this DOI or PMCID was found, or its full text is not open.",
+    "noFullText": "Neither PubMed Central nor arXiv has the open full text of this paper. Download its PDF and add it as a file.",
+    "openCopy": "An open copy may be read at: {{url}}",
+    "serviceUnavailable": "{{service}} is not answering right now. Try again later."
   },
   "window": {
     "close": "Close",

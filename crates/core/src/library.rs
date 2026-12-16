@@ -441,6 +441,7 @@ fn source_kind(kind: SourceKind) -> &'static str {
         SourceKind::ArxivLatex => "arxiv_latex",
         SourceKind::PdfBasic => "pdf_basic",
         SourceKind::PdfFull => "pdf_full",
+        SourceKind::Jats => "jats",
     }
 }
 

@@ -56,6 +56,18 @@ export function importArxiv(
   return invoke("import_arxiv", { id, onProgress });
 }
 
+/** Adds a paper by DOI or PMCID, from PubMed Central or arXiv. Rejects with `invalid_doi`,
+ *  `doi_not_found`, `no_full_text:<url of an open copy, or empty>`, `service_unavailable:<name>`,
+ *  `pdf_parser_missing`, or a message. */
+export function importDoi(
+  id: string,
+  onPages: (progress: PageProgress) => void,
+): Promise<ImportSummary> {
+  const onProgress = new Channel<PageProgress>();
+  onProgress.onmessage = onPages;
+  return invoke("import_doi", { id, onProgress });
+}
+
 /** Reads a PDF file into the library. */
 export function importPdf(
   path: string,

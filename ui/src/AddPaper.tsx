@@ -6,6 +6,8 @@ import type { ImportSummary, PageProgress } from "./api/generated";
 
 export interface Importers {
   arxiv: (id: string, onPages: (p: PageProgress) => void) => Promise<ImportSummary>;
+  /** A DOI or PMCID: PubMed Central, or arXiv when the paper is there. */
+  doi: (id: string, onPages: (p: PageProgress) => void) => Promise<ImportSummary>;
   pdf: (path: string, onPages: (p: PageProgress) => void) => Promise<ImportSummary>;
   /** Asks the user for a PDF file; `null` if they cancel. */
   pickPdf: () => Promise<string | null>;
@@ -14,6 +16,17 @@ export interface Importers {
 export async function pickPdf(): Promise<string | null> {
   const path = await open({ multiple: false, directory: false, filters: [{ name: "PDF", extensions: ["pdf"] }] });
   return typeof path === "string" ? path : null;
+}
+
+/** Whether `input` names a paper by DOI or PubMed Central ID rather than by arXiv ID. */
+export function isDoiOrPmcid(input: string): boolean {
+  const s = input.trim().toLowerCase();
+  return (
+    /^(doi:\s*)?10\.\d{4,}/.test(s) ||
+    /^pmc\d+$/.test(s) ||
+    /(^|[/.])doi\.org\//.test(s) ||
+    /(ncbi\.nlm\.nih\.gov|europepmc\.org)\//.test(s)
+  );
 }
 
 type Status =
@@ -46,9 +59,11 @@ export function AddPaper({ importers, onImported, onOpen }: Props) {
     }
   };
 
-  const fromArxiv = () => {
-    if (id.trim() === "") return;
-    void run((onPages) => importers.arxiv(id.trim(), onPages));
+  const fromId = () => {
+    const input = id.trim();
+    if (input === "") return;
+    const importer = isDoiOrPmcid(input) ? importers.doi : importers.arxiv;
+    void run((onPages) => importer(input, onPages));
   };
   const fromPdf = async () => {
     const path = await importers.pickPdf();
@@ -70,9 +85,9 @@ export function AddPaper({ importers, onImported, onOpen }: Props) {
             value={id}
             disabled={running}
             onChange={(e) => setId(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && fromArxiv()}
+            onKeyDown={(e) => e.key === "Enter" && fromId()}
           />
-          <button type="button" className="btn solid" disabled={running || id.trim() === ""} onClick={fromArxiv}>
+          <button type="button" className="btn solid" disabled={running || id.trim() === ""} onClick={fromId}>
             {t("add.import")}
           </button>
         </div>
@@ -131,11 +146,24 @@ function Result({ summary, onOpen }: { summary: ImportSummary; onOpen: (docId: s
 
 /** The app's error codes have their own text; other errors are shown as they come. */
 function errorText(error: string, t: TFunction): string {
+  const noFullText = "no_full_text:";
+  if (error.startsWith(noFullText)) {
+    const url = error.slice(noFullText.length);
+    return url === "" ? t("add.noFullText") : `${t("add.noFullText")} ${t("add.openCopy", { url })}`;
+  }
+  const unavailable = "service_unavailable:";
+  if (error.startsWith(unavailable)) {
+    return t("add.serviceUnavailable", { service: error.slice(unavailable.length) });
+  }
   switch (error) {
     case "pdf_parser_missing":
       return t("add.noPdfParser");
     case "empty_id":
       return t("add.emptyId");
+    case "invalid_doi":
+      return t("add.invalidDoi");
+    case "doi_not_found":
+      return t("add.doiNotFound");
     default:
       return t("add.failed", { message: error });
   }

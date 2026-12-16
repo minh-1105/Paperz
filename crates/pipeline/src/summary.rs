@@ -3,7 +3,10 @@
 use schemars::JsonSchema;
 use serde::Serialize;
 
+use paperz_core::jats::{JatsImport, JatsOrigin};
+
 use crate::arxiv::ImportedPaper;
+use crate::doi::DoiImported;
 use crate::pdf::PdfImport;
 
 /// The outcome of one import, for display.
@@ -47,6 +50,37 @@ impl ImportSummary {
             moved: import.translations.moved,
             outdated: import.translations.outdated,
             warnings: import.warnings.iter().map(|w| w.message.clone()).collect(),
+        }
+    }
+
+    pub fn of_doi(paper: &DoiImported) -> Self {
+        match paper {
+            DoiImported::Jats(import) => Self::of_jats(import),
+            DoiImported::Arxiv(paper) => Self::of_arxiv(paper),
+        }
+    }
+
+    /// Figures that could not be downloaded, and a text-only copy, are reported as warnings.
+    pub fn of_jats(import: &JatsImport) -> Self {
+        let mut warnings: Vec<String> = import.warnings.iter().map(ToString::to_string).collect();
+        if import.origin == JatsOrigin::EuropePmc {
+            warnings.push(
+                "PubMed Central had no copy with figures; the text is from Europe PMC".to_owned(),
+            );
+        } else if !import.missing_figures.is_empty() {
+            warnings.push(format!(
+                "figures that could not be downloaded: {}",
+                import.missing_figures.join(", ")
+            ));
+        }
+        Self {
+            doc_id: import.document.doc_id.clone(),
+            title: import.document.title.clone(),
+            from_pdf: false,
+            sections: import.document.sections.len(),
+            moved: import.translations.moved,
+            outdated: import.translations.outdated,
+            warnings,
         }
     }
 }
