@@ -9,7 +9,7 @@ When you add a tool or raise a minimum version, update this file in the same PR.
 | Tool | Minimum | Verified | Used for | Install |
 |---|---|---|---|---|
 | Git | 2.40 | 2.54.0 | Source control | https://git-scm.com |
-| Rust toolchain (stable, `x86_64-pc-windows-msvc`) with `rustfmt`, `clippy` | 1.88 (edition 2024, `rmcp`) | 1.100.0 | All Rust crates, `src-tauri` | https://rustup.rs |
+| Rust toolchain (stable, `x86_64-pc-windows-msvc`) with `rustfmt`, `clippy` | 1.88 (edition 2024, `rmcp`); 1.92 for `src-tauri` (Tauri 2.13) | 1.100.0 | All Rust crates, `src-tauri` | https://rustup.rs |
 | MSVC C++ build tools (Windows) | VS 2022 | VS Community 2022 | Linking Rust on Windows | Visual Studio Installer → "Desktop development with C++" |
 | WebView2 runtime (Windows) | — | 158.0 | Tauri webview | Preinstalled on Windows 11 |
 | Node.js | 20 | 26.13.1 | UI build (Vite) | https://nodejs.org |

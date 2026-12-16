@@ -42,6 +42,7 @@ cargo fmt --all
 cargo clippy --workspace --all-targets -- -D warnings
 cargo run -p xtask -- gen-schema      # regenerate schema/document.schema.json and schema/api.schema.json
 cargo run -p xtask -- gen-schema --check  # fail if one is out of date (CI)
+cargo run -p xtask -- build-sidecar       # PDF sidecar as one program (PyInstaller via uv) into src-tauri/binaries/
 cargo run -p mcp-server -- --data-dir <dir>  # run the MCP server over stdio
 # add --pdf-parser sidecars/pdf-parser/.venv/Scripts/pdf-parser.exe (after `uv sync`; .venv/bin/pdf-parser on Linux) for PDF-only arXiv papers
 cargo run -p mcp-server -- set-key <provider>  # store an API key (from stdin) in the OS keychain
@@ -64,7 +65,8 @@ cd ui && pnpm install
 cargo tauri dev                        # run the app in dev mode (from the repo root)
 PAPERZ_DATA_DIR=<dir> cargo tauri dev  # ...on another library, e.g. one shared with mcp-server
 # PDF import in dev uses sidecars/pdf-parser/.venv (after `uv sync`), or PAPERZ_PDF_PARSER=<program>
-cargo tauri build                      # package the app
+cargo tauri build --config src-tauri/tauri.bundle.json  # package the app with the PDF sidecar (runs build-sidecar first)
+# plain `cargo tauri build` packages it without PDF import
 ```
 
 ### UI

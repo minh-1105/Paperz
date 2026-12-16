@@ -17,6 +17,8 @@ pdf-parser = "pdf_parser.server:main"
 
 [dependency-groups]
 dev = ["jsonschema>=4.25", "pyright>=1.1.400", "pytest>=9", "ruff>=0.15"]
+# Builds the program the app ships (`cargo run -p xtask -- build-sidecar`). Not shipped itself.
+package = ["pyinstaller>=6.11,<7"]
 
 [build-system]
 requires = ["hatchling"]

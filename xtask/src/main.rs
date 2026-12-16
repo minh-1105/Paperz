@@ -2,12 +2,14 @@
 //!
 //! - `cargo run -p xtask -- gen-schema`          write the JSON Schemas in `schema/`
 //! - `cargo run -p xtask -- gen-schema --check`  fail if one is out of date (for CI)
+//! - `cargo run -p xtask -- build-sidecar`       build the PDF sidecar program the app ships
 //!
 //! `schema/document.schema.json` is the Document contract shared with the PDF sidecar.
 //! `schema/api.schema.json` holds the types the desktop app returns to its UI; `ui` generates
 //! its TypeScript types from it (`pnpm gen-types`).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use anyhow::{Context, bail};
 use paperz_core::edits::{HumanSave, SetAside};
@@ -69,7 +71,8 @@ fn main() -> anyhow::Result<()> {
     {
         ["gen-schema"] => gen_schema(false),
         ["gen-schema", "--check"] => gen_schema(true),
-        _ => bail!("usage: cargo run -p xtask -- gen-schema [--check]"),
+        ["build-sidecar"] => build_sidecar(),
+        _ => bail!("usage: cargo run -p xtask -- gen-schema [--check] | build-sidecar"),
     }
 }
 
@@ -111,6 +114,73 @@ fn gen_schema(check: bool) -> anyhow::Result<()> {
         );
     }
     Ok(())
+}
+
+/// Builds `sidecars/pdf-parser` into one program with PyInstaller (through `uv`, which
+/// installs it in the sidecar's `package` group) and puts it where `cargo tauri build`
+/// bundles it from: `src-tauri/binaries/pdf-parser-<target triple>[.exe]`. The app looks for
+/// it next to its own program (`src-tauri/src/main.rs`).
+fn build_sidecar() -> anyhow::Result<()> {
+    let root = repo_root();
+    let sidecar = root.join("sidecars").join("pdf-parser");
+    let work = root.join("target").join("pyinstaller");
+    let dist = work.join("dist");
+    let status = Command::new("uv")
+        .current_dir(&sidecar)
+        .args(["run", "--group", "package", "pyinstaller"])
+        .args([
+            "--noconfirm",
+            "--clean",
+            "--onefile",
+            "--name",
+            "pdf-parser",
+        ])
+        .args(["--log-level", "WARN"])
+        // pypdfium2 loads its PDFium library at run time.
+        .args([
+            "--collect-all",
+            "pypdfium2",
+            "--collect-all",
+            "pypdfium2_raw",
+        ])
+        .arg("--distpath")
+        .arg(&dist)
+        .arg("--workpath")
+        .arg(work.join("build"))
+        .arg("--specpath")
+        .arg(&work)
+        .arg(Path::new("packaging").join("entry.py"))
+        .status()
+        .context("running uv; is it installed? (see requirements.md)")?;
+    if !status.success() {
+        bail!("PyInstaller failed: {status}");
+    }
+    let exe = std::env::consts::EXE_SUFFIX;
+    let built = dist.join(format!("pdf-parser{exe}"));
+    let target = root
+        .join("src-tauri")
+        .join("binaries")
+        .join(format!("pdf-parser-{}{exe}", host_triple()?));
+    if let Some(dir) = target.parent() {
+        std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+    }
+    std::fs::copy(&built, &target)
+        .with_context(|| format!("copying {} to {}", built.display(), target.display()))?;
+    eprintln!("wrote {}", target.display());
+    Ok(())
+}
+
+/// The target triple Tauri names an external program by: rustc's host.
+fn host_triple() -> anyhow::Result<String> {
+    let out = Command::new("rustc")
+        .arg("-vV")
+        .output()
+        .context("running rustc -vV")?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    text.lines()
+        .find_map(|line| line.strip_prefix("host: "))
+        .map(|host| host.trim().to_owned())
+        .context("rustc -vV printed no host")
 }
 
 fn repo_root() -> PathBuf {

@@ -24,6 +24,8 @@ Thumbs.db
 
 # Tauri
 src-tauri/gen/
+# The PDF sidecar program, built by `cargo run -p xtask -- build-sidecar`
+src-tauri/binaries/
 
 # Brainstorm mockups
 .superpowers/
