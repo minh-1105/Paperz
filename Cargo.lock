@@ -2533,7 +2533,7 @@ dependencies = [
 
 [[package]]
 name = "mcp-server"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "paperz-core",
@@ -3072,7 +3072,7 @@ dependencies = [
 
 [[package]]
 name = "paperz-agents"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "paperz-core",
  "paperz-llm",
@@ -3086,7 +3086,7 @@ dependencies = [
 
 [[package]]
 name = "paperz-app"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "paperz-core",
@@ -3102,7 +3102,7 @@ dependencies = [
 
 [[package]]
 name = "paperz-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "flate2",
  "insta",
@@ -3122,7 +3122,7 @@ dependencies = [
 
 [[package]]
 name = "paperz-llm"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "genai",
  "keyring",
@@ -3137,7 +3137,7 @@ dependencies = [
 
 [[package]]
 name = "paperz-pipeline"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "paperz-agents",
  "paperz-core",
@@ -6321,7 +6321,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "paperz-core",
