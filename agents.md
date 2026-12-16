@@ -54,8 +54,8 @@ cargo run -p paperz-pipeline --example import_pdf -- <data-dir> <file.pdf>...  #
 cargo run -p paperz-core --example import_arxiv -- <data-dir> <arxiv-id>...  # manual check on real papers (uses the network)
 cargo run -p paperz-pipeline --example import_doi -- <data-dir> <doi-or-pmcid>...  # manual check of DOI/PMCID import (uses the network)
 cargo run -p paperz-core --example in_place -- <source-dir> [main.tex] [out-dir]  # how many units of a real source the in-place writer matches
-cargo run -p paperz-pipeline --example source_project -- <scratch-data-dir> <doc-id>  # in-place project with stand-in translations, compiled with the real TeX (writes translations: scratch library only)
-cargo run -p paperz-pipeline --example pdf_project -- <scratch-data-dir> <file.pdf>  # PDF overlay project with stand-in translations, real sidecar (uv) and TeX (writes translations: scratch library only)
+cargo run -p paperz-pipeline --example source_project -- <scratch-data-dir> <doc-id> [--keep]  # in-place project with stand-in translations, compiled with the real TeX (writes translations: scratch library only); --keep uses the stored ones instead
+cargo run -p paperz-pipeline --example pdf_project -- <scratch-data-dir> <file.pdf> [--keep]  # PDF overlay project with stand-in translations, real sidecar (uv) and TeX (writes translations: scratch library only); --keep uses the stored ones instead
 ```
 
 ### App

@@ -2,9 +2,11 @@
 //! unit a stand-in translation (`Bản dịch: …`, placeholders kept, Vietnamese letters to
 //! exercise the font), then makes the overlay project and compiles it.
 //!
-//! `cargo run -p paperz-pipeline --example pdf_project -- <data-dir> <file.pdf>`
+//! `cargo run -p paperz-pipeline --example pdf_project -- <data-dir> <file.pdf> [--keep]`
 //!
-//! Needs `uv`. Writes translations into that library: use a scratch one.
+//! Needs `uv`. Writes translations into that library: use a scratch one. With `--keep`,
+//! writes none and uses the translations already stored, e.g. ones an agent saved with
+//! `save_translations`.
 
 #![allow(clippy::print_stdout)]
 
@@ -30,16 +32,22 @@ async fn sidecar() -> Result<Sidecar, SidecarError> {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let usage = "usage: pdf_project <data-dir> <file.pdf>";
-    let mut args = std::env::args().skip(1);
-    let data = PathBuf::from(args.next().ok_or(usage)?);
-    let pdf = PathBuf::from(args.next().ok_or(usage)?);
+    let usage = "usage: pdf_project <data-dir> <file.pdf> [--keep]";
+    let (flags, mut args): (Vec<String>, Vec<String>) =
+        std::env::args().skip(1).partition(|a| a.starts_with("--"));
+    let keep = flags.iter().any(|f| f == "--keep");
+    if args.len() != 2 {
+        return Err(usage.into());
+    }
+    let pdf = PathBuf::from(args.pop().ok_or(usage)?);
+    let data = PathBuf::from(args.pop().ok_or(usage)?);
     let library = Library::open(&data).await?;
     let parser = sidecar().await?;
     let doc = import_pdf(&library, &parser, &pdf, |_| {}).await?.document;
     parser.close().await;
     let doc_id = doc.doc_id.clone();
-    for section in &doc.sections {
+    let sections = if keep { &[][..] } else { &doc.sections[..] };
+    for section in sections {
         let units = section
             .translatable_heading()
             .map(|h| (section.heading_id(), h.to_owned()))

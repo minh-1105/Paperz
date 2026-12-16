@@ -2,9 +2,10 @@
 //! paper a stand-in translation (`Bản dịch: …`, placeholders kept, Vietnamese letters to
 //! exercise the font), then makes the in-place project and compiles it.
 //!
-//! `cargo run -p paperz-pipeline --example source_project -- <data-dir> <doc-id>`
+//! `cargo run -p paperz-pipeline --example source_project -- <data-dir> <doc-id> [--keep]`
 //!
-//! Writes translations into that library: use a scratch one.
+//! Writes translations into that library: use a scratch one. With `--keep`, writes none and
+//! uses the translations already stored, e.g. ones an agent saved with `save_translations`.
 
 #![allow(clippy::print_stdout)]
 
@@ -19,17 +20,19 @@ use paperz_pipeline::tex::discover::discover;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let mut args = std::env::args().skip(1);
-    let data = PathBuf::from(
-        args.next()
-            .ok_or("usage: source_project <data-dir> <doc-id>")?,
-    );
-    let doc_id = args
-        .next()
-        .ok_or("usage: source_project <data-dir> <doc-id>")?;
+    let usage = "usage: source_project <data-dir> <doc-id> [--keep]";
+    let (flags, mut args): (Vec<String>, Vec<String>) =
+        std::env::args().skip(1).partition(|a| a.starts_with("--"));
+    let keep = flags.iter().any(|f| f == "--keep");
+    if args.len() != 2 {
+        return Err(usage.into());
+    }
+    let doc_id = args.pop().ok_or(usage)?;
+    let data = PathBuf::from(args.pop().ok_or(usage)?);
     let library = Library::open(&data).await?;
     let doc = library.load_document(&doc_id).await?;
-    for section in &doc.sections {
+    let sections = if keep { &[][..] } else { &doc.sections[..] };
+    for section in sections {
         let units = section
             .translatable_heading()
             .map(|h| (section.heading_id(), h.to_owned()))

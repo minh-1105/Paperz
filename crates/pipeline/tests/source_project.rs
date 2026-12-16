@@ -160,6 +160,8 @@ async fn writes_translations_into_the_papers_own_source() {
     assert!(tex.contains("\\ifdefined\\pdfoutput"), "{tex}");
     assert!(tex.contains("\\setmainfont{NotoSerif}"), "{tex}");
     assert!(tex.contains("\\def\\figurename{Hình}"), "{tex}");
+    assert!(tex.contains("\\def\\figureautorefname{Hình}"), "{tex}");
+    assert!(tex.contains("\\def\\appendixautorefname{Phụ lục}"), "{tex}");
     // The shim comes before the class, the font after it.
     let shim = tex.find("\\ifdefined\\pdfoutput").unwrap_or(usize::MAX);
     let class = tex.find("\\documentclass").unwrap_or(0);

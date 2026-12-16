@@ -45,7 +45,8 @@ pub const PDFTEX_SHIM: &str = "% PaperZ: pdfTeX settings this source may use, fo
 \\ifdefined\\pdfinclusioncopyfonts\\else\\newcount\\pdfinclusioncopyfonts\\fi\n";
 
 /// The Vietnamese names LaTeX prints, set when the document starts (after the class and
-/// babel have set theirs). `\def`, so a class without one of them is no error.
+/// babel have set theirs). `\def`, so a class without one of them is no error. The
+/// `…autorefname` ones are what hyperref's `\autoref` prints before a number.
 const NAMES: &str = "\\AtBeginDocument{%\n\
 \\def\\abstractname{Tóm tắt}%\n\
 \\def\\figurename{Hình}%\n\
@@ -55,6 +56,19 @@ const NAMES: &str = "\\AtBeginDocument{%\n\
 \\def\\contentsname{Mục lục}%\n\
 \\def\\appendixname{Phụ lục}%\n\
 \\def\\proofname{Chứng minh}%\n\
+\\def\\figureautorefname{Hình}%\n\
+\\def\\subfigureautorefname{Hình}%\n\
+\\def\\tableautorefname{Bảng}%\n\
+\\def\\equationautorefname{Phương trình}%\n\
+\\def\\sectionautorefname{Mục}%\n\
+\\def\\subsectionautorefname{Mục}%\n\
+\\def\\subsubsectionautorefname{Mục}%\n\
+\\def\\paragraphautorefname{Đoạn}%\n\
+\\def\\appendixautorefname{Phụ lục}%\n\
+\\def\\chapterautorefname{Chương}%\n\
+\\def\\algorithmautorefname{Thuật toán}%\n\
+\\def\\footnoteautorefname{Chú thích}%\n\
+\\def\\itemautorefname{Mục}%\n\
 }\n";
 
 /// The end of the preamble: the bundled font and the Vietnamese names.
