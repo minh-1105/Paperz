@@ -58,6 +58,12 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let library = tauri::async_runtime::block_on(Library::open(&dir))
         .with_context(|| format!("cannot open the library at {}", dir.display()))?;
     tracing::info!(dir = %dir.display(), "library opened");
+    // Common terms wait in the glossary as proposals; the app opens without them on error.
+    match tauri::async_runtime::block_on(paperz_core::glossary::seed::seed_terms(library.store())) {
+        Ok(0) => {}
+        Ok(n) => tracing::info!(n, "seed glossary terms proposed"),
+        Err(err) => tracing::warn!(%err, "could not propose the seed glossary terms"),
+    }
     let pdf_parser = pdf_parser();
     match &pdf_parser {
         Some(program) => tracing::info!(program = %program.display(), "PDF reader found"),

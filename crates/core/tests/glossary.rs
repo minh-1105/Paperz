@@ -271,3 +271,41 @@ async fn list_is_sorted_and_filterable() {
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(approved.len(), 3);
 }
+
+#[tokio::test]
+async fn seed_terms_are_proposed_once_and_never_approved() {
+    use paperz_core::glossary::seed::{SEED_PROPOSER, SEED_TERMS, seed_terms};
+    let (_dir, store) = open_temp().await;
+    // A term the user already approved is left as it is.
+    storage::add_term(&store, &TermInput::translated("dataset", "bộ dữ liệu"))
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+
+    let first = seed_terms(&store).await.unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(first, SEED_TERMS.len() - 1);
+    let pending = storage::list_terms(&store, Some(TermStatus::Pending))
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(pending.len(), SEED_TERMS.len() - 1);
+    assert!(pending.iter().all(|t| t.proposed_by == SEED_PROPOSER));
+    let approved = storage::approved_terms(&store)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        approved,
+        [GlossaryTerm::translated("dataset", "bộ dữ liệu")]
+    );
+
+    // Rejected seeds do not come back.
+    storage::reject_term(&store, pending[0].id)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        seed_terms(&store).await.unwrap_or_else(|e| panic!("{e}")),
+        0
+    );
+    let still = storage::list_terms(&store, Some(TermStatus::Pending))
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(still.len(), SEED_TERMS.len() - 2);
+}

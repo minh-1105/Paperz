@@ -3,6 +3,7 @@
 //! Storage is in [`storage`]. Agents never write approved terms; they only
 //! propose `pending` ones, which the user approves or rejects.
 
+pub mod seed;
 pub mod storage;
 
 use std::collections::BTreeSet;
