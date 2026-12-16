@@ -1,10 +1,16 @@
-# PaperZ
+<p align="center">
+  <img src="src-tauri/icons/source/app-icon.svg" alt="PaperZ logo" width="112" height="112">
+</p>
 
-**Read, translate and typeset scientific papers, English → Vietnamese, on your own computer.**
+<h1 align="center">PaperZ</h1>
 
-[![Release](https://img.shields.io/github/v/release/minh-1105/Paperz?include_prereleases&label=release)](https://github.com/minh-1105/Paperz/releases)
-[![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-black)](#license)
-![Platform](https://img.shields.io/badge/platform-Windows%20x64-black)
+<p align="center"><strong>Read, translate and typeset scientific papers, English → Vietnamese, on your own computer.</strong></p>
+
+<p align="center">
+  <a href="https://github.com/minh-1105/Paperz/releases"><img src="https://img.shields.io/github/v/release/minh-1105/Paperz?include_prereleases&label=release" alt="Release"></a>
+  <a href="#license"><img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-black" alt="License"></a>
+  <img src="https://img.shields.io/badge/platform-Windows%20x64-black" alt="Platform">
+</p>
 
 PaperZ is a desktop app for people who read English research papers and want faithful Vietnamese versions of them. It imports a paper, translates it block by block with the language model you choose, lets you check and correct every block next to the original, and produces a translated PDF that keeps the paper's own layout.
 
