@@ -252,11 +252,9 @@ impl<P: LlmProvider> Translator<P> {
 
 /// Whether `text` has anything to translate outside placeholder tokens.
 fn has_words(text: &str) -> bool {
-    let mut rest = text.to_owned();
-    for id in placeholder::tokens(text) {
-        rest = rest.replace(&id.token(), " ");
-    }
-    rest.chars().any(char::is_alphabetic)
+    placeholder::strip(text, " ")
+        .chars()
+        .any(char::is_alphabetic)
 }
 
 pub(crate) fn format_glossary(terms: &[&GlossaryTerm], introduced: &BTreeSet<String>) -> String {

@@ -1,12 +1,17 @@
 use std::collections::BTreeMap;
 
 use paperz_core::placeholder::{
-    PlaceholderAllocator, PlaceholderId, PlaceholderIssue, RestoreError, check, restore, tokens,
+    Mark, PlaceholderAllocator, PlaceholderId, PlaceholderIssue, RestoreError, check, marks,
+    restore, restore_with, strip, tokens,
 };
 use paperz_core::schema::{Placeholder, PlaceholderKind};
 
 fn id(s: &str) -> PlaceholderId {
     s.parse().unwrap_or_else(|e| panic!("valid id {s}: {e}"))
+}
+
+fn mark(s: &str) -> Mark {
+    s.parse().unwrap_or_else(|e| panic!("valid mark {s}: {e}"))
 }
 
 fn table() -> BTreeMap<String, Placeholder> {
@@ -139,7 +144,7 @@ fn check_reports_missing_placeholder() {
     let dst = "Chúng tôi đề xuất ⟦M1⟧.";
     assert_eq!(
         check(src, dst),
-        vec![PlaceholderIssue::Missing { id: id("C1") }]
+        vec![PlaceholderIssue::Missing { id: mark("C1") }]
     );
 }
 
@@ -149,7 +154,7 @@ fn check_reports_missing_when_one_of_two_repeats_is_dropped() {
     let dst = "⟦M1⟧ rồi";
     assert_eq!(
         check(src, dst),
-        vec![PlaceholderIssue::Missing { id: id("M1") }]
+        vec![PlaceholderIssue::Missing { id: mark("M1") }]
     );
 }
 
@@ -162,7 +167,7 @@ fn check_reports_duplicated_placeholder() {
     assert_eq!(
         check(src, dst),
         vec![PlaceholderIssue::Duplicated {
-            id: id("C1"),
+            id: mark("C1"),
             expected: 1,
             found: 2
         }]
@@ -175,7 +180,7 @@ fn check_reports_unknown_placeholder() {
     let dst = "Chúng tôi đề xuất ⟦M1⟧ và ⟦M2⟧.";
     assert_eq!(
         check(src, dst),
-        vec![PlaceholderIssue::Unknown { id: id("M2") }]
+        vec![PlaceholderIssue::Unknown { id: mark("M2") }]
     );
 }
 
@@ -188,7 +193,7 @@ fn check_reports_placeholder_whose_id_was_translated() {
     assert_eq!(
         check(src, dst),
         vec![
-            PlaceholderIssue::Missing { id: id("M1") },
+            PlaceholderIssue::Missing { id: mark("M1") },
             PlaceholderIssue::Malformed {
                 found: "⟦Toán1⟧".into()
             },
@@ -202,7 +207,7 @@ fn check_reports_placeholder_replaced_by_translated_content() {
     let dst = "Như trình bày trong (Vaswani và cộng sự, 2017).";
     assert_eq!(
         check(src, dst),
-        vec![PlaceholderIssue::Missing { id: id("C1") }]
+        vec![PlaceholderIssue::Missing { id: mark("C1") }]
     );
 }
 
@@ -218,7 +223,7 @@ fn check_reports_changed_brackets_as_altered() {
         assert_eq!(
             check(src, &dst),
             vec![PlaceholderIssue::Altered {
-                id: id("M1"),
+                id: mark("M1"),
                 found: variant.into()
             }],
             "variant {variant}"
@@ -234,7 +239,7 @@ fn check_reports_edited_token_as_altered() {
         assert_eq!(
             check(src, &dst),
             vec![PlaceholderIssue::Altered {
-                id: id("M1"),
+                id: mark("M1"),
                 found: variant.into()
             }],
             "variant {variant}"
@@ -249,7 +254,7 @@ fn check_reports_bare_id_as_altered() {
     assert_eq!(
         check(src, dst),
         vec![PlaceholderIssue::Altered {
-            id: id("M1"),
+            id: mark("M1"),
             found: "M1".into()
         }]
     );
@@ -261,7 +266,7 @@ fn check_does_not_mistake_longer_ids_for_altered_ones() {
     let dst = "Chúng tôi đề xuất [M12].";
     assert_eq!(
         check(src, dst),
-        vec![PlaceholderIssue::Missing { id: id("M1") }]
+        vec![PlaceholderIssue::Missing { id: mark("M1") }]
     );
 }
 
@@ -284,21 +289,21 @@ fn issues_are_sorted_and_deterministic() {
     assert_eq!(
         check(src, dst),
         vec![
-            PlaceholderIssue::Missing { id: id("C1") },
-            PlaceholderIssue::Missing { id: id("M1") },
+            PlaceholderIssue::Missing { id: mark("C1") },
+            PlaceholderIssue::Missing { id: mark("M1") },
             PlaceholderIssue::Duplicated {
-                id: id("R1"),
+                id: mark("R1"),
                 expected: 1,
                 found: 2
             },
-            PlaceholderIssue::Unknown { id: id("U1") },
+            PlaceholderIssue::Unknown { id: mark("U1") },
         ]
     );
 }
 
 #[test]
 fn issues_have_readable_messages() {
-    let msg = PlaceholderIssue::Missing { id: id("C1") }.to_string();
+    let msg = PlaceholderIssue::Missing { id: mark("C1") }.to_string();
     assert!(msg.contains("⟦C1⟧"), "{msg}");
 }
 
@@ -353,4 +358,161 @@ fn allocate_then_restore_roundtrips() {
         restored,
         r"We propose $x^2$ with \cite{a}, see https://arxiv.org."
     );
+}
+
+// ---------- formatting pairs ----------
+
+const BOLD_SRC: &str = "We ⟦F1⟧propose⟦/F1⟧ a method with ⟦M1⟧.";
+
+#[test]
+fn format_marks_parse_and_print() {
+    assert_eq!(mark("/F1").to_string(), "/F1");
+    assert_eq!(mark("/F1").token(), "⟦/F1⟧");
+    assert!(
+        "/M1".parse::<Mark>().is_err(),
+        "only formatting marks close"
+    );
+    assert_eq!(marks(BOLD_SRC), vec![mark("F1"), mark("/F1"), mark("M1")]);
+    assert_eq!(tokens(BOLD_SRC), vec![id("F1"), id("F1"), id("M1")]);
+}
+
+#[test]
+fn check_accepts_kept_and_moved_pairs() {
+    assert_eq!(
+        check(
+            BOLD_SRC,
+            "Chúng tôi ⟦F1⟧đề xuất⟦/F1⟧ một phương pháp với ⟦M1⟧."
+        ),
+        []
+    );
+    assert_eq!(
+        check(
+            BOLD_SRC,
+            "Với ⟦M1⟧, chúng tôi ⟦F1⟧đề xuất⟦/F1⟧ phương pháp."
+        ),
+        []
+    );
+}
+
+#[test]
+fn check_reports_dropped_format_marks() {
+    assert_eq!(
+        check(BOLD_SRC, "Chúng tôi ⟦F1⟧đề xuất một phương pháp với ⟦M1⟧."),
+        vec![PlaceholderIssue::Missing { id: mark("/F1") }]
+    );
+    assert_eq!(
+        check(BOLD_SRC, "Chúng tôi đề xuất một phương pháp với ⟦M1⟧."),
+        vec![
+            PlaceholderIssue::Missing { id: mark("F1") },
+            PlaceholderIssue::Missing { id: mark("/F1") },
+        ]
+    );
+}
+
+#[test]
+fn check_reports_duplicated_format_marks() {
+    assert_eq!(
+        check(BOLD_SRC, "⟦F1⟧Chúng tôi⟦/F1⟧ ⟦F1⟧đề xuất⟦/F1⟧ với ⟦M1⟧."),
+        vec![
+            PlaceholderIssue::Duplicated {
+                id: mark("F1"),
+                expected: 1,
+                found: 2
+            },
+            PlaceholderIssue::Duplicated {
+                id: mark("/F1"),
+                expected: 1,
+                found: 2
+            },
+        ]
+    );
+}
+
+#[test]
+fn check_reports_translated_format_marks() {
+    let issues = check(BOLD_SRC, "Chúng tôi ⟦Đậm1⟧đề xuất⟦/Đậm1⟧ với ⟦M1⟧.");
+    assert!(
+        issues.contains(&PlaceholderIssue::Missing { id: mark("F1") }),
+        "{issues:?}"
+    );
+    assert!(
+        issues.contains(&PlaceholderIssue::Missing { id: mark("/F1") }),
+        "{issues:?}"
+    );
+    assert!(
+        issues
+            .iter()
+            .any(|i| matches!(i, PlaceholderIssue::Malformed { .. }))
+    );
+}
+
+#[test]
+fn check_reports_altered_format_marks() {
+    assert_eq!(
+        check(BOLD_SRC, "Chúng tôi [F1]đề xuất[/F1] với ⟦M1⟧."),
+        vec![
+            PlaceholderIssue::Altered {
+                id: mark("F1"),
+                found: "[F1]".into()
+            },
+            PlaceholderIssue::Altered {
+                id: mark("/F1"),
+                found: "[/F1]".into()
+            },
+        ]
+    );
+    assert_eq!(
+        check(BOLD_SRC, "Chúng tôi ⟦F1⟧đề xuất⟦ /f1⟧ với ⟦M1⟧."),
+        vec![PlaceholderIssue::Altered {
+            id: mark("/F1"),
+            found: "⟦ /f1⟧".into()
+        }]
+    );
+}
+
+#[test]
+fn check_reports_pairs_in_the_wrong_order() {
+    assert_eq!(
+        check(BOLD_SRC, "Chúng tôi ⟦/F1⟧đề xuất⟦F1⟧ với ⟦M1⟧."),
+        vec![PlaceholderIssue::Misnested { id: mark("/F1") }]
+    );
+}
+
+#[test]
+fn check_reports_crossed_pairs() {
+    let source = "⟦F1⟧Bold ⟦F2⟧both⟦/F2⟧⟦/F1⟧ text.";
+    assert_eq!(check(source, "⟦F1⟧Đậm ⟦F2⟧cả hai⟦/F2⟧⟦/F1⟧ chữ."), []);
+    assert_eq!(
+        check(source, "⟦F1⟧Đậm ⟦F2⟧cả hai⟦/F1⟧⟦/F2⟧ chữ."),
+        vec![PlaceholderIssue::Misnested { id: mark("/F1") }]
+    );
+}
+
+#[test]
+fn a_mark_closing_an_unpaired_kind_is_malformed() {
+    assert_eq!(
+        check("See ⟦M1⟧.", "Xem ⟦M1⟧⟦/M1⟧."),
+        vec![PlaceholderIssue::Malformed {
+            found: "⟦/M1⟧".into()
+        }]
+    );
+}
+
+#[test]
+fn restore_renders_pairs_and_strip_drops_them() {
+    let mut alloc = PlaceholderAllocator::new();
+    alloc.insert(PlaceholderKind::Format, "bold");
+    alloc.insert(PlaceholderKind::MathInline, "x");
+    let table = alloc.into_placeholders();
+    let text = "Ta ⟦F1⟧đề xuất⟦/F1⟧ ⟦M1⟧.";
+    assert_eq!(restore(text, &table).as_deref(), Ok("Ta đề xuất x."));
+    let html = restore_with(text, &table, str::to_owned, |p, closing| {
+        match (p.kind, closing) {
+            (PlaceholderKind::Format, false) => "<b>".into(),
+            (PlaceholderKind::Format, true) => "</b>".into(),
+            _ => p.value.clone(),
+        }
+    });
+    assert_eq!(html.as_deref(), Ok("Ta <b>đề xuất</b> x."));
+    assert_eq!(strip(text, "·"), "Ta đề xuất ·.");
 }

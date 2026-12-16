@@ -8,9 +8,9 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
-PlaceholderKind = Literal["math_inline", "citation", "ref", "url", "code_inline"]
+PlaceholderKind = Literal["math_inline", "citation", "ref", "url", "code_inline", "format"]
 SourceKind = Literal["arxiv_latex", "pdf_basic", "pdf_full"]
 
 

@@ -9,7 +9,7 @@ import katex from "katex";
 import { useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { PlaceholderIssue, SectionView } from "../api/generated";
-import { RichText } from "../richText";
+import { PlaceholderChip, formatMarkLabel, formatOf } from "../richText";
 import { PlaceholderNode } from "./PlaceholderNode";
 import { missingIds, toEditorDoc } from "./tokens";
 
@@ -52,7 +52,11 @@ export function BlockEditor({
   const render = (id: string, dom: HTMLElement) => {
     const placeholder = view.placeholders[id];
     const label = view.placeholder_text[id];
-    if (placeholder?.kind === "math_inline") {
+    const style = formatOf(id, view);
+    if (style) {
+      dom.classList.add("label", "format-mark");
+      dom.textContent = formatMarkLabel(id, style);
+    } else if (placeholder?.kind === "math_inline") {
       dom.classList.add("math");
       katex.render(placeholder.value, dom, { throwOnError: false });
     } else if (label !== undefined) {
@@ -135,7 +139,7 @@ export function BlockEditor({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => insert(id)}
             >
-              <RichText text={`⟦${id}⟧`} view={view} />
+              <PlaceholderChip id={id} view={view} />
             </button>
           ))}
         </div>
@@ -148,7 +152,7 @@ export function BlockEditor({
               {issue.kind === "malformed" ? (
                 <code>{issue.found}</code>
               ) : (
-                <RichText text={`⟦${issue.id}⟧`} view={view} />
+                <PlaceholderChip id={issue.id} view={view} />
               )}
             </li>
           ))}

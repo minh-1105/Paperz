@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::assets;
 use crate::library::StoredTranslation;
-use crate::placeholder::{self, RestoreError};
+use crate::placeholder::{self, RestoreError, style};
 use crate::schema::{Block, Document, Placeholder, PlaceholderKind, Section};
 use crate::translation::{TranslationOrigin, TranslationStatus};
 
@@ -284,9 +284,19 @@ impl Writer<'_> {
         }
     }
 
-    fn placeholder(&self, p: &Placeholder) -> String {
+    fn placeholder(&self, p: &Placeholder, closing: bool) -> String {
         let value = p.value.trim();
         match p.kind {
+            // HTML tags rather than `**`, which Markdown ignores next to a space.
+            PlaceholderKind::Format => {
+                let tag = match value {
+                    style::BOLD => "b",
+                    style::UNDERLINE => "u",
+                    _ => "i",
+                };
+                let slash = if closing { "/" } else { "" };
+                format!("<{slash}{tag}>")
+            }
             PlaceholderKind::MathInline => format!("${value}$"),
             PlaceholderKind::Citation => {
                 let labels = citation_labels(value, &self.citation_numbers, escape);
@@ -347,11 +357,11 @@ fn citation_labels(
 /// How a placeholder reads as plain text, for display: a citation as its numbers in the
 /// reference list (`[1, 3]`), a cross-reference as its label (`[sec:intro]`), a URL as written
 /// and inline code unescaped. Inline math has no plain form (`None`); it is rendered from its
-/// LaTeX.
+/// LaTeX. Formatting marks have none either; they style the text between them.
 pub fn placeholder_text(p: &Placeholder, numbers: &BTreeMap<&str, usize>) -> Option<String> {
     let value = p.value.trim();
     match p.kind {
-        PlaceholderKind::MathInline => None,
+        PlaceholderKind::MathInline | PlaceholderKind::Format => None,
         PlaceholderKind::Citation => Some(format!(
             "[{}]",
             citation_labels(value, numbers, str::to_owned).join(", ")
@@ -368,8 +378,8 @@ fn restore(
     text: &str,
     text_fn: impl FnMut(&str) -> String,
 ) -> Result<String, RestoreError> {
-    placeholder::restore_with(text, &writer.doc.placeholders, text_fn, |p| {
-        writer.placeholder(p)
+    placeholder::restore_with(text, &writer.doc.placeholders, text_fn, |p, closing| {
+        writer.placeholder(p, closing)
     })
 }
 

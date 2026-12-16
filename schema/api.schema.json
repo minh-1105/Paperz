@@ -818,6 +818,11 @@
           "type": "string",
           "const": "code_inline",
           "description": "Inline code, prefix `K`."
+        },
+        {
+          "type": "string",
+          "const": "format",
+          "description": "Formatting, prefix `F`: a pair `⟦F1⟧…⟦/F1⟧` around translated text. The value\nis the style: `bold`, `italic` or `underline`."
         }
       ],
       "description": "Placeholder kind. Each has a fixed ID prefix, see [`PlaceholderKind::prefix`]."
@@ -1220,7 +1225,7 @@
             },
             "id": {
               "type": "string",
-              "pattern": "^[MCRUK][1-9][0-9]*$"
+              "pattern": "^/?[MCRUKF][1-9][0-9]*$"
             }
           },
           "required": [
@@ -1238,7 +1243,7 @@
             },
             "id": {
               "type": "string",
-              "pattern": "^[MCRUK][1-9][0-9]*$"
+              "pattern": "^/?[MCRUKF][1-9][0-9]*$"
             },
             "expected": {
               "type": "integer",
@@ -1268,7 +1273,7 @@
             },
             "id": {
               "type": "string",
-              "pattern": "^[MCRUK][1-9][0-9]*$"
+              "pattern": "^/?[MCRUKF][1-9][0-9]*$"
             }
           },
           "required": [
@@ -1286,7 +1291,7 @@
             },
             "id": {
               "type": "string",
-              "pattern": "^[MCRUK][1-9][0-9]*$"
+              "pattern": "^/?[MCRUKF][1-9][0-9]*$"
             },
             "found": {
               "type": "string"
@@ -1315,6 +1320,24 @@
             "found"
           ],
           "description": "Placeholder brackets with unrecognizable content (e.g. a translated ID) or a stray bracket."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "misnested"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^/?[MCRUKF][1-9][0-9]*$"
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ],
+          "description": "A formatting mark closed before it was opened, or pairs that cross\n(`⟦F1⟧…⟦F2⟧…⟦/F1⟧…⟦/F2⟧`). `id` is the closing mark where it went wrong."
         }
       ],
       "description": "A problem with the placeholders of a translation."

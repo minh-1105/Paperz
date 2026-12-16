@@ -198,9 +198,25 @@ fn urls_and_code() {
 // ---------- text cleanup ----------
 
 #[test]
-fn formatting_is_dropped_and_text_kept() {
-    let doc = parse("A \\textbf{bold} and \\emph{\\textit{nested}} word.").document;
-    assert_eq!(paragraphs(&doc)[0], "A bold and nested word.");
+fn bold_italic_and_underline_become_pairs_of_marks() {
+    let doc = parse(
+        "A \\textbf{bold} and \\emph{\\textit{nested} } word, \\underline{under}. \\textit{Again}.",
+    )
+    .document;
+    assert_eq!(
+        paragraphs(&doc)[0],
+        "A ⟦F1⟧bold⟦/F1⟧ and ⟦F2⟧⟦F2⟧nested⟦/F2⟧⟦/F2⟧ word, ⟦F3⟧under⟦/F3⟧. ⟦F2⟧Again⟦/F2⟧."
+    );
+    assert_eq!(value(&doc, "F1"), "bold");
+    assert_eq!(value(&doc, "F2"), "italic");
+    assert_eq!(value(&doc, "F3"), "underline");
+}
+
+#[test]
+fn formatting_without_words_or_of_other_kinds_is_dropped() {
+    let doc =
+        parse("A \\textbf{$x$} and \\textsc{small} \\emph{} \\textbf{\\cite{a}} word.").document;
+    assert_eq!(paragraphs(&doc)[0], "A ⟦M1⟧ and small ⟦C1⟧ word.");
 }
 
 #[test]

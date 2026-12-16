@@ -316,3 +316,23 @@ fn pdf_figures_are_links_because_markdown_cannot_show_them() {
     assert!(out.markdown.contains("\n[Figure (a.pdf)](fig/a.pdf)\n"));
     assert!(!out.markdown.contains("!["));
 }
+
+#[test]
+fn formatting_pairs_become_html_tags() {
+    let mut doc = small();
+    doc.placeholders
+        .insert("F1".into(), placeholder(PlaceholderKind::Format, "bold"));
+    doc.placeholders
+        .insert("F2".into(), placeholder(PlaceholderKind::Format, "italic"));
+    let translations = BTreeMap::from([(
+        "s1.b1".to_owned(),
+        ok("Một ⟦F1⟧ thông báo ⟦/F1⟧ ⟦F2⟧ngắn⟦/F2⟧."),
+    )]);
+    let out = export::markdown(&doc, &translations, &options(ExportLanguage::Translated));
+    assert!(
+        out.markdown
+            .contains("\nMột <b> thông báo </b> <i>ngắn</i>.\n"),
+        "{}",
+        out.markdown
+    );
+}

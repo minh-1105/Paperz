@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "doc_id": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
   "source": { "kind": "arxiv_latex", "ref": "2401.01234v2" },
   "title": "A Sample Paper",
@@ -10,7 +10,7 @@
       "heading": "Introduction",
       "level": 1,
       "blocks": [
-        { "id": "s1.b1", "type": "paragraph", "text": "We propose ⟦M1⟧ with ⟦C1⟧ for this task.", "page": 1 },
+        { "id": "s1.b1", "type": "paragraph", "text": "We ⟦F1⟧propose⟦/F1⟧ ⟦M1⟧ with ⟦C1⟧ for this task.", "page": 1 },
         { "id": "s1.b2", "type": "equation", "latex": "E = mc^2" },
         { "id": "s1.b3", "type": "figure", "caption": "Overview of the method.", "asset": "fig1.png" },
         { "id": "s1.b4", "type": "table", "markdown": "| a | b |\n|---|---|\n| 1 | 2 |" },
@@ -20,6 +20,7 @@
   ],
   "placeholders": {
     "C1": { "kind": "citation", "value": "\\cite{vaswani2017}" },
+    "F1": { "kind": "format", "value": "bold" },
     "M1": { "kind": "math_inline", "value": "\\mathcal{O}(n^2)" }
   },
   "references": [{ "key": "vaswani2017", "text": "Vaswani et al. Attention Is All You Need. 2017." }]

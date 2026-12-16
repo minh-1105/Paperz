@@ -139,7 +139,8 @@ fn is_decimal_digit(c: char) -> bool {
     ZEROS.iter().any(|zero| (*zero..zero + 10).contains(&code))
 }
 
-/// `text` with every placeholder token replaced by `with`.
+/// `text` with every placeholder token replaced by `with`, and formatting marks
+/// (`⟦F1⟧`, `⟦/F1⟧`) removed, as they sit inside words' text.
 fn without_placeholders(text: &str, with: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
@@ -147,7 +148,10 @@ fn without_placeholders(text: &str, with: &str) -> String {
         out.push_str(&rest[..open]);
         match rest[open..].find('⟧') {
             Some(close) => {
-                out.push_str(with);
+                let inner = &rest[open + '⟦'.len_utf8()..open + close];
+                if !inner.trim_start_matches('/').starts_with('F') {
+                    out.push_str(with);
+                }
                 rest = &rest[open + close + '⟧'.len_utf8()..];
             }
             None => {

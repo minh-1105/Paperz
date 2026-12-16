@@ -12,7 +12,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// Current version of the Document schema.
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 
 /// A parsed paper, normalized from any source (arXiv LaTeX or PDF).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -174,13 +174,17 @@ pub enum PlaceholderKind {
     Url,
     /// Inline code, prefix `K`.
     CodeInline,
+    /// Formatting, prefix `F`: a pair `⟦F1⟧…⟦/F1⟧` around translated text. The value
+    /// is the style: `bold`, `italic` or `underline`.
+    Format,
 }
 
 impl PlaceholderKind {
     /// Every kind, in prefix order.
-    pub const ALL: [PlaceholderKind; 5] = [
+    pub const ALL: [PlaceholderKind; 6] = [
         PlaceholderKind::Citation,
         PlaceholderKind::CodeInline,
+        PlaceholderKind::Format,
         PlaceholderKind::MathInline,
         PlaceholderKind::Ref,
         PlaceholderKind::Url,
@@ -191,6 +195,11 @@ impl PlaceholderKind {
         Self::ALL.into_iter().find(|kind| kind.prefix() == prefix)
     }
 
+    /// Whether tokens of this kind come in pairs, `⟦F1⟧…⟦/F1⟧`.
+    pub fn is_paired(self) -> bool {
+        self == PlaceholderKind::Format
+    }
+
     /// The ID prefix used in `⟦<prefix><n>⟧`.
     pub fn prefix(self) -> char {
         match self {
@@ -199,6 +208,7 @@ impl PlaceholderKind {
             PlaceholderKind::Ref => 'R',
             PlaceholderKind::Url => 'U',
             PlaceholderKind::CodeInline => 'K',
+            PlaceholderKind::Format => 'F',
         }
     }
 }

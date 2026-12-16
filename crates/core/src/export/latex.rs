@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 
 use super::{ExportLanguage, last_group, unescape_latex};
 use crate::library::StoredTranslation;
-use crate::placeholder::{self, RestoreError};
+use crate::placeholder::{self, RestoreError, style};
 use crate::schema::{Block, Document, Placeholder, PlaceholderKind, Section, SourceKind};
 use crate::translation::{TranslationOrigin, TranslationStatus};
 
@@ -517,9 +517,16 @@ impl<F: Fn(&str) -> bool> Writer<'_, F> {
 }
 
 /// How a placeholder is written back (see the module docs).
-fn placeholder_latex(p: &Placeholder) -> String {
+fn placeholder_latex(p: &Placeholder, closing: bool) -> String {
     let value = p.value.trim();
     match p.kind {
+        PlaceholderKind::Format if closing => "}".to_owned(),
+        PlaceholderKind::Format => match value {
+            style::BOLD => "\\textbf{",
+            style::UNDERLINE => "\\underline{",
+            _ => "\\emph{",
+        }
+        .to_owned(),
         PlaceholderKind::MathInline => format!("\\({}\\)", math_symbols(value)),
         PlaceholderKind::Citation => {
             let keys: Vec<String> = last_group(value)

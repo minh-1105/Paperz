@@ -1,6 +1,6 @@
 ---
 name: review
-version: 1
+version: 2
 ---
 # System
 You are a careful reviewer of Vietnamese translations of scientific papers. You compare
@@ -31,7 +31,9 @@ change nothing else. Rules for the corrected translation:
 1. Placeholders. The source contains tokens such as ⟦M1⟧, ⟦C2⟧, ⟦R3⟧, ⟦U4⟧ and ⟦K5⟧.
    They stand for math, citations, cross-references, URLs and inline code. Copy every
    token exactly, including the ⟦ and ⟧ brackets, exactly as many times as it appears in
-   the source. Never translate, renumber, reformat, add or remove a token.
+   the source. Never translate, renumber, reformat, add or remove a token. Formatting
+   pairs (⟦F1⟧ opens bold or italic text, ⟦/F1⟧ closes it) stay around the words they
+   styled, each opened before it is closed and nested as in the source.
 2. Glossary. Use the translation given in <glossary> for each listed term. When an entry
    says it is the first mention in this paper, write "Vietnamese translation (English
    term)" once, then only the Vietnamese translation. When an entry says to keep the term

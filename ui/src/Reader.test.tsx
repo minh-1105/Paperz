@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import "./i18n";
 import type { SectionView } from "./api/generated";
 import { Reader, readerColumns } from "./Reader";
-import { splitPlaceholders } from "./richText";
+import { PlaceholderChip, RichText, splitPlaceholders } from "./richText";
 
 const view: SectionView = {
   doc_id: "d",
@@ -28,6 +28,43 @@ const view: SectionView = {
   },
   placeholder_text: { C1: "[1]" },
 };
+
+describe("formatting in rich text", () => {
+  const styled = {
+    placeholders: {
+      F1: { kind: "format" as const, value: "bold" },
+      F2: { kind: "format" as const, value: "italic" },
+    },
+    placeholder_text: {},
+  };
+
+  it("wraps the words of each pair, nested", () => {
+    const { container } = render(
+      <p>
+        <RichText text="Ta ⟦F1⟧đề ⟦F2⟧xuất⟦/F2⟧⟦/F1⟧ ⟦F2⟧mới⟦/F2⟧." view={styled} />
+      </p>,
+    );
+    expect(container.querySelector("strong")?.textContent).toBe("đề xuất");
+    expect(container.querySelector("strong em")?.textContent).toBe("xuất");
+    expect(container.querySelectorAll("em")).toHaveLength(2);
+    expect(container.textContent).toBe("Ta đề xuất mới.");
+  });
+
+  it("ignores a stray closing mark and ends an open pair with the text", () => {
+    const { container } = render(
+      <p>
+        <RichText text="a⟦/F1⟧ ⟦F2⟧b" view={styled} />
+      </p>,
+    );
+    expect(container.textContent).toBe("a b");
+    expect(container.querySelector("em")?.textContent).toBe("b");
+  });
+
+  it("shows a lone mark as a chip", () => {
+    const { container } = render(<PlaceholderChip id="/F1" view={styled} />);
+    expect(container.textContent).toBe("B⟩");
+  });
+});
 
 describe("splitPlaceholders", () => {
   it("turns tokens into math, labels and text", () => {

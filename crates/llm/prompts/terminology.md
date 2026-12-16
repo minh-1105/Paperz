@@ -1,6 +1,6 @@
 ---
 name: terminology
-version: 1
+version: 2
 ---
 # System
 You build an English-Vietnamese glossary for translating scientific papers. You read one
@@ -17,7 +17,8 @@ translate it in more than one way, or should leave it in English. Do not suggest
 - everyday words and general academic words ("method", "result", "experiment");
 - terms already listed in <glossary>;
 - names of people, places and organizations;
-- tokens such as ⟦M1⟧ or ⟦C2⟧, which stand for math, citations and the like.
+- tokens such as ⟦M1⟧ or ⟦C2⟧, which stand for math, citations and the like, or ⟦F1⟧
+  and ⟦/F1⟧, which mark bold or italic text (the words between them are text).
 
 For each term:
 - "source_term": the English term exactly as it is written in <paper_text>. Do not change

@@ -3,7 +3,7 @@ source: crates/core/tests/latex.rs
 expression: import.document
 ---
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "doc_id": "sha256:test",
   "source": {
     "kind": "arxiv_latex",
@@ -33,7 +33,7 @@ expression: import.document
         {
           "type": "paragraph",
           "id": "s1.b3",
-          "text": "Keywords: deep-learning; modelling; language; transformers"
+          "text": "⟦F1⟧Keywords:⟦/F1⟧ deep-learning; modelling; language; transformers"
         }
       ]
     },
@@ -56,7 +56,7 @@ expression: import.document
         {
           "type": "paragraph",
           "id": "s2.b3",
-          "text": "Central to language's ability to generalise is its regularity, exemplified by syntactic structure ⟦C4⟧, which allows predictable & regular encoding of meanings across the entire system. Languages are also rich with variation which can make them more expressive ⟦C5⟧ and structured ambiguities that can make them more compressible ⟦C6⟧. Do the representations learned by a transformer model ⟦C1⟧ exhibit similar system level-structures? To answer this we look at the representations that emerge over the course of training as a kind of language in their own right. At a high-level we can think of language as a mapping between spaces, like between meaning and form ⟦C7⟧. A multi-layered neural model needs to learn to map a sentence to a vector representation that later layers can successfully map to the output; encoder-decoder models ⟦C8⟧ even more explicitly use separate parts of a model to map in and out of vector space. We draw an analogy between these two mappings, quantifying different kinds of regularity and variation in a model's mapping between inputs and representations. While there has long been interest in the kinds of representations learned by deep-models ⟦C9⟧, there has been little work quantifying systematic structure in the representations learned by transformers or relating them to the kinds of structures that characterise natural language. It's worth noting our approach is in contrast to some existing work that draws parallels between model weights and formal languages ⟦C10⟧ — we think an approach grounded in natural language is more scalable and better suited to characterising the kinds of systematic structure & variation that emerge in deep-learning models, especially those trained on data from natural languages."
+          "text": "Central to language's ability to generalise is its regularity, exemplified by syntactic structure ⟦C4⟧, which allows predictable & regular encoding of meanings across the entire system. Languages are also rich with variation which can make them more expressive ⟦C5⟧ and structured ambiguities that can make them more compressible ⟦C6⟧. Do the representations learned by a transformer model ⟦C1⟧ exhibit similar ⟦F2⟧system level-structures⟦/F2⟧? To answer this we look at the representations that emerge over the course of training as a kind of language in their own right. At a high-level we can think of language as a mapping between spaces, like between meaning and form ⟦C7⟧. A multi-layered neural model needs to learn to map a sentence to a vector representation that later layers can successfully map to the output; encoder-decoder models ⟦C8⟧ even more explicitly use separate parts of a model to map in and out of vector space. We draw an analogy between these two mappings, quantifying different kinds of regularity and variation in a model's mapping between inputs and representations. While there has long been interest in the kinds of representations learned by deep-models ⟦C9⟧, there has been little work quantifying systematic structure in the representations learned by transformers or relating them to the kinds of structures that characterise natural language. It's worth noting our approach is in contrast to some existing work that draws parallels between model weights and formal languages ⟦C10⟧ — we think an approach grounded in natural language is more scalable and better suited to characterising the kinds of systematic structure & variation that emerge in deep-learning models, especially those trained on data from natural languages."
         },
         {
           "type": "paragraph",
@@ -134,7 +134,7 @@ expression: import.document
         {
           "type": "paragraph",
           "id": "s6.b3",
-          "text": "and calculate its dimension-wise entropy. The result gives us a measure of the average amount of information encoded in each dimension of the representation, ⟦M17⟧. Given that the amount of information the model needs to encode is constant (the dataset doesn't change during training) this also tells us how compressed the model's representations are. As the dimension-wise entropy goes down, the model uses less of its available representational space. Information is minimised (i.e. compression is maximised) as all tokens are mapped to the same vector regardless of the token and sentence they correspond to, and information is maximised when token representations are spread out uniformly across representational space. To aid interpretation we normalise this measure, as well as Variation and Regularity, so that 1.0 indicates a uniform distribution and 0.0 is one-hot. Our estimator is invariant to linear transformations, which means it ignores how numerically large a representational space is used. That is, this score is maximised if representations are spread out uniformly between the interval -2, 2 or -10,10 — what matters is representations' dispersion, not their magnitude."
+          "text": "and calculate its dimension-wise entropy. The result gives us a measure of the average amount of information encoded in each dimension of the representation, ⟦M17⟧. Given that the amount of information the model needs to encode is constant (the dataset doesn't change during training) this also tells us how compressed the model's representations are. As the dimension-wise entropy goes down, the model uses less of its available representational space. Information is minimised (i.e. compression is maximised) as all tokens are mapped to the same vector regardless of the token and sentence they correspond to, and information is maximised when token representations are spread out uniformly across representational space. To aid interpretation we normalise this measure, as well as Variation and Regularity, so that 1.0 indicates a uniform distribution and 0.0 is one-hot. Our estimator is ⟦F2⟧invariant to linear transformations,⟦/F2⟧ which means it ignores how numerically large a representational space is used. That is, this score is maximised if representations are spread out uniformly between the interval -2, 2 or -10,10 — what matters is representations' dispersion, not their magnitude."
         }
       ]
     },
@@ -287,7 +287,7 @@ expression: import.document
         {
           "type": "paragraph",
           "id": "s12.b1",
-          "text": ": Alignment & Disentanglement. In Phase 1 the model achieves high in-distribution accuracy, climbing to ceiling performance on the training data by step 1,000. This increase in accuracy is driven by an increase in token and POS regularity between steps 100 and 1000 as representations become more monotonically aligned with the corresponding input token and its part of speech (fig ⟦R3⟧, top left). This period also reflects an increase in POS and Token disentanglement indicating different tokens are represented in increasingly distinct regions of representational space. Conversely bigram regularity and disentanglement are reduced over the same interval as different token representations in the same bigram become more uniformly distributed over the support of ⟦M26⟧."
+          "text": ": ⟦F2⟧Alignment & Disentanglement.⟦/F2⟧ In Phase 1 the model achieves high in-distribution accuracy, climbing to ceiling performance on the training data by step 1,000. This increase in accuracy is driven by an increase in token and POS regularity between steps 100 and 1000 as representations become more monotonically aligned with the corresponding input token and its part of speech (fig ⟦R3⟧, top left). This period also reflects an increase in POS and Token disentanglement indicating different tokens are represented in increasingly distinct regions of representational space. Conversely bigram regularity and disentanglement are reduced over the same interval as different token representations in the same bigram become more uniformly distributed over the support of ⟦M26⟧."
         }
       ]
     },
@@ -304,7 +304,7 @@ expression: import.document
         {
           "type": "figure",
           "id": "s13.b2",
-          "caption": "Spearman correlation coefficients between the loss minimised during training and our measures. Negative coefficients suggest the objective increases a quantity. Results for 100 runs of the medium model on SLOG. When exactly significance fades is noted in body text. Top: measures conditioned on token labels. Bottom: measures conditioned on part of speech tags for the tokens.",
+          "caption": "Spearman correlation coefficients between the loss minimised during training and our measures. Negative coefficients suggest the objective increases a quantity. Results for 100 runs of the medium model on SLOG. When exactly significance fades is noted in body text. ⟦F1⟧Top:⟦/F1⟧ measures conditioned on token labels. ⟦F1⟧Bottom:⟦/F1⟧ measures conditioned on part of speech tags for the tokens.",
           "asset": "visuals/loss_vs_measures.png"
         },
         {
@@ -328,7 +328,7 @@ expression: import.document
         {
           "type": "paragraph",
           "id": "s14.b1",
-          "text": ": Contextualisation & Compression This is the dominant dynamic of training, taking place from step 1000 onwards. During this period the representational space slowly compresses, with dimension-wise entropy decreasing. This is coupled with an increase in bigram regularity as clusters for different contextualizations become more distinct in representational space, forcing the overall token regularity down. These shifts happen slowly taking thousands of training steps."
+          "text": ": ⟦F2⟧Contextualisation & Compression⟦/F2⟧ This is the dominant dynamic of training, taking place from step 1000 onwards. During this period the representational space slowly compresses, with dimension-wise entropy decreasing. This is coupled with an increase in bigram regularity as clusters for different contextualizations become more distinct in representational space, forcing the overall token regularity down. These shifts happen slowly taking thousands of training steps."
         },
         {
           "type": "paragraph",
@@ -513,6 +513,14 @@ expression: import.document
     "C9": {
       "kind": "citation",
       "value": "\\cite{bengio2013representation, locatello2019challenging}"
+    },
+    "F1": {
+      "kind": "format",
+      "value": "bold"
+    },
+    "F2": {
+      "kind": "format",
+      "value": "italic"
     },
     "K1": {
       "kind": "code_inline",

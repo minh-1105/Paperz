@@ -1,8 +1,11 @@
 // Translation text with `⟦…⟧` placeholders ⇄ the editor's one-paragraph document, where each
 // placeholder is an atom. Pure: no TipTap import, so it is tested on its own.
 
-/** A well-formed token, as `core::placeholder` writes it: M, C, R, U or K and a number from 1. */
-const TOKEN = /⟦([MCRUK][1-9][0-9]*)⟧/g;
+/**
+ * A well-formed token, as `core::placeholder` writes it: M, C, R, U, K or F and a number from
+ * 1; a formatting pair's closing mark has a `/` before its ID (`⟦/F1⟧`).
+ */
+const TOKEN = /⟦(\/F[1-9][0-9]*|[MCRUKF][1-9][0-9]*)⟧/g;
 
 export type EditorInline =
   | { type: "text"; text: string }

@@ -20,6 +20,7 @@ PREFIX: dict[PlaceholderKind, str] = {
     "ref": "R",
     "url": "U",
     "code_inline": "K",
+    "format": "F",
 }
 
 

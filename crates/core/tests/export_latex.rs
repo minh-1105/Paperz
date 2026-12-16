@@ -446,3 +446,30 @@ fn pdf_import_snapshot() {
     let out = latex(&d, &translations, &options(ExportLanguage::Translated), all);
     insta::assert_snapshot!("pdf_import_vietnamese", out.main_tex);
 }
+
+#[test]
+fn formatting_pairs_become_commands() {
+    let d = doc(
+        SourceKind::ArxivLatex,
+        vec![paragraph(
+            "s1.b1",
+            "A ⟦F1⟧bold⟦/F1⟧, ⟦F2⟧it_x⟦/F2⟧ and ⟦F3⟧under⟦/F3⟧.",
+        )],
+        vec![
+            ("F1", placeholder(PlaceholderKind::Format, "bold")),
+            ("F2", placeholder(PlaceholderKind::Format, "italic")),
+            ("F3", placeholder(PlaceholderKind::Format, "underline")),
+        ],
+    );
+    let out = latex(
+        &d,
+        &BTreeMap::new(),
+        &options(ExportLanguage::Original),
+        all,
+    )
+    .main_tex;
+    assert!(
+        out.contains("A \\textbf{bold}, \\emph{it\\_x} and \\underline{under}."),
+        "{out}"
+    );
+}

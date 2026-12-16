@@ -8,7 +8,7 @@ export const SEARCH_DELAY_MS = 250;
 /** A snippet for display: whole `⟦…⟧` placeholder tokens become `⋯`; a token cut by the
  *  snippet's start or end is removed, so no broken bracket shows. */
 export function cleanSnippet(snippet: string): string {
-  let text = snippet.replace(/⟦[^⟦⟧]*⟧/g, "⋯");
+  let text = snippet.replace(/⟦\/?F\d+⟧/g, "").replace(/⟦[^⟦⟧]*⟧/g, "⋯");
   const close = text.indexOf("⟧");
   if (close !== -1 && !text.slice(0, close).includes("⟦")) text = text.slice(close + 1);
   return text.replace(/⟦[^⟧]*$/, "");

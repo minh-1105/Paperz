@@ -35,6 +35,19 @@ describe("editor document", () => {
   });
 });
 
+describe("formatting marks", () => {
+  it("are atoms too, the closing one with its slash, and round-trip", () => {
+    const text = "Ta ⟦F1⟧đề xuất⟦/F1⟧ ⟦M1⟧.";
+    expect(placeholderIds(text)).toEqual(["F1", "/F1", "M1"]);
+    expect(fromEditorDoc(toEditorDoc(text))).toBe(text);
+    expect(missingIds("A ⟦F1⟧b⟦/F1⟧.", "A ⟦F1⟧b.")).toEqual(["/F1"]);
+  });
+
+  it("only formatting marks close", () => {
+    expect(placeholderIds("⟦/M1⟧ ⟦/F0⟧")).toEqual([]);
+  });
+});
+
 describe("placeholder ids", () => {
   it("lists ids in order with repeats", () => {
     expect(placeholderIds("⟦M1⟧ x ⟦C1⟧ ⟦M1⟧")).toEqual(["M1", "C1", "M1"]);

@@ -338,3 +338,72 @@ fn a_footnote_on_its_own_is_translated() {
     );
     assert_eq!(out.units.len(), 2);
 }
+
+#[test]
+fn formatting_pairs_are_written_back_as_the_source_had_them() {
+    let files = project(&[(
+        "main.tex",
+        "\\documentclass{article}\n\\begin{document}\n\
+         We \\textbf{propose} a \\emph{fast} method, \\textit{really} fast.\n\
+         \\end{document}\n",
+    )]);
+    let document = doc(&files);
+    let (id, source) = ok(sources(&document).into_iter().next().ok_or("no unit"));
+    assert_eq!(
+        source,
+        "We ⟦F1⟧propose⟦/F1⟧ a ⟦F2⟧fast⟦/F2⟧ method, ⟦F2⟧really⟦/F2⟧ fast."
+    );
+    let translations = BTreeMap::from([(
+        id.clone(),
+        tr("Ta ⟦F1⟧đề xuất⟦/F1⟧ cách ⟦F2⟧nhanh⟦/F2⟧, ⟦F2⟧thật⟦/F2⟧ nhanh."),
+    )]);
+    let out = run(&files, &translations, &InPlaceOptions::default());
+    let main = &out.files["main.tex"];
+    assert!(
+        main.contains("Ta \\textbf{đề xuất} cách \\emph{nhanh}, \\emph{thật} nhanh."),
+        "{main}"
+    );
+
+    // A pair the translation broke leaves the unit in English.
+    let broken = BTreeMap::from([(
+        id,
+        tr("Ta ⟦F1⟧đề xuất cách ⟦F2⟧nhanh⟦/F2⟧, ⟦F2⟧thật⟦/F2⟧ nhanh."),
+    )]);
+    let out = run(&files, &broken, &InPlaceOptions::default());
+    assert_eq!(out.units[0].state, UnitState::Rejected);
+}
+
+#[test]
+fn translations_without_formatting_marks_are_written_without_formatting() {
+    let files = project(&[(
+        "main.tex",
+        "\\documentclass{article}\n\\begin{document}\n\
+         We \\textbf{propose} a method with $x$.\n\
+         \\end{document}\n",
+    )]);
+    let mut document = doc(&files);
+    // As imported before formatting was kept.
+    for section in &mut document.sections {
+        for block in &mut section.blocks {
+            if let crate::schema::Block::Paragraph { text, .. } = block {
+                *text = placeholder::without_format(text);
+            }
+        }
+    }
+    let (id, source) = ok(sources(&document).into_iter().next().ok_or("no unit"));
+    assert_eq!(source, "We propose a method with ⟦M1⟧.");
+    let translations = BTreeMap::from([(id, tr("Ta đề xuất cách với ⟦M1⟧."))]);
+    let out = ok(translate_in_place(
+        &files,
+        "main.tex",
+        &document,
+        &translations,
+        &InPlaceOptions::default(),
+    ));
+    assert_eq!(out.units[0].state, UnitState::Translated);
+    assert!(
+        out.files["main.tex"].contains("Ta đề xuất cách với $x$."),
+        "{}",
+        out.files["main.tex"]
+    );
+}

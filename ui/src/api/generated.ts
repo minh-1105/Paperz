@@ -112,7 +112,7 @@ page?: (number | null)
  * This interface was referenced by `Api`'s JSON-Schema
  * via the `definition` "PlaceholderKind".
  */
-export type PlaceholderKind = ("math_inline" | "citation" | "ref" | "url" | "code_inline")
+export type PlaceholderKind = ("math_inline" | "citation" | "ref" | "url" | "code_inline" | "format")
 /**
  * Progress of [`Pipeline::translate_section_with_progress`].
  * 
@@ -210,6 +210,9 @@ found: string
 } | {
 kind: "malformed"
 found: string
+} | {
+kind: "misnested"
+id: string
 })
 /**
  * Review state of a term.

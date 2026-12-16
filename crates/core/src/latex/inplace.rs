@@ -649,9 +649,11 @@ fn sub_caption_text(text: &str) -> Option<&str> {
     (open && letter && close && space).then(|| &text[4..])
 }
 
-/// Text with every placeholder token reduced to its kind (`⟦M12⟧` → `⟦M⟧`) and spaces
-/// collapsed, so the same text from two conversions compares equal.
+/// Text with every placeholder token reduced to its kind (`⟦M12⟧` → `⟦M⟧`), formatting
+/// marks dropped (a paper imported before they existed has none) and spaces collapsed, so
+/// the same text from two conversions compares equal.
 fn normalize(text: &str) -> String {
+    let text = placeholder::without_format(text);
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
@@ -866,27 +868,68 @@ impl Writer<'_> {
             .map(|t| t.text.as_str())
             .filter(|t| !t.trim().is_empty())
             .ok_or(UnitState::NoTranslation)?;
-        if !placeholder::check(source_text, translation).is_empty() {
+        // The TeX behind each token of the unit as converted now, in order.
+        let converted_marks = placeholder::marks(&converted.text);
+        if converted_marks.len() != converted.capture.raws.len() {
             return Err(UnitState::Rejected);
         }
-        let ids = placeholder::tokens(source_text);
-        if ids.len() != converted.capture.raws.len() {
+        // Formatting is written only when both the stored source and the translation have
+        // it: a paper imported, or a unit translated, before the importer kept formatting
+        // has none, and is written without the unit's formatting.
+        let formatted = |text: &str| {
+            placeholder::marks(text)
+                .iter()
+                .any(|m| m.id.kind.is_paired())
+        };
+        let (source_text, raws): (String, Vec<&String>) =
+            if formatted(source_text) && formatted(translation) {
+                (
+                    source_text.to_owned(),
+                    converted.capture.raws.iter().collect(),
+                )
+            } else {
+                let raws = converted_marks
+                    .iter()
+                    .zip(&converted.capture.raws)
+                    .filter(|(m, _)| !m.id.kind.is_paired())
+                    .map(|(_, raw)| raw)
+                    .collect();
+                (placeholder::without_format(source_text), raws)
+            };
+        if !placeholder::check(&source_text, translation).is_empty() {
             return Err(UnitState::Rejected);
         }
+        let marks = placeholder::marks(&source_text);
+        if marks.len() != raws.len() {
+            return Err(UnitState::Rejected);
+        }
+        // Each ID's TeX as first written; a formatting pair's opening (`\textbf{`), whose
+        // closing mark is always `}`.
         let mut table: BTreeMap<String, Placeholder> = BTreeMap::new();
-        for (pid, raw) in ids.iter().zip(&converted.capture.raws) {
-            table.entry(pid.to_string()).or_insert_with(|| Placeholder {
-                kind: pid.kind,
-                value: raw.clone(),
-            });
+        for (mark, raw) in marks.iter().zip(raws) {
+            if mark.closing {
+                continue;
+            }
+            table
+                .entry(mark.id.to_string())
+                .or_insert_with(|| Placeholder {
+                    kind: mark.id.kind,
+                    value: raw.clone(),
+                });
         }
         let translation = if prefixed {
             sub_caption_text(translation).unwrap_or(translation)
         } else {
             translation
         };
-        placeholder::restore_with(translation, &table, escape, |p| p.value.clone())
-            .map_err(|_| UnitState::Rejected)
+        placeholder::restore_with(translation, &table, escape, |p, closing| {
+            if closing {
+                "}".to_owned()
+            } else {
+                p.value.clone()
+            }
+        })
+        .map_err(|_| UnitState::Rejected)
     }
 }
 

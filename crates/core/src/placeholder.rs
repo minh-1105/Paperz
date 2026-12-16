@@ -1,5 +1,8 @@
 //! Placeholders: protected spans of a paragraph (math, citations, refs, URLs,
-//! inline code) replaced by tokens `⟦<KIND><n>⟧` before translation.
+//! inline code) replaced by tokens `⟦<KIND><n>⟧` before translation. Formatting
+//! (bold, italic, underline) is a pair of marks around text that is translated,
+//! `⟦F1⟧…⟦/F1⟧`; a translation must keep the pairs, each opened before it is closed
+//! and nested as in the source.
 //!
 //! - [`PlaceholderAllocator`] assigns IDs while a parser builds a Document.
 //! - [`check`] compares a translation with its source and lists every placeholder
@@ -40,6 +43,13 @@ const ALTERED_BRACKETS: &[(&str, &str)] = &[
     ("«", "»"),
 ];
 
+/// Styles a formatting pair (`PlaceholderKind::Format`) can have, as stored in its value.
+pub mod style {
+    pub const BOLD: &str = "bold";
+    pub const ITALIC: &str = "italic";
+    pub const UNDERLINE: &str = "underline";
+}
+
 // ---------------------------------------------------------------------------
 // IDs
 // ---------------------------------------------------------------------------
@@ -53,9 +63,14 @@ pub struct PlaceholderId {
 }
 
 impl PlaceholderId {
-    /// The token written into text, e.g. `⟦M1⟧`.
+    /// The token written into text, e.g. `⟦M1⟧`, or the opening mark `⟦F1⟧`.
     pub fn token(&self) -> String {
         format!("{OPEN}{self}{CLOSE}")
+    }
+
+    /// The closing mark of a formatting pair, e.g. `⟦/F1⟧`.
+    pub fn close_token(&self) -> String {
+        format!("{OPEN}/{self}{CLOSE}")
     }
 
     fn sort_key(&self) -> (char, u32) {
@@ -92,7 +107,7 @@ impl JsonSchema for PlaceholderId {
     }
 
     fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
-        schemars::json_schema!({ "type": "string", "pattern": "^[MCRUK][1-9][0-9]*$" })
+        schemars::json_schema!({ "type": "string", "pattern": "^[MCRUKF][1-9][0-9]*$" })
     }
 }
 
@@ -104,7 +119,9 @@ impl Serialize for PlaceholderId {
 
 /// Error parsing a [`PlaceholderId`].
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("invalid placeholder id {0:?}: expected one of M, C, R, U, K followed by a number from 1")]
+#[error(
+    "invalid placeholder id {0:?}: expected one of M, C, R, U, K, F followed by a number from 1"
+)]
 pub struct ParseIdError(pub String);
 
 impl FromStr for PlaceholderId {
@@ -130,23 +147,104 @@ impl FromStr for PlaceholderId {
     }
 }
 
+/// One token as written in text: a placeholder or the opening mark of a pair
+/// (`⟦M1⟧`, `⟦F1⟧`), or the closing mark of a pair (`⟦/F1⟧`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Mark {
+    pub id: PlaceholderId,
+    pub closing: bool,
+}
+
+impl Mark {
+    /// The token as written, e.g. `⟦M1⟧` or `⟦/F1⟧`.
+    pub fn token(&self) -> String {
+        if self.closing {
+            self.id.close_token()
+        } else {
+            self.id.token()
+        }
+    }
+}
+
+impl From<PlaceholderId> for Mark {
+    fn from(id: PlaceholderId) -> Self {
+        Mark { id, closing: false }
+    }
+}
+
+impl fmt::Display for Mark {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.closing {
+            f.write_str("/")?;
+        }
+        write!(f, "{}", self.id)
+    }
+}
+
+/// Written as its text without brackets, e.g. `"M1"` or `"/F1"`.
+impl JsonSchema for Mark {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "PlaceholderMark".into()
+    }
+
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({ "type": "string", "pattern": "^/?[MCRUKF][1-9][0-9]*$" })
+    }
+}
+
+impl Serialize for Mark {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(self)
+    }
+}
+
+impl FromStr for Mark {
+    type Err = ParseIdError;
+
+    /// Strict, like [`PlaceholderId`]; a leading `/` only for the paired kind.
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.strip_prefix('/') {
+            Some(rest) => {
+                let id: PlaceholderId = rest.parse()?;
+                if !id.kind.is_paired() {
+                    return Err(ParseIdError(s.to_owned()));
+                }
+                Ok(Mark { id, closing: true })
+            }
+            None => Ok(Mark {
+                id: s.parse()?,
+                closing: false,
+            }),
+        }
+    }
+}
+
 /// Lenient parse for damaged tokens: ignores whitespace and case, and leading zeros.
-fn parse_id_lenient(s: &str) -> Option<PlaceholderId> {
+fn parse_id_lenient(s: &str) -> Option<Mark> {
     let cleaned: String = s
         .chars()
         .filter(|c| !c.is_whitespace())
         .flat_map(char::to_uppercase)
         .collect();
+    let (closing, cleaned) = match cleaned.strip_prefix('/') {
+        Some(rest) => (true, rest.to_owned()),
+        None => (false, cleaned),
+    };
     let mut chars = cleaned.chars();
     let kind = PlaceholderKind::from_prefix(chars.next()?)?;
     let digits = chars.as_str().trim_start_matches('0');
     if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
-    Some(PlaceholderId {
+    let id = PlaceholderId {
         kind,
         n: digits.parse().ok()?,
-    })
+    };
+    (!closing || kind.is_paired()).then_some(Mark { id, closing })
 }
 
 // ---------------------------------------------------------------------------
@@ -246,7 +344,7 @@ impl Span {
 #[derive(Debug)]
 enum Fragment {
     /// A well-formed token.
-    Valid { id: PlaceholderId, span: Span },
+    Valid { mark: Mark, span: Span },
     /// `⟦…⟧` with content that is not a valid ID, or a stray bracket.
     Bad { span: Span, content: Option<String> },
 }
@@ -265,8 +363,8 @@ fn scan(text: &str) -> Vec<Fragment> {
                         let content = &rest[..j];
                         let end = i + OPEN.len_utf8() + j + CLOSE.len_utf8();
                         let span = Span { start: i, end };
-                        out.push(match content.parse::<PlaceholderId>() {
-                            Ok(id) => Fragment::Valid { id, span },
+                        out.push(match content.parse::<Mark>() {
+                            Ok(mark) => Fragment::Valid { mark, span },
                             Err(_) => Fragment::Bad {
                                 span,
                                 content: Some(content.to_owned()),
@@ -300,16 +398,55 @@ fn scan(text: &str) -> Vec<Fragment> {
 
 /// The well-formed placeholder IDs in `text`, in order of appearance.
 pub fn tokens(text: &str) -> Vec<PlaceholderId> {
+    marks(text).into_iter().map(|m| m.id).collect()
+}
+
+/// Every well-formed token of `text` in order, opening and closing marks apart.
+pub fn marks(text: &str) -> Vec<Mark> {
     scan(text)
         .into_iter()
         .filter_map(|f| match f {
-            Fragment::Valid { id, .. } => Some(id),
+            Fragment::Valid { mark, .. } => Some(mark),
             Fragment::Bad { .. } => None,
         })
         .collect()
 }
 
-fn count(ids: impl IntoIterator<Item = PlaceholderId>) -> BTreeMap<PlaceholderId, usize> {
+/// `text` without its formatting marks; other tokens stay.
+pub fn without_format(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut pos = 0;
+    for fragment in scan(text) {
+        if let Fragment::Valid { mark, span } = fragment {
+            if mark.id.kind.is_paired() {
+                out.push_str(&text[pos..span.start]);
+                pos = span.end;
+            }
+        }
+    }
+    out.push_str(&text[pos..]);
+    out
+}
+
+/// `text` with each placeholder token replaced by `with` and each formatting mark
+/// removed, e.g. to look at the words alone. Damaged tokens are left as they are.
+pub fn strip(text: &str, with: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut pos = 0;
+    for fragment in scan(text) {
+        if let Fragment::Valid { mark, span } = fragment {
+            out.push_str(&text[pos..span.start]);
+            if !mark.id.kind.is_paired() {
+                out.push_str(with);
+            }
+            pos = span.end;
+        }
+    }
+    out.push_str(&text[pos..]);
+    out
+}
+
+fn count(ids: impl IntoIterator<Item = Mark>) -> BTreeMap<Mark, usize> {
     let mut counts = BTreeMap::new();
     for id in ids {
         *counts.entry(id).or_insert(0) += 1;
@@ -326,29 +463,33 @@ fn count(ids: impl IntoIterator<Item = PlaceholderId>) -> BTreeMap<PlaceholderId
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum PlaceholderIssue {
     /// The source has this placeholder; the translation has fewer copies of it.
-    Missing { id: PlaceholderId },
+    Missing { id: Mark },
     /// The translation has more copies than the source.
     Duplicated {
-        id: PlaceholderId,
+        id: Mark,
         expected: usize,
         found: usize,
     },
     /// The translation has a well-formed placeholder the source does not have.
-    Unknown { id: PlaceholderId },
+    Unknown { id: Mark },
     /// A missing placeholder appears in damaged form: other brackets, changed case
     /// or spacing, or no brackets at all.
-    Altered { id: PlaceholderId, found: String },
+    Altered { id: Mark, found: String },
     /// Placeholder brackets with unrecognizable content (e.g. a translated ID) or a stray bracket.
     Malformed { found: String },
+    /// A formatting mark closed before it was opened, or pairs that cross
+    /// (`⟦F1⟧…⟦F2⟧…⟦/F1⟧…⟦/F2⟧`). `id` is the closing mark where it went wrong.
+    Misnested { id: Mark },
 }
 
 impl PlaceholderIssue {
-    fn id(&self) -> Option<PlaceholderId> {
+    fn id(&self) -> Option<Mark> {
         match self {
             PlaceholderIssue::Missing { id }
             | PlaceholderIssue::Duplicated { id, .. }
             | PlaceholderIssue::Unknown { id }
-            | PlaceholderIssue::Altered { id, .. } => Some(*id),
+            | PlaceholderIssue::Altered { id, .. }
+            | PlaceholderIssue::Misnested { id } => Some(*id),
             PlaceholderIssue::Malformed { .. } => None,
         }
     }
@@ -381,6 +522,14 @@ impl fmt::Display for PlaceholderIssue {
             PlaceholderIssue::Malformed { found } => {
                 write!(f, "malformed placeholder text {found:?}")
             }
+            PlaceholderIssue::Misnested { id } => write!(
+                f,
+                "formatting mark {} does not close the pair opened last; keep each pair \
+                 {}…{} around its words, nested as in the source",
+                id.token(),
+                id.id.token(),
+                id.id.close_token()
+            ),
         }
     }
 }
@@ -391,14 +540,14 @@ impl fmt::Display for PlaceholderIssue {
 /// Returns the issues sorted by placeholder ID, with [`PlaceholderIssue::Malformed`]
 /// last in order of appearance. An empty list means the translation is valid.
 pub fn check(source: &str, translated: &str) -> Vec<PlaceholderIssue> {
-    let expected = count(tokens(source));
+    let expected = count(marks(source));
     let fragments = scan(translated);
 
     let mut claimed: Vec<Span> = Vec::new();
     let mut found_ids = Vec::new();
     for fragment in &fragments {
-        if let Fragment::Valid { id, span } = fragment {
-            found_ids.push(*id);
+        if let Fragment::Valid { mark, span } = fragment {
+            found_ids.push(*mark);
             claimed.push(*span);
         }
     }
@@ -407,8 +556,15 @@ pub fn check(source: &str, translated: &str) -> Vec<PlaceholderIssue> {
     let mut issues = Vec::new();
     let mut altered_spans: Vec<Span> = Vec::new();
 
-    let all_ids: std::collections::BTreeSet<PlaceholderId> =
-        expected.keys().chain(found.keys()).copied().collect();
+    // Closing marks first, so that a damaged `/F1` is not taken for a bare `F1`.
+    let mut all_ids: Vec<Mark> = expected
+        .keys()
+        .chain(found.keys())
+        .copied()
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    all_ids.sort_by_key(|m| !m.closing);
     for id in all_ids {
         let want = expected.get(&id).copied().unwrap_or(0);
         let have = found.get(&id).copied().unwrap_or(0);
@@ -444,16 +600,44 @@ pub fn check(source: &str, translated: &str) -> Vec<PlaceholderIssue> {
         }
     }
 
+    // Pairs are checked for order only when every mark is accounted for.
+    if issues.is_empty() {
+        if let Some(id) = misnested(&fragments) {
+            issues.push(PlaceholderIssue::Misnested { id });
+        }
+    }
+
     // Stable sort keeps Malformed issues in order of appearance.
     issues.sort_by_key(|issue| (issue.id().is_none(), issue.id()));
     issues
+}
+
+/// The first closing mark that does not close the pair opened last, if any.
+fn misnested(fragments: &[Fragment]) -> Option<Mark> {
+    let mut open: Vec<PlaceholderId> = Vec::new();
+    for fragment in fragments {
+        let Fragment::Valid { mark, .. } = fragment else {
+            continue;
+        };
+        if !mark.id.kind.is_paired() {
+            continue;
+        }
+        if !mark.closing {
+            open.push(mark.id);
+        } else if open.last() == Some(&mark.id) {
+            open.pop();
+        } else {
+            return Some(*mark);
+        }
+    }
+    None
 }
 
 /// Finds up to `limit` damaged copies of `id` in `text` that do not overlap `claimed`.
 fn find_altered(
     text: &str,
     fragments: &[Fragment],
-    id: PlaceholderId,
+    id: Mark,
     limit: usize,
     claimed: &[Span],
 ) -> Vec<(Span, String)> {
@@ -506,7 +690,8 @@ fn find_altered(
         let after = text[end..].chars().next();
         let is_word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
         let span = Span { start, end };
-        if !is_word(before) && !is_word(after) && free(&span, &hits) {
+        let slash = !id.closing && before == Some('/');
+        if !is_word(before) && !is_word(after) && !slash && free(&span, &hits) {
             hits.push((span, id_text.clone()));
         }
     }
@@ -519,10 +704,11 @@ pub(crate) fn renumber(text: &str, ids: &HashMap<String, String>) -> String {
     let mut out = String::with_capacity(text.len());
     let mut pos = 0;
     for fragment in scan(text) {
-        if let Fragment::Valid { id, span } = fragment {
-            if let Some(new) = ids.get(&id.to_string()) {
+        if let Fragment::Valid { mark, span } = fragment {
+            if let Some(new) = ids.get(&mark.id.to_string()) {
+                let slash = if mark.closing { "/" } else { "" };
                 out.push_str(&text[pos..span.start]);
-                out.push_str(&format!("{OPEN}{new}{CLOSE}"));
+                out.push_str(&format!("{OPEN}{slash}{new}{CLOSE}"));
                 pos = span.end;
             }
         }
@@ -551,7 +737,13 @@ pub fn restore(
     text: &str,
     placeholders: &BTreeMap<String, Placeholder>,
 ) -> Result<String, RestoreError> {
-    restore_with(text, placeholders, str::to_owned, |p| p.value.clone())
+    restore_with(text, placeholders, str::to_owned, |p, _| {
+        if p.kind.is_paired() {
+            String::new()
+        } else {
+            p.value.clone()
+        }
+    })
 }
 
 /// Like [`restore`], but renders the text between tokens with `render_text` and
@@ -561,18 +753,19 @@ pub fn restore_with(
     text: &str,
     placeholders: &BTreeMap<String, Placeholder>,
     mut render_text: impl FnMut(&str) -> String,
-    mut render_placeholder: impl FnMut(&Placeholder) -> String,
+    mut render_placeholder: impl FnMut(&Placeholder, bool) -> String,
 ) -> Result<String, RestoreError> {
     let mut out = String::with_capacity(text.len());
     let mut pos = 0;
     for fragment in scan(text) {
         match fragment {
-            Fragment::Valid { id, span } => {
+            Fragment::Valid { mark, span } => {
+                let id = mark.id;
                 let placeholder = placeholders
                     .get(&id.to_string())
                     .ok_or(RestoreError::UnknownPlaceholder { id })?;
                 out.push_str(&render_text(&text[pos..span.start]));
-                out.push_str(&render_placeholder(placeholder));
+                out.push_str(&render_placeholder(placeholder, mark.closing));
                 pos = span.end;
             }
             Fragment::Bad { span, .. } => {

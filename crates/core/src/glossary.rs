@@ -87,11 +87,7 @@ pub fn snapshot_hash(terms: &[&GlossaryTerm], introduced: &BTreeSet<String>) -> 
 }
 
 fn strip_placeholders(text: &str) -> String {
-    let mut out = text.to_owned();
-    for id in placeholder::tokens(text) {
-        out = out.replace(&id.token(), " ");
-    }
-    out
+    placeholder::strip(text, " ")
 }
 
 fn contains_word(haystack: &str, needle: &str) -> bool {

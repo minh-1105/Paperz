@@ -4,6 +4,12 @@ import "../i18n";
 import type { SearchHit, SearchResults } from "../api/generated";
 import { SEARCH_DELAY_MS, SearchPanel, cleanSnippet } from "./SearchPanel";
 
+describe("cleanSnippet formatting", () => {
+  it("drops formatting marks instead of showing ⋯", () => {
+    expect(cleanSnippet("a ⟦F1⟧bold⟦/F1⟧ ⟦M1⟧ b")).toBe("a bold ⋯ b");
+  });
+});
+
 describe("cleanSnippet", () => {
   it("turns whole tokens into ⋯ and drops cut ones", () => {
     expect(cleanSnippet("a ⟦M1⟧ b")).toBe("a ⋯ b");

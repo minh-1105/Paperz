@@ -323,6 +323,11 @@
           "type": "string",
           "const": "code_inline",
           "description": "Inline code, prefix `K`."
+        },
+        {
+          "type": "string",
+          "const": "format",
+          "description": "Formatting, prefix `F`: a pair `⟦F1⟧…⟦/F1⟧` around translated text. The value\nis the style: `bold`, `italic` or `underline`."
         }
       ],
       "description": "Placeholder kind. Each has a fixed ID prefix, see [`PlaceholderKind::prefix`]."

@@ -12,7 +12,7 @@ use super::scan::{
     command_name, delimited, find_unescaped, group, optional, skip_groups, skip_optionals,
     skip_star,
 };
-use crate::placeholder::PlaceholderAllocator;
+use crate::placeholder::{self, PlaceholderAllocator, style};
 use crate::schema::PlaceholderKind;
 
 const CITE: &[&str] = &[
@@ -563,6 +563,16 @@ impl<'a> Inline<'a> {
                 let p = skip_groups(s, p, 1);
                 self.keep_arg(s, skip_optionals(s, p))
             }
+            n if self.alloc.is_some() && format_style(n).is_some() => {
+                let args = skip_optionals(s, skip_star(s, after));
+                match (group(s, args), format_style(n)) {
+                    (Some(g), Some(style)) => {
+                        self.formatted(style, g.text(s), &s[i..g.start]);
+                        g.end
+                    }
+                    _ => args,
+                }
+            }
             n if KEEP_ARG.contains(&n) => self.keep_arg(s, skip_optionals(s, skip_star(s, after))),
             n => {
                 if let Some((_, text)) = ABBREVIATIONS.iter().find(|(m, _)| *m == n) {
@@ -573,6 +583,29 @@ impl<'a> Inline<'a> {
                 self.unknown.insert(n.to_owned());
                 skip_star(s, after)
             }
+        }
+    }
+
+    /// `inner` between the marks of a formatting pair of `style`; `open` is the TeX
+    /// before it (`\textbf{`), recorded when capturing. Without words inside (bold
+    /// math, an empty group) the marks are left out.
+    fn formatted(&mut self, style: &str, inner: &str, open: &str) {
+        let start = self.out.len();
+        let raws = self.capture.as_ref().map_or(0, |c| c.raws.len());
+        self.run(inner);
+        let words = placeholder::strip(&self.out[start..], "")
+            .chars()
+            .any(char::is_alphanumeric);
+        let Some(alloc) = self.alloc.as_deref_mut().filter(|_| words) else {
+            return;
+        };
+        let token = alloc.insert(PlaceholderKind::Format, style);
+        let close = token.replacen('⟦', "⟦/", 1);
+        self.out.insert_str(start, &token);
+        self.out.push_str(&close);
+        if let Some(capture) = self.capture.as_mut() {
+            capture.raws.insert(raws, open.to_owned());
+            capture.raws.push("}".to_owned());
         }
     }
 
@@ -734,6 +767,42 @@ fn compose(base: &str, mark: char) -> String {
 
 /// Collapses whitespace, trims, and removes spaces left before closing punctuation.
 pub(crate) fn tidy(s: &str) -> String {
+    tidy_spaces(&spaces_outside_marks(&tidy_spaces(s)))
+}
+
+/// Moves a space just inside a formatting pair outside it: `⟦F1⟧ word ⟦/F1⟧` becomes
+/// ` ⟦F1⟧word⟦/F1⟧ `, so that the styled text starts and ends with a word.
+fn spaces_outside_marks(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 4);
+    let mut rest = s;
+    while let Some(open) = rest.find('⟦') {
+        let Some(len) = rest[open..].find('⟧') else {
+            break;
+        };
+        let end = open + len + '⟧'.len_utf8();
+        let token = &rest[open..end];
+        out.push_str(&rest[..open]);
+        let inner = &token['⟦'.len_utf8()..token.len() - '⟧'.len_utf8()];
+        if inner.starts_with('F') && rest[end..].starts_with(' ') {
+            out.push(' ');
+            out.push_str(token);
+            rest = &rest[end + 1..];
+            continue;
+        }
+        if inner.starts_with("/F") && out.ends_with(' ') {
+            out.pop();
+            out.push_str(token);
+            out.push(' ');
+        } else {
+            out.push_str(token);
+        }
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
+fn tidy_spaces(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
         if c.is_whitespace() {
@@ -750,4 +819,14 @@ pub(crate) fn tidy(s: &str) -> String {
     // "( ⟦U1⟧)" → "(⟦U1⟧)"
     let out = out.replace("( ", "(");
     out.trim().to_owned()
+}
+
+/// The style of a formatting command kept as a pair of marks, if it is one.
+fn format_style(name: &str) -> Option<&'static str> {
+    match name {
+        "textbf" => Some(style::BOLD),
+        "textit" | "emph" | "textsl" => Some(style::ITALIC),
+        "underline" | "uline" => Some(style::UNDERLINE),
+        _ => None,
+    }
 }
