@@ -33,12 +33,13 @@ src-tauri/binaries/
 # Local notes (not part of the repo)
 PRODUCT.md
 handoff.md
+update.md
 
 # Design scratch
 sample/
 .impeccable/
 
-# Updater signing key: kept in %USERPROFILE%\.tauri\, never in the repo (update.md)
+# Updater signing key: kept in %USERPROFILE%\.tauri\, never in the repo
 *.key
 *.key.password
 paperz-updater.key*
