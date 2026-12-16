@@ -18,7 +18,7 @@ import pypdfium2 as pdfium
 from . import PARSER, schema
 from .chars import BAD, Page, read_page
 from .floats import Float, Footnote, Item, Metrics, markdown, take_floats
-from .headings import CAPTION, KNOWN, NUMBERED, REFERENCES, heading
+from .headings import CAPTION, KNOWN, NUMBERED, REFERENCES, heading, number_of
 from .inline import Inline, Vocabulary
 from .layout import Line, order_lines, running_lines, split_lines
 from .names import names_in
@@ -240,7 +240,7 @@ class _Parser:
                 if more:
                     text = f"{text} {self.inline.plain(more)}"
                 self._start_section(re.sub(r"\s+", " ", text), level)
-                self._place(f"{self.sections[-1].id}.h", [item, *more])
+                self._place(f"{self.sections[-1].id}.h", [item, *more], number_of(item))
                 continue
             run_in = RUN_IN_ABSTRACT.match(item.text)
             if run_in and not self.sections:
@@ -329,7 +329,8 @@ class _Parser:
         text = self.inline.text(lines)
         if text:
             block_id = self._next_id()
-            self._place(block_id, lines)
+            # The bullet may share a text object with the item, so it is written again.
+            self._place(block_id, lines, symbol[0].strip() if symbol else None)
             self._add(schema.Paragraph(id=block_id, text=text, page=page))
 
     def _place(self, unit_id: str, lines: list[Line], label: str | None = None) -> None:

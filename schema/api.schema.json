@@ -64,6 +64,9 @@
     "from_source": {
       "$ref": "#/$defs/FromSource"
     },
+    "from_pdf": {
+      "$ref": "#/$defs/FromPdf"
+    },
     "pdf_spot": {
       "$ref": "#/$defs/PdfSpot"
     },
@@ -93,6 +96,7 @@
     "project_compile",
     "from_paper",
     "from_source",
+    "from_pdf",
     "pdf_spot",
     "source_spot"
   ],
@@ -2007,6 +2011,51 @@
         }
       ],
       "description": "What happened to one unit of the source."
+    },
+    "FromPdf": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "$ref": "#/$defs/ProjectMeta"
+        },
+        "translated": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0,
+          "description": "Units set in Vietnamese."
+        },
+        "kept": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0,
+          "description": "Units with a translation that stay as they were, because there is no room recorded\nfor them or their translation broke the compile (`culprits`)."
+        },
+        "culprits": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Block IDs left as they were because their translation broke the compile."
+        },
+        "compile": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CompileStatus"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The result of compiling, or `None` when TeX is not installed."
+        }
+      },
+      "required": [
+        "project",
+        "translated",
+        "kept",
+        "culprits"
+      ],
+      "description": "A project made by [`project_from_pdf`]."
     },
     "PdfSpot": {
       "type": "object",

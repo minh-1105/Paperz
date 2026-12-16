@@ -18,6 +18,7 @@ use paperz_core::search::SearchResults;
 use paperz_core::translation::TranslationMode;
 use paperz_pipeline::config::LlmSettings;
 use paperz_pipeline::pdf::PageProgress;
+use paperz_pipeline::pdf_project::FromPdf;
 use paperz_pipeline::projects::{FromPaper, ProjectCompile};
 use paperz_pipeline::source_project::FromSource;
 use paperz_pipeline::summary::ImportSummary;
@@ -53,6 +54,7 @@ struct Api {
     project_compile: ProjectCompile,
     from_paper: FromPaper,
     from_source: FromSource,
+    from_pdf: FromPdf,
     pdf_spot: PdfSpot,
     source_spot: SourceSpot,
 }

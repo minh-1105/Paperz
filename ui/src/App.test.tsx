@@ -167,6 +167,7 @@ vi.mock("./api/commands", () => ({
   pickSavePdf: vi.fn(),
   newProjectFromPaper: vi.fn(),
   newProjectFromSource: vi.fn(),
+  newProjectFromPdf: vi.fn(),
 }));
 
 vi.mock("./write/pdfjs", () => ({ loadPdf: vi.fn() }));

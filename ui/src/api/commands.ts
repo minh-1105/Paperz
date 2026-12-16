@@ -2,29 +2,30 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import type {
+  BlockReport,
+  Engine,
+  ExportLanguage,
+  FileEntry,
+  FromPaper,
+  FromPdf,
+  FromSource,
+  HumanSave,
   ImportSummary,
+  LlmSettings,
   PageProgress,
   PaperOverview,
   PaperSummary,
-  SectionView,
-  BlockReport,
-  HumanSave,
-  SetAside,
+  PdfSpot,
+  ProjectCompile,
+  ProjectMeta,
   SearchResults,
+  SectionView,
+  SetAside,
+  SourceSpot,
   StoredTerm,
   TermInput,
   TermsReport,
   TexSettings,
-  Engine,
-  FileEntry,
-  ProjectMeta,
-  ProjectCompile,
-  ExportLanguage,
-  FromPaper,
-  FromSource,
-  PdfSpot,
-  SourceSpot,
-  LlmSettings,
   TranslateEvent,
   TranslationMode,
 } from "./generated";
@@ -279,6 +280,13 @@ export function deleteProjectPath(projectId: string, path: string): Promise<void
  *  `refused:<file>:<line>`. Can take minutes: it compiles, and again to find bad units. */
 export function newProjectFromSource(docId: string, name: string): Promise<FromSource> {
   return invoke("new_project_from_source", { docId, name });
+}
+
+/** Makes a project from a PDF paper: its own pages with the translations set where the text
+ *  was, compiled when TeX is installed; an empty name takes the title. Rejects `not_pdf`,
+ *  `no_layout` (import the PDF again) or `pdf_parser_missing`. Can take a minute. */
+export function newProjectFromPdf(docId: string, name: string): Promise<FromPdf> {
+  return invoke("new_project_from_pdf", { docId, name });
 }
 
 /** Makes a LaTeX project from a paper and its translations; an empty name takes the title. */

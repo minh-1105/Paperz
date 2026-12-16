@@ -48,6 +48,7 @@ import {
   pickSavePdf,
   newProjectFromPaper,
   newProjectFromSource,
+  newProjectFromPdf,
   syncToPdf,
   syncToSource,
   type TranslateOptions,
@@ -541,6 +542,7 @@ export function App() {
           docId: overview.value.doc_id,
           title: overview.value.title,
           latex: overview.value.source.kind === "arxiv_latex",
+          pdf: overview.value.source.kind === "pdf_basic" || overview.value.source.kind === "pdf_full",
         }
       : null;
   const paperOverviewState =
@@ -754,6 +756,7 @@ export function App() {
               onCreate={newProject}
               onCreateFromPaper={newProjectFromPaper}
               onCreateFromSource={newProjectFromSource}
+              onCreateFromPdf={newProjectFromPdf}
               onDone={(meta) => {
                 setProjectsVersion((n) => n + 1);
                 openProject(meta.id, meta.main_file);

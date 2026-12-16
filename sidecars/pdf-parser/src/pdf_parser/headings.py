@@ -48,6 +48,13 @@ def heading(line: Line, body_size: float) -> tuple[str, int] | None:
     return None
 
 
+def number_of(line: Line) -> str | None:
+    """The number a heading line starts with (`2.1`), as `heading` reads it."""
+    text = SPACED_NUMBER.sub(lambda m: m[0].replace(" ", ""), line.text)
+    numbered = NUMBERED.match(text)
+    return numbered[1] if numbered else None
+
+
 def _capitals(text: str) -> bool:
     """`INTRODUCTION` in capitals or small capitals, as some journals set it."""
     letters = [c for c in text if c.isalpha()]

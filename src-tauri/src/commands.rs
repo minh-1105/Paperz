@@ -22,6 +22,7 @@ use paperz_pipeline::doi::{DoiImportError, import_doi as import_from_doi};
 use paperz_pipeline::pdf::{
     PageProgress, PdfError, Sidecar, SidecarError, import_pdf as import_file,
 };
+use paperz_pipeline::pdf_project::{FromPdf, FromPdfError, project_from_pdf};
 use paperz_pipeline::projects::{
     FromPaper, FromPaperError, ProjectCompile, ProjectCompileError, ProjectSyncError,
     compile_project as compile, new_project as create_project, project_from_paper,
@@ -788,6 +789,39 @@ pub async fn new_project_from_source(
                 .unwrap_or_default();
             format!("refused:{first}")
         }
+        other => message(other),
+    })
+}
+
+/// Makes a project from a PDF paper: its original pages with the translations set into the
+/// boxes their text took, compiled when TeX is installed; an empty name takes the title.
+/// Rejects with `not_pdf`, `no_layout` (imported before layouts were kept: import the PDF
+/// again) or `pdf_parser_missing`.
+#[tauri::command]
+pub async fn new_project_from_pdf(
+    state: State<'_, AppState>,
+    doc_id: String,
+    name: String,
+) -> Result<FromPdf, String> {
+    let tex = tex_install(&state, false).await;
+    let secs = tex_config::compile_timeout(state.library.store())
+        .await
+        .map_err(message)?;
+    project_from_pdf(
+        &state.library,
+        &state.projects,
+        tex.as_ref(),
+        || start_sidecar(&state),
+        &doc_id,
+        &name,
+        Duration::from_secs(secs),
+    )
+    .await
+    .map_err(|e| match e {
+        FromPdfError::Project(e) => project_error(e),
+        FromPdfError::NotPdf => "not_pdf".to_owned(),
+        FromPdfError::NoLayout => "no_layout".to_owned(),
+        FromPdfError::Sidecar(SidecarError::NotSetUp) => "pdf_parser_missing".to_owned(),
         other => message(other),
     })
 }

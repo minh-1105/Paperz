@@ -293,6 +293,7 @@ file_entry: FileEntry
 project_compile: ProjectCompile
 from_paper: FromPaper
 from_source: FromSource
+from_pdf: FromPdf
 pdf_spot: PdfSpot
 source_spot: SourceSpot
 }
@@ -871,6 +872,32 @@ file: string
  */
 line: number
 state: UnitState
+}
+/**
+ * A project made by [`project_from_pdf`].
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "FromPdf".
+ */
+export interface FromPdf {
+project: ProjectMeta
+/**
+ * Units set in Vietnamese.
+ */
+translated: number
+/**
+ * Units with a translation that stay as they were, because there is no room recorded
+ * for them or their translation broke the compile (`culprits`).
+ */
+kept: number
+/**
+ * Block IDs left as they were because their translation broke the compile.
+ */
+culprits: string[]
+/**
+ * The result of compiling, or `None` when TeX is not installed.
+ */
+compile?: (CompileStatus | null)
 }
 /**
  * A place in the PDF, in PDF points from the page's top-left corner.

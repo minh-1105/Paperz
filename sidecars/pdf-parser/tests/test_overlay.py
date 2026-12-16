@@ -43,6 +43,9 @@ def test_headings_and_captions_are_placed(parsed: Parsed) -> None:
     assert any(f"{s.id}.h" in ids for s in titled)
     labels = [unit.label for unit in parsed.layout.units if unit.label]
     assert any(label.lower().startswith(("fig", "table")) for label in labels), labels
+    assert "•" in labels, labels
+    numbers = {unit.id: unit.label for unit in parsed.layout.units if unit.id.endswith(".h")}
+    assert "1" in numbers.values() and "1.1" in numbers.values(), numbers
 
 
 def test_a_paragraph_across_columns_has_one_region_per_column(parsed: Parsed) -> None:

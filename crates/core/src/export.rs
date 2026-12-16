@@ -14,6 +14,7 @@
 //! Labels such as "Figure" come from [`ExportLabels`], so the caller can localize them.
 
 pub mod latex;
+pub mod overlay;
 
 use std::collections::BTreeMap;
 

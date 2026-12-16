@@ -1,0 +1,289 @@
+//! A project that is the original PDF of a paper with its translations set into the
+//! same boxes (`paperz_core::export::overlay`): for papers read from a PDF, the translated
+//! paper keeps the original pages, figures, tables and formulas; only the text changes.
+//!
+//! The sidecar takes the translated units' text off a copy of `source/source.pdf`
+//! (`original.pdf` in the project); `main.tex` places those pages and sets the
+//! translations over them, compiled with XeLaTeX and the bundled font. A paper imported
+//! before layouts were recorded has none: it must be imported again.
+//!
+//! When TeX is installed the project is compiled right away. If it fails but the pages
+//! without any overlay compile, [`crate::tex::bisect`] finds the units to blame (at most
+//! five), which are then left as they were on the page.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::future::Future;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use paperz_core::export::overlay::{ORIGINAL_PDF, Overlay, OverlayOptions, overlay};
+use paperz_core::layout::Layout;
+use paperz_core::library::{self, Library, LibraryError, StoredTranslation};
+use paperz_core::paths::InvalidDocId;
+use paperz_core::projects::{Engine, ProjectError, ProjectMeta, Projects};
+use paperz_core::schema::{Document, SourceKind};
+use schemars::JsonSchema;
+use serde::Serialize;
+
+use crate::pdf::{Sidecar, SidecarError};
+use crate::tex::TexInstall;
+use crate::tex::bisect::{MAX_CULPRITS, find_culprits};
+use crate::tex::compile::{CompileError, CompileRequest, CompileStatus, compile};
+use crate::tex::fonts::{FONTSPEC_PREAMBLE, install_fonts};
+
+const MAIN: &str = "main.tex";
+
+/// A project made by [`project_from_pdf`].
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct FromPdf {
+    pub project: ProjectMeta,
+    /// Units set in Vietnamese.
+    pub translated: usize,
+    /// Units with a translation that stay as they were, because there is no room recorded
+    /// for them or their translation broke the compile (`culprits`).
+    pub kept: usize,
+    /// Block IDs left as they were because their translation broke the compile.
+    pub culprits: Vec<String>,
+    /// The result of compiling, or `None` when TeX is not installed.
+    pub compile: Option<CompileStatus>,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum FromPdfError {
+    #[error(transparent)]
+    Library(#[from] LibraryError),
+    #[error(transparent)]
+    Project(#[from] ProjectError),
+    #[error("file error: {0}")]
+    Io(#[from] io::Error),
+    #[error("the paper was not read from a PDF")]
+    NotPdf,
+    #[error("the paper has no recorded layout; import its PDF again")]
+    NoLayout,
+    #[error(transparent)]
+    Sidecar(#[from] SidecarError),
+    #[error(transparent)]
+    Compile(#[from] CompileError),
+}
+
+impl From<InvalidDocId> for FromPdfError {
+    fn from(e: InvalidDocId) -> Self {
+        FromPdfError::Library(e.into())
+    }
+}
+
+/// Makes project `name` (the paper's title when empty) from the PDF of `doc_id` with its
+/// translations set over the pages, and compiles it with `tex` if given. `start_sidecar`
+/// starts the PDF parser, which strips the text. If a step before the compile fails, the
+/// project is removed again.
+pub async fn project_from_pdf<S>(
+    library: &Library,
+    projects: &Projects,
+    tex: Option<&TexInstall>,
+    start_sidecar: impl FnOnce() -> S,
+    doc_id: &str,
+    name: &str,
+    timeout: Duration,
+) -> Result<FromPdf, FromPdfError>
+where
+    S: Future<Output = Result<Sidecar, SidecarError>>,
+{
+    let doc = library.load_document(doc_id).await?;
+    if !matches!(doc.source.kind, SourceKind::PdfBasic | SourceKind::PdfFull) {
+        return Err(FromPdfError::NotPdf);
+    }
+    let paths = library.paths();
+    let layout = Layout::load(&paths.layout(doc_id)?)?.ok_or(FromPdfError::NoLayout)?;
+    let source_pdf = paths.source_dir(doc_id)?.join("source.pdf");
+    if !source_pdf.is_file() {
+        return Err(FromPdfError::NoLayout);
+    }
+    let translations = library::translations_for_doc(library.store(), doc_id).await?;
+    let sidecar = start_sidecar().await?;
+
+    let name = if name.trim().is_empty() {
+        doc.title.as_str()
+    } else {
+        name
+    };
+    let mut meta = projects.create(name, Engine::XeLatex)?;
+    MAIN.clone_into(&mut meta.main_file);
+    meta.source_doc = Some(doc_id.to_owned());
+    meta.untrusted = true;
+    let builder = Builder {
+        sidecar: &sidecar,
+        source_pdf,
+        project_dir: projects.dir(&meta.id),
+        doc,
+        layout,
+        translations,
+    };
+    let result = builder.run(projects, &meta, tex, timeout).await;
+    sidecar.close().await;
+    result
+}
+
+struct Builder<'a> {
+    sidecar: &'a Sidecar,
+    source_pdf: PathBuf,
+    project_dir: PathBuf,
+    doc: Document,
+    layout: Layout,
+    translations: BTreeMap<String, StoredTranslation>,
+}
+
+impl Builder<'_> {
+    async fn run(
+        &self,
+        projects: &Projects,
+        meta: &ProjectMeta,
+        tex: Option<&TexInstall>,
+        timeout: Duration,
+    ) -> Result<FromPdf, FromPdfError> {
+        let first = match self.set_up(projects, meta).await {
+            Ok(first) => first,
+            Err(e) => {
+                if let Err(cleanup) = projects.remove(&meta.id) {
+                    tracing::warn!(project = %meta.id, error = %cleanup, "could not remove a failed project");
+                }
+                return Err(e);
+            }
+        };
+        let mut result = FromPdf {
+            project: meta.clone(),
+            translated: first.placed.len(),
+            kept: self.translations.len().saturating_sub(first.placed.len()),
+            culprits: Vec::new(),
+            compile: None,
+        };
+        if let Some(tex) = tex {
+            self.compile_and_repair(projects, meta, tex, timeout, &first, &mut result)
+                .await?;
+        }
+        Ok(result)
+    }
+
+    async fn set_up(
+        &self,
+        projects: &Projects,
+        meta: &ProjectMeta,
+    ) -> Result<Overlay, FromPdfError> {
+        projects.save_meta(meta)?;
+        install_fonts(&self.project_dir)?;
+        let out = self.write(&BTreeSet::new())?;
+        self.strip(&out).await?;
+        Ok(out)
+    }
+
+    /// Writes `main.tex` with every translation except those in `skip`.
+    fn write(&self, skip: &BTreeSet<String>) -> Result<Overlay, FromPdfError> {
+        let options = OverlayOptions {
+            font_preamble: FONTSPEC_PREAMBLE.to_owned(),
+            skip: skip.clone(),
+        };
+        let out = overlay(&self.doc, &self.translations, &self.layout, &options);
+        fs::write(self.project_dir.join(MAIN), &out.main_tex)?;
+        Ok(out)
+    }
+
+    /// Writes `original.pdf` without the text of the units `out` places.
+    async fn strip(&self, out: &Overlay) -> Result<(), FromPdfError> {
+        let target = self.project_dir.join(ORIGINAL_PDF);
+        let stripped = self
+            .sidecar
+            .strip_text(&self.source_pdf, &target, &out.strip)
+            .await?;
+        tracing::info!(
+            removed = stripped.removed,
+            pages = stripped.pages,
+            "took the translated text off the pages"
+        );
+        Ok(())
+    }
+
+    async fn build(
+        &self,
+        tex: &TexInstall,
+        timeout: Duration,
+        single_pass: bool,
+    ) -> Result<(CompileStatus, Option<PathBuf>), FromPdfError> {
+        let request = CompileRequest {
+            project_dir: self.project_dir.clone(),
+            main_file: Path::new(MAIN).to_owned(),
+            engine: Engine::XeLatex,
+            timeout,
+            single_pass,
+        };
+        let outcome = compile(tex, &request).await?;
+        Ok((outcome.status, outcome.pdf))
+    }
+
+    async fn compile_and_repair(
+        &self,
+        projects: &Projects,
+        meta: &ProjectMeta,
+        tex: &TexInstall,
+        timeout: Duration,
+        first: &Overlay,
+        result: &mut FromPdf,
+    ) -> Result<(), FromPdfError> {
+        // One pass is enough: nothing refers to anything else.
+        let (status, pdf) = self.build(tex, timeout, true).await?;
+        result.compile = Some(status);
+        if status == CompileStatus::Success {
+            if let Some(pdf) = pdf {
+                projects.save_preview(&meta.id, &pdf)?;
+            }
+            return Ok(());
+        }
+        if status == CompileStatus::TimedOut || first.placed.is_empty() {
+            return Ok(());
+        }
+        let placed = &first.placed;
+        let all: BTreeSet<String> = placed.iter().cloned().collect();
+        self.write(&all)?;
+        let (bare, _) = self.build(tex, timeout, true).await?;
+        if bare != CompileStatus::Success {
+            // Not the translations' fault (no TeX packages, say): leave it as it was.
+            self.write(&BTreeSet::new())?;
+            return Ok(());
+        }
+        let bisection = find_culprits(placed.len(), MAX_CULPRITS, |reverted| {
+            let skip: BTreeSet<String> = reverted.iter().map(|&i| placed[i].clone()).collect();
+            async move {
+                self.write(&skip)?;
+                let (status, _) = self.build(tex, timeout, true).await?;
+                Ok::<bool, FromPdfError>(status == CompileStatus::Success)
+            }
+        })
+        .await?;
+        let culprits: Vec<String> = bisection
+            .culprits
+            .iter()
+            .map(|&i| placed[i].clone())
+            .collect();
+        tracing::info!(
+            culprits = culprits.len(),
+            probes = bisection.probes,
+            resolved = bisection.resolved,
+            "bisected the overlay build"
+        );
+        let skip: BTreeSet<String> = culprits.iter().cloned().collect();
+        let last = self.write(&skip)?;
+        // The culprits' original text goes back on the page.
+        self.strip(&last).await?;
+        result.translated = last.placed.len();
+        result.kept = self.translations.len().saturating_sub(last.placed.len());
+        result.culprits = culprits;
+        let (status, pdf) = self.build(tex, timeout, true).await?;
+        result.compile = Some(status);
+        if status == CompileStatus::Success
+            && let Some(pdf) = pdf
+        {
+            projects.save_preview(&meta.id, &pdf)?;
+        }
+        Ok(())
+    }
+}

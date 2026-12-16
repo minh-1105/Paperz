@@ -19,6 +19,7 @@ pub mod config;
 pub mod doi;
 pub mod latest;
 pub mod pdf;
+pub mod pdf_project;
 pub mod projects;
 pub mod source_project;
 pub mod summary;

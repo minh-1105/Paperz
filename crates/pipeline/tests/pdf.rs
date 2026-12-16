@@ -510,3 +510,102 @@ async fn the_real_sidecar_parses_the_fixture() {
     assert!(stripped.map(|s| s.removed).unwrap_or_default() > 0);
     sidecar.close().await;
 }
+
+// ---------- a project in the PDF's own layout ----------
+
+mod overlay_project {
+    use std::time::Duration;
+
+    use paperz_core::library::{self, MachineTranslation};
+    use paperz_core::projects::Projects;
+    use paperz_core::translation::{TranslationMode, TranslationStatus};
+    use paperz_pipeline::pdf_project::{FromPdfError, project_from_pdf};
+
+    use super::*;
+
+    async fn translate(setup: &Setup, doc_id: &str, block_id: &str, text: &str) {
+        let translation = MachineTranslation {
+            doc_id,
+            block_id,
+            text,
+            model: "test",
+            prompt_version: "test",
+            mode: TranslationMode::Draft,
+            status: TranslationStatus::Ok,
+        };
+        library::save_machine_translation(setup.library.store(), &translation, false)
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+    }
+
+    #[tokio::test]
+    async fn translated_units_are_stripped_and_set_over_the_pages() {
+        let setup = Setup::new().await;
+        let fake = Fake::default();
+        let path = setup.file("a.pdf", PDF);
+        let doc = setup.import(&fake, &path).await;
+        let doc_id = doc.unwrap_or_else(|e| panic!("{e}")).document.doc_id;
+        translate(&setup, &doc_id, "s1.b1", "Một đoạn văn.").await;
+        let projects = Projects::new(setup.library.paths().projects());
+        let made = project_from_pdf(
+            &setup.library,
+            &projects,
+            None,
+            || fake.connect(),
+            &doc_id,
+            "",
+            Duration::from_secs(60),
+        )
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(made.translated, 1);
+        assert_eq!(made.compile, None);
+        assert!(made.project.untrusted);
+        assert_eq!(made.project.source_doc.as_deref(), Some(doc_id.as_str()));
+        let dir = projects.dir(&made.project.id);
+        assert_eq!(
+            std::fs::read(dir.join("original.pdf")).ok().as_deref(),
+            Some(PDF)
+        );
+        let tex = std::fs::read_to_string(dir.join("main.tex")).unwrap_or_default();
+        assert!(tex.contains("Một đoạn văn."), "{tex}");
+        assert!(dir.join("fonts").is_dir());
+    }
+
+    #[tokio::test]
+    async fn papers_without_a_layout_or_not_from_a_pdf_are_refused() {
+        let setup = Setup::new().await;
+        let fake = Fake::default();
+        let path = setup.file("a.pdf", PDF);
+        let doc = setup.import(&fake, &path).await;
+        let doc_id = doc.unwrap_or_else(|e| panic!("{e}")).document.doc_id;
+        let layout = setup.library.paths().layout(&doc_id);
+        std::fs::remove_file(layout.unwrap_or_else(|e| panic!("{e}")))
+            .unwrap_or_else(|e| panic!("{e}"));
+        let projects = Projects::new(setup.library.paths().projects());
+        let made = project_from_pdf(
+            &setup.library,
+            &projects,
+            None,
+            || fake.connect(),
+            &doc_id,
+            "",
+            Duration::from_secs(60),
+        )
+        .await;
+        assert!(matches!(made, Err(FromPdfError::NoLayout)), "{made:?}");
+        assert!(projects.list().map(|l| l.is_empty()).unwrap_or(false));
+
+        let missing = project_from_pdf(
+            &setup.library,
+            &projects,
+            None,
+            || fake.connect(),
+            "sha256:00",
+            "",
+            Duration::from_secs(60),
+        )
+        .await;
+        assert!(missing.is_err());
+    }
+}

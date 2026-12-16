@@ -43,7 +43,8 @@ class UnitLayout(schema.Model):
     """A block ID, or a section's heading ID (`s3.h`)."""
     regions: list[Region]
     label: str | None = None
-    """A caption's own label (`Figure 2:`), which is not part of its text."""
+    """What the page shows before the unit's text but is not part of it: a caption's label
+    (`Figure 2:`), a heading's number (`2.1`) or a list item's bullet (`•`)."""
 
 
 class PageSize(schema.Model):

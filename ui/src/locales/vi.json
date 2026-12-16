@@ -268,7 +268,11 @@
     "layoutHint": "Dịch ngay trong mã LaTeX của bài: giữ lớp tài liệu, bố cục, hình, công thức và trích dẫn, chỉ thay chữ. Đoạn chưa dịch giữ tiếng Anh. Có TeX trên máy thì biên dịch luôn; đoạn dịch làm hỏng bản biên dịch được giữ tiếng Anh. Có thể mất vài phút.",
     "makingLayout": "Đang dịch vào mã nguồn và biên dịch…",
     "notLatex": "Bài này không có mã LaTeX nên không giữ được bố cục gốc.",
-    "refused": "Mã nguồn của bài chạy Lua hoặc đọc tệp ngoài thư mục ({{where}}), nên không dùng được."
+    "refused": "Mã nguồn của bài chạy Lua hoặc đọc tệp ngoài thư mục ({{where}}), nên không dùng được.",
+    "layoutPdfHint": "Đặt bản dịch vào chính các trang PDF của paper, đúng chỗ đoạn tiếng Anh; hình, bảng và công thức giữ nguyên, chữ được thu nhỏ khi tiếng Việt cần thêm chỗ. Đoạn chưa dịch vẫn để tiếng Anh. Nếu đã cài TeX thì biên dịch luôn.",
+    "makingLayoutPdf": "Đang gỡ chữ khỏi trang và đặt bản dịch vào…",
+    "notPdf": "Paper này không được đọc từ PDF.",
+    "noLayout": "PDF này được nhập trước khi PaperZ lưu vị trí của chữ. Hãy nhập lại file PDF rồi thử lại."
   },
   "projects": {
     "label": "Dự án LaTeX",

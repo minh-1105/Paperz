@@ -100,7 +100,7 @@ describe("NewProject", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("main.tex:3");
   });
 
-  it("a paper from a PDF is not offered its own layout", () => {
+  it("a paper with neither LaTeX nor a PDF (JATS) is not offered its own layout", () => {
     render(
       <NewProject
         paper={{ docId: "sha256:p", title: "Attention", latex: false }}
@@ -114,5 +114,27 @@ describe("NewProject", () => {
     const select = screen.getByLabelText("Ngôn ngữ") as HTMLSelectElement;
     expect(select.value).toBe("translated");
     expect([...select.options].some((o) => o.value === "layout")).toBe(false);
+  });
+
+  it("a PDF paper starts over its own pages, and a missing layout is explained", async () => {
+    const onCreateFromPdf = vi.fn(() => Promise.reject("no_layout"));
+    const onCreateFromSource = vi.fn();
+    render(
+      <NewProject
+        paper={{ docId: "sha256:p", title: "Attention", pdf: true }}
+        fromPaper
+        onCreate={vi.fn()}
+        onCreateFromPaper={vi.fn()}
+        onCreateFromSource={onCreateFromSource}
+        onCreateFromPdf={onCreateFromPdf}
+        onDone={() => {}}
+      />,
+    );
+    expect((screen.getByLabelText("Ngôn ngữ") as HTMLSelectElement).value).toBe("layout");
+    expect(screen.getByText(/chính các trang PDF/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Tạo" }));
+    expect(onCreateFromPdf).toHaveBeenCalledWith("sha256:p", "");
+    expect(onCreateFromSource).not.toHaveBeenCalled();
+    expect((await screen.findByRole("alert")).textContent).toContain("nhập lại file PDF");
   });
 });

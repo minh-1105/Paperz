@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { Engine, ExportLanguage, FromPaper, FromSource, ProjectMeta } from "../api/generated";
+import type { Engine, ExportLanguage, FromPaper, FromPdf, FromSource, ProjectMeta } from "../api/generated";
 
 const ENGINES: { engine: Engine; label: string }[] = [
   { engine: "xe_latex", label: "newProject.xelatex" },
@@ -19,13 +19,15 @@ const LANGUAGES: { language: ExportLanguage; label: string }[] = [
 
 interface Props {
   /** The paper open in read mode, offered as a start; `null` when none is open. */
-  paper: { docId: string; title: string; latex?: boolean } | null;
+  paper: { docId: string; title: string; latex?: boolean; pdf?: boolean } | null;
   /** Start from the paper (the "Tạo bản LaTeX" button) rather than an empty project. */
   fromPaper?: boolean;
   onCreate: (name: string, engine: Engine) => Promise<ProjectMeta>;
   onCreateFromPaper: (docId: string, name: string, language: ExportLanguage) => Promise<FromPaper>;
   /** In the paper's own LaTeX source; only offered when `paper.latex`. */
   onCreateFromSource?: (docId: string, name: string) => Promise<FromSource>;
+  /** Over the pages of the paper's PDF; only offered when `paper.pdf`. */
+  onCreateFromPdf?: (docId: string, name: string) => Promise<FromPdf>;
   /** The project exists: open it. */
   onDone: (meta: ProjectMeta) => void;
 }
@@ -38,13 +40,16 @@ export function NewProject({
   onCreate,
   onCreateFromPaper,
   onCreateFromSource,
+  onCreateFromPdf,
   onDone,
 }: Props) {
   const { t } = useTranslation();
   const [start, setStart] = useState<"empty" | "paper">(paper && fromPaper ? "paper" : "empty");
   const [name, setName] = useState("");
   const [engine, setEngine] = useState<Engine>("xe_latex");
-  const layoutOffered = Boolean(paper?.latex && onCreateFromSource);
+  const fromSource = Boolean(paper?.latex && onCreateFromSource);
+  const fromPdf = Boolean(paper?.pdf && onCreateFromPdf);
+  const layoutOffered = fromSource || fromPdf;
   const [language, setLanguage] = useState<PaperChoice>(layoutOffered ? "layout" : "translated");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -58,9 +63,11 @@ export function NewProject({
     setError(null);
     const made = !usePaper
       ? onCreate(name.trim(), engine)
-      : language === "layout" && onCreateFromSource
+      : language === "layout" && fromSource && onCreateFromSource
         ? onCreateFromSource(paper.docId, name.trim()).then((r) => r.project)
-        : onCreateFromPaper(paper.docId, name.trim(), language === "layout" ? "translated" : language).then(
+        : language === "layout" && fromPdf && onCreateFromPdf
+          ? onCreateFromPdf(paper.docId, name.trim()).then((r) => r.project)
+          : onCreateFromPaper(paper.docId, name.trim(), language === "layout" ? "translated" : language).then(
             (r) => r.project,
           );
     made.then(onDone, (e: unknown) => {
@@ -71,6 +78,9 @@ export function NewProject({
 
   const errorText = (code: string) => {
     if (code === "not_latex") return t("newProject.notLatex");
+    if (code === "not_pdf") return t("newProject.notPdf");
+    if (code === "no_layout") return t("newProject.noLayout");
+    if (code === "pdf_parser_missing") return t("add.noPdfParser");
     if (code.startsWith("refused:")) return t("newProject.refused", { where: code.slice("refused:".length) });
     return t("newProject.failed", { message: code });
   };
@@ -138,7 +148,11 @@ export function NewProject({
             ))}
           </select>
           <p className="hint">
-            {language === "layout" ? t("newProject.layoutHint") : t("newProject.languageHint")}
+            {language !== "layout"
+              ? t("newProject.languageHint")
+              : fromSource
+                ? t("newProject.layoutHint")
+                : t("newProject.layoutPdfHint")}
           </p>
         </section>
       ) : (
@@ -165,7 +179,7 @@ export function NewProject({
       <button type="button" className="btn solid" disabled={busy || !ready} onClick={create}>
         {busy && usePaper
           ? language === "layout"
-            ? t("newProject.makingLayout")
+            ? t(fromSource ? "newProject.makingLayout" : "newProject.makingLayoutPdf")
             : t("newProject.making")
           : t("newProject.create")}
       </button>

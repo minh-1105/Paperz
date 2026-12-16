@@ -1,0 +1,93 @@
+//! Manual check of `pdf_project` with the real sidecar and TeX: imports a PDF, gives every
+//! unit a stand-in translation (`Bản dịch: …`, placeholders kept, Vietnamese letters to
+//! exercise the font), then makes the overlay project and compiles it.
+//!
+//! `cargo run -p paperz-pipeline --example pdf_project -- <data-dir> <file.pdf>`
+//!
+//! Needs `uv`. Writes translations into that library: use a scratch one.
+
+#![allow(clippy::print_stdout)]
+
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use paperz_core::library::{self, Library, MachineTranslation};
+use paperz_core::projects::Projects;
+use paperz_core::translation::{TranslationMode, TranslationStatus};
+use paperz_pipeline::pdf::{Sidecar, SidecarError, import_pdf};
+use paperz_pipeline::pdf_project::project_from_pdf;
+use paperz_pipeline::tex::discover::discover;
+
+async fn sidecar() -> Result<Sidecar, SidecarError> {
+    let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sidecars/pdf-parser");
+    let mut command = tokio::process::Command::new("uv");
+    command
+        .args(["run", "--project"])
+        .arg(project)
+        .arg("pdf-parser");
+    Sidecar::spawn(command).await
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let usage = "usage: pdf_project <data-dir> <file.pdf>";
+    let mut args = std::env::args().skip(1);
+    let data = PathBuf::from(args.next().ok_or(usage)?);
+    let pdf = PathBuf::from(args.next().ok_or(usage)?);
+    let library = Library::open(&data).await?;
+    let parser = sidecar().await?;
+    let doc = import_pdf(&library, &parser, &pdf, |_| {}).await?.document;
+    parser.close().await;
+    let doc_id = doc.doc_id.clone();
+    for section in &doc.sections {
+        let units = section
+            .translatable_heading()
+            .map(|h| (section.heading_id(), h.to_owned()))
+            .into_iter()
+            .chain(section.blocks.iter().filter_map(|b| {
+                b.translatable_text()
+                    .map(|t| (b.id().to_owned(), t.to_owned()))
+            }));
+        for (id, text) in units {
+            let text = format!("Bản dịch: {text}");
+            library::save_machine_translation(
+                library.store(),
+                &MachineTranslation {
+                    doc_id: &doc_id,
+                    block_id: &id,
+                    text: &text,
+                    model: "test",
+                    prompt_version: "test",
+                    mode: TranslationMode::Draft,
+                    status: TranslationStatus::Ok,
+                },
+                true,
+            )
+            .await?;
+        }
+    }
+    let tex = discover().await.ok_or("no TeX found")?;
+    let projects = Projects::new(library.paths().projects());
+    let started = std::time::Instant::now();
+    let out = project_from_pdf(
+        &library,
+        &projects,
+        Some(&tex),
+        sidecar,
+        &doc_id,
+        "",
+        Duration::from_secs(600),
+    )
+    .await?;
+    println!(
+        "project {} in {:?}: compile {:?}, translated {}, kept {}, culprits {:?}",
+        out.project.id,
+        started.elapsed(),
+        out.compile,
+        out.translated,
+        out.kept,
+        out.culprits,
+    );
+    println!("folder: {}", projects.dir(&out.project.id).display());
+    Ok(())
+}
