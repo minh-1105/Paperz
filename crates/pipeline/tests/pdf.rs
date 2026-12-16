@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use paperz_core::arxiv::{self, ArxivClient, ArxivError, Fetch, FetchResponse};
 use paperz_core::cache::hash_fields;
+use paperz_core::layout::{Layout, Region};
 use paperz_core::library::Library;
 use paperz_core::schema::{SCHEMA_VERSION, SourceKind};
 use paperz_pipeline::arxiv::{ArxivImportError, ImportedPaper, import_arxiv};
@@ -89,7 +90,12 @@ impl Fake {
                 "placeholders": {},
                 "references": []
             },
-            "warnings": [{ "code": "empty_tables", "message": "1 table" }]
+            "warnings": [{ "code": "empty_tables", "message": "1 table" }],
+            "layout": {
+                "pages": [{ "width": 612.0, "height": 792.0 }],
+                "units": [{ "id": "s1.b1", "regions": [{ "page": 1, "x0": 72.0, "top": 100.0,
+                    "x1": 300.0, "bottom": 130.0, "size": 10.0, "lines": 3 }] }]
+            }
         })
     }
 }
@@ -112,6 +118,16 @@ impl ServerHandler for Fake {
                 "modes": ["basic"],
             }))
             .into());
+        }
+        if request.name == "strip_text" {
+            let arguments = Value::Object(request.arguments.unwrap_or_default());
+            let from = arguments["path"].as_str().unwrap_or_default();
+            let to = arguments["out_path"].as_str().unwrap_or_default();
+            std::fs::copy(from, to).unwrap_or_else(|e| panic!("{e}"));
+            let regions = arguments["regions"].as_array().map_or(0, Vec::len);
+            return Ok(
+                CallToolResult::structured(json!({ "removed": regions, "pages": 1 })).into(),
+            );
         }
         self.parses.fetch_add(1, Ordering::SeqCst);
         if let Some(message) = self.failure {
@@ -195,7 +211,53 @@ async fn a_pdf_is_parsed_and_saved_with_its_pictures() {
         .filter_map(|e| Some(e.ok()?.file_name().to_string_lossy().into_owned()))
         .collect();
     names.sort();
-    assert_eq!(names, ["assets", "document.json", "source"]);
+    assert_eq!(names, ["assets", "document.json", "layout.json", "source"]);
+    let layout = setup.library.paths().layout(&doc.doc_id);
+    let layout = Layout::load(&layout.unwrap_or_else(|e| panic!("{e}")));
+    let layout = layout.ok().flatten().unwrap_or_else(|| panic!("no layout"));
+    assert_eq!(layout.units[0].id, "s1.b1");
+}
+
+#[tokio::test]
+async fn a_cached_parse_without_its_layout_is_made_again() {
+    let setup = Setup::new().await;
+    let fake = Fake::default();
+    let path = setup.file("a.pdf", PDF);
+    let first = setup.import(&fake, &path).await;
+    let doc_id = first.unwrap_or_else(|e| panic!("{e}")).document.doc_id;
+    let layout = setup.library.paths().layout(&doc_id);
+    let layout = layout.unwrap_or_else(|e| panic!("{e}"));
+    std::fs::remove_file(&layout).unwrap_or_else(|e| panic!("{e}"));
+    let second = setup.import(&fake, &path).await;
+    assert_eq!(second.map(|i| i.from_parse_cache).ok(), Some(false));
+    assert!(layout.is_file());
+}
+
+#[tokio::test]
+async fn strip_text_sends_the_regions() {
+    let setup = Setup::new().await;
+    let sidecar = Fake::default()
+        .connect()
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let from = setup.file("a.pdf", PDF);
+    let to = setup.dir.path().join("out.pdf");
+    let region = Region {
+        page: 1,
+        x0: 1.0,
+        top: 2.0,
+        x1: 3.0,
+        bottom: 4.0,
+        size: 10.0,
+        indent: 0.0,
+        lines: 1,
+        bold: false,
+    };
+    let stripped = sidecar
+        .strip_text(&from, &to, &[region.clone(), region])
+        .await;
+    assert_eq!(stripped.map(|s| s.removed).ok(), Some(2));
+    assert!(to.is_file());
 }
 
 #[tokio::test]
@@ -435,5 +497,16 @@ async fn the_real_sidecar_parses_the_fixture() {
     assert_eq!(doc.sections.len(), 7);
     assert_eq!(seen.last(), Some(&PageProgress { done: 2, total: 2 }));
     assert!(setup.library.asset(&doc.doc_id, "figure-1.png").is_ok());
+    let layout = setup.library.paths().layout(&doc.doc_id);
+    let layout = Layout::load(&layout.unwrap_or_else(|e| panic!("{e}")));
+    let layout = layout.ok().flatten().unwrap_or_else(|| panic!("no layout"));
+    let unit = layout
+        .units
+        .iter()
+        .find(|u| u.id.ends_with(".b1"))
+        .unwrap_or_else(|| panic!("no paragraph"));
+    let out = setup.dir.path().join("stripped.pdf");
+    let stripped = sidecar.strip_text(&pdf, &out, &unit.regions).await;
+    assert!(stripped.map(|s| s.removed).unwrap_or_default() > 0);
     sidecar.close().await;
 }

@@ -85,6 +85,11 @@ impl LibraryPaths {
         Ok(self.paper_dir(doc_id)?.join("source"))
     }
 
+    /// Where the units of a PDF paper sit on its pages (`crate::layout`).
+    pub fn layout(&self, doc_id: &str) -> Result<PathBuf, InvalidDocId> {
+        Ok(self.paper_dir(doc_id)?.join("layout.json"))
+    }
+
     /// The images of one paper.
     pub fn assets_dir(&self, doc_id: &str) -> Result<PathBuf, InvalidDocId> {
         Ok(self.paper_dir(doc_id)?.join("assets"))

@@ -14,6 +14,7 @@ pub mod export;
 pub mod glossary;
 pub mod jats;
 pub mod latex;
+pub mod layout;
 pub mod library;
 pub mod paths;
 pub mod placeholder;

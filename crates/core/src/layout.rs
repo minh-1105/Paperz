@@ -1,0 +1,118 @@
+//! Where each translatable unit of a PDF paper sits on its pages, as the PDF parser
+//! reports it (`overlay.py` in the sidecar). It is kept beside the Document as
+//! `papers/<dir>/layout.json` and used to write a translation into the same boxes
+//! (`export::overlay`).
+//!
+//! Coordinates are in points (1/72 inch) with the origin at the top left of the visible
+//! page.
+
+use std::io;
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
+/// Consecutive lines of a unit in one column of one page.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Region {
+    /// Counted from 1.
+    pub page: u32,
+    pub x0: f64,
+    pub top: f64,
+    pub x1: f64,
+    pub bottom: f64,
+    /// The font size of most of the text.
+    pub size: f64,
+    /// How far the first line starts right of `x0`, e.g. after a bullet that stays.
+    #[serde(default)]
+    pub indent: f64,
+    pub lines: u32,
+    #[serde(default)]
+    pub bold: bool,
+}
+
+impl Region {
+    pub fn width(&self) -> f64 {
+        (self.x1 - self.x0).max(0.0)
+    }
+
+    pub fn height(&self) -> f64 {
+        (self.bottom - self.top).max(0.0)
+    }
+}
+
+/// The regions of one unit: a block ID, or a section's heading ID (`s3.h`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UnitLayout {
+    pub id: String,
+    pub regions: Vec<Region>,
+    /// A caption's own label (`Figure 2:`), which is not part of its text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct PageSize {
+    pub width: f64,
+    pub height: f64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Layout {
+    pub pages: Vec<PageSize>,
+    pub units: Vec<UnitLayout>,
+}
+
+impl Layout {
+    pub fn unit(&self, id: &str) -> Option<&UnitLayout> {
+        self.units.iter().find(|u| u.id == id)
+    }
+
+    /// Reads `path`; `None` if there is no such file.
+    pub fn load(path: &Path) -> io::Result<Option<Self>> {
+        let bytes = match std::fs::read(path) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        serde_json::from_slice(&bytes)
+            .map(Some)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
+    }
+
+    /// Writes `path`, then renames, so readers never see half a file.
+    pub fn save(&self, path: &Path) -> io::Result<()> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let json = serde_json::to_vec(self).map_err(io::Error::other)?;
+        let tmp = path.with_extension("json.tmp");
+        std::fs::write(&tmp, json)?;
+        std::fs::rename(&tmp, path)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_what_the_sidecar_writes_and_round_trips() {
+        let json = r#"{"pages": [{"width": 612.0, "height": 792.0}],
+            "units": [{"id": "s1.h", "regions": [{"page": 1, "x0": 72.5, "top": 251.0,
+              "x1": 301.0, "bottom": 266.0, "size": 14.3, "indent": 0.0, "lines": 1, "bold": true}],
+              "label": null},
+              {"id": "s3.b3", "label": "Figure 1:", "regions": [{"page": 1, "x0": 310.9,
+              "top": 351.5, "x1": 538.9, "bottom": 373.9, "size": 10.0, "lines": 2}]}]}"#;
+        let layout: Layout = serde_json::from_str(json).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(
+            layout.unit("s3.b3").and_then(|u| u.label.as_deref()),
+            Some("Figure 1:")
+        );
+        assert!(layout.unit("s1.h").is_some_and(|u| u.regions[0].bold));
+        let dir = tempfile::tempdir().unwrap_or_else(|e| panic!("{e}"));
+        let path = dir.path().join("p").join("layout.json");
+        assert_eq!(Layout::load(&path).ok(), Some(None));
+        layout.save(&path).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(Layout::load(&path).ok().flatten(), Some(layout));
+    }
+}

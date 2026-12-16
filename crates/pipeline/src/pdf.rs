@@ -12,6 +12,7 @@ use paperz_core::arxiv::{ArxivId, ArxivMetadata};
 use paperz_core::assets;
 use paperz_core::cache::{self, CachedParse, ParseKey, hash_fields};
 use paperz_core::carry_over::CarryOver;
+use paperz_core::layout::{Layout, Region};
 use paperz_core::library::{Library, LibraryError};
 use paperz_core::schema::{Block, Document, SCHEMA_VERSION};
 use rmcp::model::{
@@ -113,6 +114,18 @@ struct Capabilities {
 struct Parse {
     document: Document,
     warnings: Vec<PdfWarning>,
+    /// Not cached: it is kept in the paper's folder instead (`layout.json`).
+    #[serde(default)]
+    layout: Option<Layout>,
+}
+
+/// What [`Sidecar::strip_text`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct Stripped {
+    /// Text objects taken off the pages.
+    pub removed: u32,
+    /// Pages that changed.
+    pub pages: u32,
 }
 
 /// Receives the sidecar's progress notifications.
@@ -201,16 +214,26 @@ impl Sidecar {
         assets_dir: &Path,
         on_progress: impl FnMut(PageProgress),
     ) -> Result<Parse, SidecarError> {
-        let text = |path: &Path| {
-            path.to_str().map(str::to_owned).ok_or_else(|| {
-                SidecarError::Refused(format!("{}: unsupported file name", path.display()))
-            })
-        };
         let arguments = Map::from_iter([
-            ("path".to_owned(), json!(text(path)?)),
-            ("assets_dir".to_owned(), json!(text(assets_dir)?)),
+            ("path".to_owned(), json!(path_text(path)?)),
+            ("assets_dir".to_owned(), json!(path_text(assets_dir)?)),
         ]);
         self.call("parse_pdf", arguments, on_progress).await
+    }
+
+    /// Writes a copy of the PDF at `path` to `out` without the text inside `regions`.
+    pub async fn strip_text(
+        &self,
+        path: &Path,
+        out: &Path,
+        regions: &[Region],
+    ) -> Result<Stripped, SidecarError> {
+        let arguments = Map::from_iter([
+            ("path".to_owned(), json!(path_text(path)?)),
+            ("out_path".to_owned(), json!(path_text(out)?)),
+            ("regions".to_owned(), json!(regions)),
+        ]);
+        self.call("strip_text", arguments, |_| {}).await
     }
 
     async fn call<T: DeserializeOwned>(
@@ -255,6 +278,12 @@ impl Sidecar {
             _ => Err(SidecarError::Answer("not a tool result".to_owned())),
         }
     }
+}
+
+fn path_text(path: &Path) -> Result<String, SidecarError> {
+    path.to_str()
+        .map(str::to_owned)
+        .ok_or_else(|| SidecarError::Refused(format!("{}: unsupported file name", path.display())))
 }
 
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -342,13 +371,19 @@ async fn import_file(
     let paths = library.paths();
     let assets_dir = paths.assets_dir(&doc_id).map_err(LibraryError::from)?;
     let source_dir = paths.source_dir(&doc_id).map_err(LibraryError::from)?;
+    let layout_path = paths.layout(&doc_id).map_err(LibraryError::from)?;
     let key = ParseKey {
         file_sha256: &file_hash,
         parser: &sidecar.parser,
         parser_version: &sidecar.version,
     };
 
-    let cached = cached_parse(library, &key, &doc_id, &assets_dir).await?;
+    // The layout is not in the cache: without it in the paper's folder, parse again.
+    let cached = if layout_path.is_file() {
+        cached_parse(library, &key, &doc_id, &assets_dir).await?
+    } else {
+        None
+    };
     let from_parse_cache = cached.is_some();
     let mut parse = match cached {
         Some(hit) => hit,
@@ -361,6 +396,12 @@ async fn import_file(
             }
             assets::collect(&parse.document, &staging.0, &assets_dir)
                 .map_err(io_error(&assets_dir))?;
+            parse
+                .layout
+                .clone()
+                .unwrap_or_default()
+                .save(&layout_path)
+                .map_err(io_error(&layout_path))?;
             store_parse(library, &key, &parse).await?;
             parse
         }
@@ -448,7 +489,11 @@ async fn cached_parse(
             _ => None,
         })
         .all(|asset| assets::locate(assets_dir, asset).is_some());
-    Ok((complete && document.doc_id == doc_id).then_some(Parse { document, warnings }))
+    Ok((complete && document.doc_id == doc_id).then_some(Parse {
+        document,
+        warnings,
+        layout: None,
+    }))
 }
 
 async fn store_parse(
