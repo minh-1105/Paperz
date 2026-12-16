@@ -232,10 +232,12 @@
     "failed": "Không tìm được: {{message}}"
   },
   "tex": {
-    "hint": "PaperZ biên dịch bằng TeX đã cài trên máy (MiKTeX hoặc TeX Live), không cần mạng.",
+    "hint": "PaperZ biên dịch bằng TeX đã cài trên máy (MiKTeX hoặc TeX Live). Máy không có thì dùng Tectonic đi kèm PaperZ.",
     "found": "TeX trên máy",
     "miktex": "MiKTeX {{version}}",
     "texLive": "TeX Live {{version}}",
+    "tectonic": "Tectonic {{version}} (đi kèm PaperZ)",
+    "tectonicHint": "Lần biên dịch đầu tiên tải các gói TeX cần dùng từ mạng (kho gói của Tectonic) nên mất vài phút; các lần sau dùng lại gói đã tải. Chỉ có XeLaTeX và BibTeX, không nhảy từ PDF về mã nguồn được. Cài MiKTeX hoặc TeX Live rồi bấm Dò lại để dùng chúng thay.",
     "present": "có",
     "absent": "không có",
     "notFound": "Không tìm thấy TeX trên máy. Cài MiKTeX (miktex.org) hoặc TeX Live (tug.org/texlive), rồi bấm Dò lại.",

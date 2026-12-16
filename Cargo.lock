@@ -6328,6 +6328,7 @@ dependencies = [
  "paperz-pipeline",
  "schemars 1.2.3",
  "serde_json",
+ "sha2 0.11.0",
 ]
 
 [[package]]

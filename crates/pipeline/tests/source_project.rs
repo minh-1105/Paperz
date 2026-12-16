@@ -108,6 +108,7 @@ impl Fixture {
             bin_dir: bin,
             distribution: Distribution::TexLive,
             version: "test".to_owned(),
+            cache_dir: None,
         }
     }
 

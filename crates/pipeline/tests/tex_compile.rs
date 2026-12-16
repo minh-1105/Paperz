@@ -53,6 +53,7 @@ impl Setup {
             bin_dir: bin,
             distribution: Distribution::TexLive,
             version: "test".to_owned(),
+            cache_dir: None,
         };
         Setup {
             _root: dir,
@@ -400,4 +401,74 @@ async fn stale_outputs_of_an_earlier_compile_are_ignored() {
     assert_eq!(ran(&out), ["pdflatex"]);
     assert!(out.messages.is_empty(), "{:?}", out.messages);
     assert!(matches!(out.status, CompileStatus::Success));
+}
+
+/// The Tectonic the app ships, given as `PAPERZ_TECTONIC`: a Vietnamese document with a
+/// BibTeX citation, in one run. The first run fetches TeX files and takes minutes.
+#[tokio::test]
+#[ignore = "needs PAPERZ_TECTONIC=<tectonic program>; fetches TeX files on its first run"]
+async fn real_tectonic_vietnamese() {
+    use paperz_pipeline::tex::discover::tectonic;
+    use paperz_pipeline::tex::fonts::{FONTSPEC_PREAMBLE, install_fonts};
+
+    let program = std::env::var_os("PAPERZ_TECTONIC")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| panic!("set PAPERZ_TECTONIC"));
+    let dir = ok(tempfile::tempdir());
+    let cache = std::env::var_os("TECTONIC_CACHE_DIR")
+        .map_or_else(|| dir.path().join("cache"), PathBuf::from);
+    let tex = tectonic(&program, &cache)
+        .await
+        .unwrap_or_else(|| panic!("{} is not Tectonic", program.display()));
+    let project = dir.path().join("Luận văn");
+    ok(fs::create_dir_all(&project));
+    ok(install_fonts(&project));
+    let main = format!(
+        "\\documentclass{{article}}\n{FONTSPEC_PREAMBLE}\\begin{{document}}\n\
+         Tiếng Việt có dấu: ắ ằ ẳ ẵ ặ đ ơ ư \\cite{{knuth84}}.\n\
+         \\bibliographystyle{{plain}}\n\\bibliography{{refs}}\n\\end{{document}}\n"
+    );
+    ok(fs::write(project.join("main.tex"), main));
+    ok(fs::write(
+        project.join("refs.bib"),
+        "@book{knuth84, author={Donald E. Knuth}, title={The {\\TeX}book}, publisher={Addison-Wesley}, year={1984}}\n",
+    ));
+    let req = CompileRequest {
+        project_dir: project.clone(),
+        main_file: PathBuf::from("main.tex"),
+        engine: Engine::XeLatex,
+        timeout: Duration::from_secs(60),
+        single_pass: false,
+    };
+    let out = ok(compile(&tex, &req).await);
+    eprintln!("{:?} ran={:?} {} ms", out.status, out.ran, out.millis);
+    assert!(matches!(out.status, CompileStatus::Success), "{}", out.log);
+    assert_eq!(out.ran, ["tectonic"]);
+    assert!(out.synctex.is_some());
+    assert!(ok(fs::metadata(out.pdf.unwrap_or_default())).len() > 1024);
+    // The citation was resolved: BibTeX ran inside Tectonic.
+    let bbl = ok(fs::read_to_string(project.join(".paperz/build/main.bbl")));
+    assert!(bbl.contains("knuth84"), "{bbl}");
+
+    // A broken source fails with its error read from the log.
+    ok(fs::write(
+        project.join("main.tex"),
+        "\\documentclass{article}\\begin{document}\\undefinedthing\\end{document}\n",
+    ));
+    let out = ok(compile(
+        &tex,
+        &CompileRequest {
+            single_pass: true,
+            ..req
+        },
+    )
+    .await);
+    assert!(matches!(out.status, CompileStatus::Failed), "{}", out.log);
+    assert!(
+        out.messages
+            .iter()
+            .any(|m| m.severity == Severity::Error && m.line == Some(1)),
+        "{:?}",
+        out.messages
+    );
 }

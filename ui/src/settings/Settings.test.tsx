@@ -141,6 +141,29 @@ describe("Settings", () => {
       expect(item("Biber")).toBe("off");
     });
 
+    it("shows the Tectonic shipped with the app, and what it cannot do", async () => {
+      const tectonic: TexSettings = {
+        status: {
+          install: {
+            bin_dir: "C:\\Program Files\\PaperZ",
+            distribution: "tectonic",
+            version: "0.17.0",
+            cache_dir: "C:\\lib\\tectonic-cache",
+          },
+          engines: ["xe_latex"],
+          bibtex: true,
+          biber: false,
+          synctex: false,
+        },
+        timeout_secs: 60,
+      };
+      render(<Settings api={fakeApi(settings, tectonic)} />);
+      const found = await screen.findByRole("group", { name: "TeX trên máy" });
+      expect(await within(found).findByText("Tectonic 0.17.0 (đi kèm PaperZ)")).toBeTruthy();
+      expect(within(found).getByText(/tải các gói TeX/)).toBeTruthy();
+      expect(within(found).queryByText("C:\\Program Files\\PaperZ")).toBeNull();
+    });
+
     it("says how to get TeX when none is found, and looks again", async () => {
       const api = fakeApi(settings, noTex);
       render(<Settings api={api} />);

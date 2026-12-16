@@ -232,10 +232,12 @@
     "failed": "Search failed: {{message}}"
   },
   "tex": {
-    "hint": "PaperZ compiles with the TeX installed on this machine (MiKTeX or TeX Live), offline.",
+    "hint": "PaperZ compiles with the TeX installed on this machine (MiKTeX or TeX Live). Without one, it uses the Tectonic that comes with PaperZ.",
     "found": "TeX on this machine",
     "miktex": "MiKTeX {{version}}",
     "texLive": "TeX Live {{version}}",
+    "tectonic": "Tectonic {{version}} (comes with PaperZ)",
+    "tectonicHint": "The first compile downloads the TeX packages it needs (from Tectonic's package bundle), so it takes a few minutes; later compiles reuse them. XeLaTeX and BibTeX only, and no jumping from the PDF to the source. Install MiKTeX or TeX Live and press Look again to use it instead.",
     "present": "present",
     "absent": "missing",
     "notFound": "No TeX found on this machine. Install MiKTeX (miktex.org) or TeX Live (tug.org/texlive), then press Look again.",

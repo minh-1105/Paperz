@@ -1669,6 +1669,13 @@
         },
         "version": {
           "type": "string"
+        },
+        "cache_dir": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Tectonic only: where it keeps the TeX files it fetched (`TECTONIC_CACHE_DIR`)."
         }
       },
       "required": [
@@ -1676,13 +1683,22 @@
         "distribution",
         "version"
       ],
-      "description": "An installed TeX: the folder of its programs, which distribution, and its version\n(`25.12` for MiKTeX, the year for TeX Live)."
+      "description": "An installed TeX: the folder of its programs, which distribution, and its version\n(`25.12` for MiKTeX, the year for TeX Live, `0.17.0` for Tectonic)."
     },
     "Distribution": {
-      "type": "string",
-      "enum": [
-        "miktex",
-        "tex_live"
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "miktex",
+            "tex_live"
+          ]
+        },
+        {
+          "type": "string",
+          "const": "tectonic",
+          "description": "One program, XeTeX-based, that runs BibTeX and the reruns itself and fetches the\nTeX files it needs from its online bundle the first time, then keeps them in\n[`TexInstall::cache_dir`]. Shipped with the app for machines without TeX."
+        }
       ],
       "description": "The TeX distribution; their engines take different flags."
     },

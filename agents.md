@@ -43,7 +43,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo run -p xtask -- gen-schema      # regenerate schema/document.schema.json and schema/api.schema.json
 cargo run -p xtask -- gen-schema --check  # fail if one is out of date (CI)
 cargo run -p xtask -- build-sidecar       # PDF sidecar as one program (PyInstaller via uv) into src-tauri/binaries/
-cargo run -p xtask -- build-bundled       # the sidecar and mcp-server (release) into src-tauri/binaries/
+cargo run -p xtask -- build-bundled       # the sidecar, mcp-server (release) and Tectonic (downloaded, hash-checked) into src-tauri/binaries/
 cargo run -p mcp-server -- --data-dir <dir>  # run the MCP server over stdio
 # add --pdf-parser sidecars/pdf-parser/.venv/Scripts/pdf-parser.exe (after `uv sync`; .venv/bin/pdf-parser on Linux) for PDF-only arXiv papers
 cargo run -p mcp-server -- set-key <provider>  # store an API key (from stdin) in the OS keychain
@@ -52,6 +52,7 @@ cargo run -p mcp-server -- show-config --data-dir <dir>  # models in use, and wh
 PAPERZ_TEST_MODEL=<provider>::<model> cargo test -p paperz-llm --test gateway -- --ignored  # manual check of a real LLM
 cargo test -p paperz-pipeline --test pdf -- --ignored  # import a PDF with the real Python sidecar (needs uv)
 cargo test -p paperz-pipeline --test tex_compile -- --ignored  # compile with the real TeX (MiKTeX or TeX Live, XeLaTeX + BibTeX)
+# set PAPERZ_TECTONIC=<tectonic program> (and optionally TECTONIC_CACHE_DIR) to also check Tectonic; its first run downloads TeX packages
 cargo run -p paperz-pipeline --example import_pdf -- <data-dir> <file.pdf>...  # manual check on real PDFs
 cargo run -p paperz-core --example import_arxiv -- <data-dir> <arxiv-id>...  # manual check on real papers (uses the network)
 cargo run -p paperz-pipeline --example import_doi -- <data-dir> <doi-or-pmcid>...  # manual check of DOI/PMCID import (uses the network)
@@ -66,7 +67,8 @@ cd ui && pnpm install
 cargo tauri dev                        # run the app in dev mode (from the repo root)
 PAPERZ_DATA_DIR=<dir> cargo tauri dev  # ...on another library, e.g. one shared with mcp-server
 # PDF import in dev uses sidecars/pdf-parser/.venv (after `uv sync`), or PAPERZ_PDF_PARSER=<program>
-cargo tauri build --config src-tauri/tauri.bundle.json  # package the app with the PDF sidecar and mcp-server (runs build-bundled first)
+cargo tauri build --config src-tauri/tauri.bundle.json  # package the app with the PDF sidecar, mcp-server and Tectonic (runs build-bundled first)
+PAPERZ_TECTONIC=<tectonic program> cargo tauri dev     # use Tectonic in dev when the machine has no MiKTeX/TeX Live
 # plain `cargo tauri build` packages it without PDF import
 ```
 

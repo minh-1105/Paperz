@@ -48,6 +48,7 @@ impl Setup {
             bin_dir: bin,
             distribution: Distribution::TexLive,
             version: "test".to_owned(),
+            cache_dir: None,
         };
         Setup {
             _root: dir,

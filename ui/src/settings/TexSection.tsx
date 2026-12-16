@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { Engine, TexSettings, TexStatus } from "../api/generated";
+import type { Distribution, Engine, TexSettings, TexStatus } from "../api/generated";
 import { Icon } from "../shell/icons";
 import { Row, useRowAction } from "./Row";
 
@@ -8,6 +8,12 @@ const ENGINE_NAMES: Record<Engine, string> = {
   pdf_latex: "pdfLaTeX",
   xe_latex: "XeLaTeX",
   lua_latex: "LuaLaTeX",
+};
+
+const DISTRIBUTION_KEYS: Record<Distribution, string> = {
+  miktex: "tex.miktex",
+  tex_live: "tex.texLive",
+  tectonic: "tex.tectonic",
 };
 
 /** The programs a LaTeX project may need, and whether `status` has each. */
@@ -28,8 +34,8 @@ interface Api {
   setCompileTimeout: (secs: number) => Promise<void>;
 }
 
-/** The TeX the app compiles with (found on the machine, never installed by the app), how to
- *  look again after installing it, and the compile timeout. */
+/** The TeX the app compiles with (MiKTeX or TeX Live found on the machine, else the Tectonic
+ *  shipped with the app), how to look again after installing one, and the compile timeout. */
 export function TexSection({ api }: { api: Api }) {
   const { t } = useTranslation();
   const [tex, setTex] = useState<TexSettings | null>(null);
@@ -65,11 +71,13 @@ export function TexSection({ api }: { api: Api }) {
         {tex && install && (
           <>
             <p className="tex-install">
-              {t(install.distribution === "miktex" ? "tex.miktex" : "tex.texLive", {
-                version: install.version,
-              })}
+              {t(DISTRIBUTION_KEYS[install.distribution], { version: install.version })}
             </p>
-            <p className="tex-dir">{install.bin_dir}</p>
+            {install.distribution === "tectonic" ? (
+              <p className="hint">{t("tex.tectonicHint")}</p>
+            ) : (
+              <p className="tex-dir">{install.bin_dir}</p>
+            )}
             <ul className="tex-programs">
               {programs(tex.status).map(([name, present]) => (
                 <li key={name} className={present ? "on" : "off"}>

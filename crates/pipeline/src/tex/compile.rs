@@ -6,6 +6,10 @@
 //! are never written. Every program runs in its own job object (Windows) or process group
 //! (Unix), so a timeout, or dropping the compile future, kills the whole tree, including
 //! children such as `xdvipdfmx`. One timeout covers the whole compile.
+//!
+//! Tectonic ([`Distribution::Tectonic`]) is one run instead: it runs BibTeX and the reruns
+//! itself. It may fetch TeX files the first time a project needs them, so its timeout is
+//! at least [`TECTONIC_MIN_TIMEOUT`].
 
 use std::ffi::{OsStr, OsString};
 use std::fs;
@@ -19,8 +23,8 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use tokio::time::Instant as TokioInstant;
 
-use super::args::{engine_args, engine_env};
-use super::discover::{Distribution, Engine, TexInstall};
+use super::args::{engine_args, engine_env, tectonic_args};
+use super::discover::{Distribution, Engine, TECTONIC, TexInstall};
 use super::log::{LogMessage, Severity, needs_rerun, parse_log};
 
 /// Where a compile writes its output, relative to the project folder.
@@ -28,6 +32,10 @@ pub const BUILD_DIR: &str = ".paperz/build";
 
 /// The most engine passes one compile runs.
 pub const MAX_ENGINE_PASSES: u8 = 4;
+
+/// The shortest timeout of a Tectonic compile: the first compile of a paper can spend
+/// minutes fetching the TeX files it needs (one LoRA paper took 4.5 minutes).
+pub const TECTONIC_MIN_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 
 /// What to compile.
 #[derive(Debug, Clone)]
@@ -113,11 +121,20 @@ pub async fn compile(
         main: &main,
         build: &build,
         stem: &stem,
-        deadline: TokioInstant::now() + req.timeout,
+        deadline: TokioInstant::now()
+            + if tex.distribution == Distribution::Tectonic {
+                req.timeout.max(TECTONIC_MIN_TIMEOUT)
+            } else {
+                req.timeout
+            },
         ran: Vec::new(),
         engine_passes: 0,
     };
-    let status = run.passes().await?;
+    let status = if tex.distribution == Distribution::Tectonic {
+        run.tectonic().await?
+    } else {
+        run.passes().await?
+    };
     let (ran, engine_passes) = (run.ran, run.engine_passes);
 
     let file = |ext: &str| {
@@ -200,6 +217,27 @@ impl Run<'_> {
             }
         }
         Ok(Ended::Engine(status))
+    }
+
+    /// The one Tectonic run: TeX, BibTeX if needed, and the reruns.
+    async fn tectonic(&mut self) -> Result<Ended, CompileError> {
+        self.engine_passes += 1;
+        self.ran.push(TECTONIC.to_owned());
+        let env: Vec<(OsString, OsString)> = self
+            .tex
+            .cache_dir
+            .iter()
+            .map(|dir| ("TECTONIC_CACHE_DIR".into(), dir.as_os_str().to_owned()))
+            .collect();
+        let status = run_program(
+            &self.tex.program(TECTONIC),
+            &tectonic_args(self.build, self.main, self.req.single_pass),
+            &self.req.project_dir,
+            &env,
+            self.deadline,
+        )
+        .await?;
+        Ok(status.map_or(Ended::TimedOut, Ended::Engine))
     }
 
     /// One engine pass; `None` when the deadline passed.

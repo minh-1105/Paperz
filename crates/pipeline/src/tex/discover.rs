@@ -1,4 +1,5 @@
-//! Finds the TeX distribution installed on the machine (MiKTeX or TeX Live).
+//! Finds the TeX distribution installed on the machine (MiKTeX or TeX Live), or else the
+//! Tectonic the app ships ([`tectonic`]).
 //!
 //! A GUI app does not always get the user's shell `PATH`, so besides `PATH` the usual
 //! install folders of each distribution are tried. A folder counts when `pdflatex` is in it
@@ -24,16 +25,26 @@ pub use paperz_core::projects::Engine;
 pub enum Distribution {
     Miktex,
     TexLive,
+    /// One program, XeTeX-based, that runs BibTeX and the reruns itself and fetches the
+    /// TeX files it needs from its online bundle the first time, then keeps them in
+    /// [`TexInstall::cache_dir`]. Shipped with the app for machines without TeX.
+    Tectonic,
 }
 
 /// An installed TeX: the folder of its programs, which distribution, and its version
-/// (`25.12` for MiKTeX, the year for TeX Live).
+/// (`25.12` for MiKTeX, the year for TeX Live, `0.17.0` for Tectonic).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TexInstall {
     pub bin_dir: PathBuf,
     pub distribution: Distribution,
     pub version: String,
+    /// Tectonic only: where it keeps the TeX files it fetched (`TECTONIC_CACHE_DIR`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_dir: Option<PathBuf>,
 }
+
+/// The program name of [`Distribution::Tectonic`].
+pub const TECTONIC: &str = "tectonic";
 
 impl TexInstall {
     /// The path of a program of this install (`.exe` added on Windows).
@@ -41,9 +52,15 @@ impl TexInstall {
         program_in(&self.bin_dir, name)
     }
 
-    /// Whether the program is in this install's folder.
+    /// Whether the program is in this install's folder. Tectonic stands for `xelatex` and
+    /// runs `bibtex` itself; it has no `pdflatex`, `lualatex`, `biber` or `synctex`.
     pub fn has(&self, name: &str) -> bool {
-        self.program(name).is_file()
+        match self.distribution {
+            Distribution::Tectonic => {
+                matches!(name, "xelatex" | "bibtex" | TECTONIC) && self.program(TECTONIC).is_file()
+            }
+            _ => self.program(name).is_file(),
+        }
     }
 }
 
@@ -163,6 +180,7 @@ pub async fn discover_in(dirs: &[PathBuf]) -> Option<TexInstall> {
                         bin_dir: dir.clone(),
                         distribution,
                         version,
+                        cache_dir: None,
                     });
                 }
                 tracing::debug!(dir = %dir.display(), "pdflatex --version not recognised");
@@ -171,6 +189,32 @@ pub async fn discover_in(dirs: &[PathBuf]) -> Option<TexInstall> {
         }
     }
     None
+}
+
+/// The Tectonic at `program`, if it answers `--version`; it keeps what it fetches in
+/// `cache_dir`.
+pub async fn tectonic(program: &Path, cache_dir: &Path) -> Option<TexInstall> {
+    if !program.is_file() {
+        return None;
+    }
+    let out = version_output(program).await?;
+    let version = parse_tectonic_version(&out)?;
+    Some(TexInstall {
+        bin_dir: program.parent()?.to_path_buf(),
+        distribution: Distribution::Tectonic,
+        version,
+        cache_dir: Some(cache_dir.to_path_buf()),
+    })
+}
+
+/// Reads `Tectonic 0.17.0`.
+pub fn parse_tectonic_version(output: &str) -> Option<String> {
+    let rest = output.trim_start().strip_prefix("Tectonic ")?;
+    let version: String = rest
+        .chars()
+        .take_while(|c| c.is_ascii_alphanumeric() || *c == '.')
+        .collect();
+    (!version.is_empty()).then_some(version)
 }
 
 async fn version_output(program: &Path) -> Option<String> {
@@ -186,4 +230,18 @@ async fn version_output(program: &Path) -> Option<String> {
         .ok()?
         .ok()?;
     Some(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_tectonic_version() {
+        assert_eq!(
+            parse_tectonic_version("Tectonic 0.17.0\n").as_deref(),
+            Some("0.17.0")
+        );
+        assert_eq!(parse_tectonic_version("pdfTeX 3.14 (MiKTeX 25.12)"), None);
+    }
 }

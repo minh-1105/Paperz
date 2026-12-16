@@ -1,6 +1,6 @@
 # PaperZ
 
-PaperZ is a desktop app for reading scientific papers in English and translating them into Vietnamese. It runs on your own computer: the library, translations and glossary stay on disk, and paper text goes only to the LLM provider you pick.
+PaperZ is a desktop app for reading scientific papers in English and translating them into Vietnamese. It runs on your own computer: the library, translations and glossary stay on disk, and paper text goes only to the LLM provider you pick. If your machine has no MiKTeX or TeX Live, PaperZ compiles with the Tectonic it ships, which downloads the TeX packages a document needs the first time (package files only, nothing from your papers).
 
 It is also becoming a place to write LaTeX. You will be able to edit `.tex` projects, compile them with the TeX already on your machine, and turn a translated paper into a LaTeX project you can export as PDF.
 

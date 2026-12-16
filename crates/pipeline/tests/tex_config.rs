@@ -32,11 +32,27 @@ fn status_lists_programs_present() {
         bin_dir: dir.path().to_path_buf(),
         distribution: Distribution::TexLive,
         version: "2025".into(),
+        cache_dir: None,
     };
     let status = status_of(Some(install.clone()));
     assert_eq!(status.install, Some(install));
     assert_eq!(status.engines, [Engine::PdfLatex, Engine::LuaLatex]);
     assert!(status.bibtex && status.synctex && !status.biber);
+}
+
+#[test]
+fn tectonic_stands_for_xelatex_and_bibtex_only() {
+    let dir = ok(tempfile::tempdir());
+    touch(dir.path(), "tectonic");
+    let install = TexInstall {
+        bin_dir: dir.path().to_path_buf(),
+        distribution: Distribution::Tectonic,
+        version: "0.17.0".into(),
+        cache_dir: Some(dir.path().join("cache")),
+    };
+    let status = status_of(Some(install));
+    assert_eq!(status.engines, [Engine::XeLatex]);
+    assert!(status.bibtex && !status.biber && !status.synctex);
 }
 
 #[test]

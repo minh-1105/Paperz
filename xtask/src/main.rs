@@ -3,7 +3,8 @@
 //! - `cargo run -p xtask -- gen-schema`          write the JSON Schemas in `schema/`
 //! - `cargo run -p xtask -- gen-schema --check`  fail if one is out of date (for CI)
 //! - `cargo run -p xtask -- build-sidecar`       build the PDF sidecar program the app ships
-//! - `cargo run -p xtask -- build-bundled`       build the sidecar and `mcp-server` for the app
+//! - `cargo run -p xtask -- build-bundled`       build the sidecar and `mcp-server`, and fetch
+//!   Tectonic, for the app
 //!
 //! `schema/document.schema.json` is the Document contract shared with the PDF sidecar.
 //! `schema/api.schema.json` holds the types the desktop app returns to its UI; `ui` generates
@@ -77,7 +78,8 @@ fn main() -> anyhow::Result<()> {
         ["build-sidecar"] => build_sidecar(),
         ["build-bundled"] => {
             build_sidecar()?;
-            build_mcp_server()
+            build_mcp_server()?;
+            fetch_tectonic()
         }
         _ => bail!(
             "usage: cargo run -p xtask -- gen-schema [--check] | build-sidecar | build-bundled"
@@ -185,6 +187,76 @@ fn build_mcp_server() -> anyhow::Result<()> {
         .join("release")
         .join(format!("mcp-server{}", std::env::consts::EXE_SUFFIX));
     bundle(&built, "mcp-server")
+}
+
+/// The Tectonic release the app ships, the TeX it compiles with when the machine has no MiKTeX
+/// or TeX Live (`paperz_pipeline::tex::discover::tectonic`).
+const TECTONIC_VERSION: &str = "0.17.0";
+
+/// Tectonic's release archive for each target the app is packaged on, with its SHA-256.
+const TECTONIC_ASSETS: &[(&str, &str, &str)] = &[(
+    "x86_64-pc-windows-msvc",
+    "tectonic-0.17.0-x86_64-pc-windows-msvc.zip",
+    "f61ce51f0b0ade1015b7de7ef368541c5424e9756ecbd0d7af97d6d48030845f",
+)];
+
+/// Downloads Tectonic's release for this host (kept in `target/tectonic/`), checks its hash,
+/// and ships the program beside the app.
+fn fetch_tectonic() -> anyhow::Result<()> {
+    use sha2::Digest;
+
+    let triple = host_triple()?;
+    let Some((_, asset, sha256)) = TECTONIC_ASSETS.iter().find(|(t, _, _)| *t == triple) else {
+        bail!("no Tectonic release is pinned for {triple}: add it to TECTONIC_ASSETS in xtask");
+    };
+    let dir = repo_root()
+        .join("target")
+        .join("tectonic")
+        .join(TECTONIC_VERSION);
+    std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
+    let archive = dir.join(asset);
+    let hash_of = |path: &Path| -> anyhow::Result<String> {
+        let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+        let digest = sha2::Sha256::digest(&bytes);
+        Ok(digest.iter().map(|b| format!("{b:02x}")).collect())
+    };
+    if !archive.is_file() || hash_of(&archive)? != *sha256 {
+        let url = format!(
+            "https://github.com/tectonic-typesetting/tectonic/releases/download/tectonic%40{TECTONIC_VERSION}/{asset}"
+        );
+        eprintln!("downloading {url}");
+        let status = Command::new("curl")
+            .args([
+                "--fail",
+                "--location",
+                "--silent",
+                "--show-error",
+                "--output",
+            ])
+            .arg(&archive)
+            .arg(&url)
+            .status()
+            .context("running curl")?;
+        if !status.success() {
+            bail!("downloading Tectonic failed: {status}");
+        }
+        let got = hash_of(&archive)?;
+        if got != *sha256 {
+            let _ = std::fs::remove_file(&archive);
+            bail!("{asset} has SHA-256 {got}, expected {sha256}");
+        }
+    }
+    let status = Command::new("tar")
+        .current_dir(&dir)
+        .arg("-xf")
+        .arg(asset)
+        .status()
+        .context("running tar")?;
+    if !status.success() {
+        bail!("unpacking {asset} failed: {status}");
+    }
+    let program = dir.join(format!("tectonic{}", std::env::consts::EXE_SUFFIX));
+    bundle(&program, "tectonic")
 }
 
 /// Copies `built` to `src-tauri/binaries/<name>-<target triple>[.exe]`, where Tauri's

@@ -1,7 +1,7 @@
 //! Tauri commands: a thin layer that checks input and calls the library or the pipeline
 //! (agents.md: no business logic here). Errors reach the UI as their message.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use paperz_core::edits::{self, HumanSave, HumanTranslation, SetAside};
@@ -520,15 +520,40 @@ pub async fn search_library(
         .map_err(message)
 }
 
-/// The TeX status and timeout. TeX is looked for on the first call (or when `again`), and
-/// the answer is kept for the app's run.
-/// The TeX on this machine, looked for on first use (and again when `again`).
+/// The TeX on this machine, looked for on first use (and again when `again`), and kept for
+/// the app's run. MiKTeX or TeX Live comes first; without one, the Tectonic shipped with the
+/// app, which keeps the TeX files it downloads in `<data-dir>/tectonic-cache`.
 async fn tex_install(state: &AppState, again: bool) -> Option<TexInstall> {
     let mut cached = state.tex.lock().await;
     if again || cached.is_none() {
-        *cached = Some(discover::discover().await);
+        let found = match discover::discover().await {
+            Some(install) => Some(install),
+            None => match bundled_tectonic() {
+                Some(program) => {
+                    let cache = state.library.paths().root().join("tectonic-cache");
+                    discover::tectonic(&program, &cache).await
+                }
+                None => None,
+            },
+        };
+        *cached = Some(found);
     }
     cached.clone().flatten()
+}
+
+/// `PAPERZ_TECTONIC` if set; else `tectonic` next to this program, where the installed app
+/// has it (`src-tauri/tauri.bundle.json`).
+fn bundled_tectonic() -> Option<PathBuf> {
+    if let Some(program) = std::env::var_os("PAPERZ_TECTONIC") {
+        return Some(PathBuf::from(program));
+    }
+    let exe = std::env::current_exe().ok()?;
+    let program = exe.parent()?.join(format!(
+        "{}{}",
+        discover::TECTONIC,
+        std::env::consts::EXE_SUFFIX
+    ));
+    program.is_file().then_some(program)
 }
 
 async fn tex_settings_of(state: &AppState, again: bool) -> Result<TexSettings, String> {

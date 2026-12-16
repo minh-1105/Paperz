@@ -227,7 +227,7 @@ export type TermStatus = ("approved" | "pending" | "rejected")
  * This interface was referenced by `Api`'s JSON-Schema
  * via the `definition` "Distribution".
  */
-export type Distribution = ("miktex" | "tex_live")
+export type Distribution = (("miktex" | "tex_live") | "tectonic")
 /**
  * A TeX engine. The program names are `pdflatex`, `xelatex` and `lualatex`.
  * 
@@ -713,7 +713,7 @@ synctex: boolean
 }
 /**
  * An installed TeX: the folder of its programs, which distribution, and its version
- * (`25.12` for MiKTeX, the year for TeX Live).
+ * (`25.12` for MiKTeX, the year for TeX Live, `0.17.0` for Tectonic).
  * 
  * This interface was referenced by `Api`'s JSON-Schema
  * via the `definition` "TexInstall".
@@ -722,6 +722,10 @@ export interface TexInstall {
 bin_dir: string
 distribution: Distribution
 version: string
+/**
+ * Tectonic only: where it keeps the TeX files it fetched (`TECTONIC_CACHE_DIR`).
+ */
+cache_dir?: (string | null)
 }
 /**
  * What the Settings screen shows to connect an agent.
