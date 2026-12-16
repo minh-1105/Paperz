@@ -243,7 +243,12 @@
     "bilingual": "Song ngữ (bản dịch, bản gốc ngay dưới)",
     "english": "Tiếng Anh (bản gốc)",
     "languageHint": "Đoạn chưa dịch giữ tiếng Anh, có ghi chú % CHƯA DỊCH trong mã. Tiếng Việt và song ngữ biên dịch bằng XeLaTeX với phông đi kèm.",
-    "making": "Đang tạo…"
+    "making": "Đang tạo…",
+    "layout": "Tiếng Việt, giữ bố cục bài gốc",
+    "layoutHint": "Dịch ngay trong mã LaTeX của bài: giữ lớp tài liệu, bố cục, hình, công thức và trích dẫn, chỉ thay chữ. Đoạn chưa dịch giữ tiếng Anh. Có TeX trên máy thì biên dịch luôn; đoạn dịch làm hỏng bản biên dịch được giữ tiếng Anh. Có thể mất vài phút.",
+    "makingLayout": "Đang dịch vào mã nguồn và biên dịch…",
+    "notLatex": "Bài này không có mã LaTeX nên không giữ được bố cục gốc.",
+    "refused": "Mã nguồn của bài chạy Lua hoặc đọc tệp ngoài thư mục ({{where}}), nên không dùng được."
   },
   "projects": {
     "label": "Dự án LaTeX",

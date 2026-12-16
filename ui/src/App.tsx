@@ -46,6 +46,7 @@ import {
   exportProjectPdf,
   pickSavePdf,
   newProjectFromPaper,
+  newProjectFromSource,
   syncToPdf,
   syncToSource,
   type TranslateOptions,
@@ -535,7 +536,11 @@ export function App() {
   const source = overview.status === "done" ? overview.value?.source.kind : undefined;
   const openPaperInfo =
     overview.status === "done" && overview.value
-      ? { docId: overview.value.doc_id, title: overview.value.title }
+      ? {
+          docId: overview.value.doc_id,
+          title: overview.value.title,
+          latex: overview.value.source.kind === "arxiv_latex",
+        }
       : null;
   const paperOverviewState =
     overview.status === "done"
@@ -747,6 +752,7 @@ export function App() {
               fromPaper={newFromPaper}
               onCreate={newProject}
               onCreateFromPaper={newProjectFromPaper}
+              onCreateFromSource={newProjectFromSource}
               onDone={(meta) => {
                 setProjectsVersion((n) => n + 1);
                 openProject(meta.id, meta.main_file);

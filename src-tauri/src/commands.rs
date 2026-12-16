@@ -24,6 +24,7 @@ use paperz_pipeline::projects::{
     compile_project as compile, new_project as create_project, project_from_paper,
     sync_to_pdf as to_pdf, sync_to_source as to_source,
 };
+use paperz_pipeline::source_project::{FromSource, FromSourceError, project_from_source};
 use paperz_pipeline::summary::ImportSummary;
 use paperz_pipeline::terminology::{self, TermsReport};
 use paperz_pipeline::tex::compile::CompileError;
@@ -690,6 +691,43 @@ pub async fn new_project_from_paper(
             FromPaperError::Project(e) => project_error(e),
             other => message(other),
         })
+}
+
+/// Makes a project from a LaTeX paper's own source with its translations written in place,
+/// and compiles it when TeX is installed (leaving units that break the build in English).
+/// Rejects with `not_latex` for a paper without LaTeX source, and `refused:<file>:<line>`
+/// when the source runs Lua or names files outside it.
+#[tauri::command]
+pub async fn new_project_from_source(
+    state: State<'_, AppState>,
+    doc_id: String,
+    name: String,
+) -> Result<FromSource, String> {
+    let tex = tex_install(&state, false).await;
+    let secs = tex_config::compile_timeout(state.library.store())
+        .await
+        .map_err(message)?;
+    project_from_source(
+        &state.library,
+        &state.projects,
+        tex.as_ref(),
+        &doc_id,
+        &name,
+        Duration::from_secs(secs),
+    )
+    .await
+    .map_err(|e| match e {
+        FromSourceError::Project(e) => project_error(e),
+        FromSourceError::NotLatex => "not_latex".to_owned(),
+        FromSourceError::Refused(findings) => {
+            let first = findings
+                .first()
+                .map(|f| format!("{}:{}", f.file, f.line))
+                .unwrap_or_default();
+            format!("refused:{first}")
+        }
+        other => message(other),
+    })
 }
 
 fn sync_error(error: ProjectSyncError) -> String {

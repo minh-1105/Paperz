@@ -19,6 +19,7 @@ use paperz_core::translation::TranslationMode;
 use paperz_pipeline::config::LlmSettings;
 use paperz_pipeline::pdf::PageProgress;
 use paperz_pipeline::projects::{FromPaper, ProjectCompile};
+use paperz_pipeline::source_project::FromSource;
 use paperz_pipeline::summary::ImportSummary;
 use paperz_pipeline::terminology::TermsReport;
 use paperz_pipeline::tex::config::TexSettings;
@@ -51,6 +52,7 @@ struct Api {
     file_entry: FileEntry,
     project_compile: ProjectCompile,
     from_paper: FromPaper,
+    from_source: FromSource,
     pdf_spot: PdfSpot,
     source_spot: SourceSpot,
 }

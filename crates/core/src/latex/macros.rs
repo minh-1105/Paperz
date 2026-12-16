@@ -94,16 +94,7 @@ pub(crate) struct Expanded {
 
 /// Expands the user macros of `source` (comments must already be removed).
 pub(crate) fn expand(source: &str) -> Expanded {
-    let mut expander = Expander {
-        macros: HashMap::new(),
-        expansions: 0,
-        max_len: source
-            .len()
-            .saturating_mul(MAX_GROWTH)
-            .saturating_add(MAX_EXTRA_BYTES),
-        limit_hit: None,
-        unsupported: BTreeSet::new(),
-    };
+    let mut expander = Expander::new(source.len());
     let mut out = String::with_capacity(source.len());
     expander.run(source, 0, &mut out);
 
@@ -122,6 +113,34 @@ pub(crate) fn expand(source: &str) -> Expanded {
     }
 }
 
+/// The macros a source defines, to expand other text with later (see `inplace`).
+pub(crate) struct Macros {
+    expander: Expander,
+}
+
+impl Macros {
+    /// Reads every definition in `source` (comments already removed).
+    pub(crate) fn collect(source: &str) -> Self {
+        let mut expander = Expander::new(source.len());
+        let mut sink = String::new();
+        expander.run(source, 0, &mut sink);
+        Self { expander }
+    }
+
+    /// `text` with the collected macros expanded; definitions in it are read and removed.
+    pub(crate) fn expand(&mut self, text: &str) -> String {
+        self.expander.expansions = 0;
+        self.expander.limit_hit = None;
+        self.expander.max_len = text
+            .len()
+            .saturating_mul(MAX_GROWTH)
+            .saturating_add(MAX_EXTRA_BYTES);
+        let mut out = String::with_capacity(text.len());
+        self.expander.run(text, 0, &mut out);
+        out
+    }
+}
+
 struct Expander {
     macros: HashMap<String, Macro>,
     expansions: usize,
@@ -132,6 +151,18 @@ struct Expander {
 }
 
 impl Expander {
+    fn new(input_len: usize) -> Self {
+        Self {
+            macros: HashMap::new(),
+            expansions: 0,
+            max_len: input_len
+                .saturating_mul(MAX_GROWTH)
+                .saturating_add(MAX_EXTRA_BYTES),
+            limit_hit: None,
+            unsupported: BTreeSet::new(),
+        }
+    }
+
     fn run(&mut self, s: &str, depth: usize, out: &mut String) {
         let mut i = 0;
         while let Some(rel) = s[i..].find('\\') {

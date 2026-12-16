@@ -1,0 +1,340 @@
+use std::collections::{BTreeMap, HashMap};
+
+use super::*;
+use crate::latex::{LatexMeta, parse_project};
+use crate::translation::{TranslationOrigin, TranslationStatus};
+
+fn ok<T, E: std::fmt::Debug>(r: Result<T, E>) -> T {
+    r.unwrap_or_else(|e| panic!("{e:?}"))
+}
+
+fn project(files: &[(&str, &str)]) -> HashMap<String, String> {
+    files
+        .iter()
+        .map(|(p, t)| ((*p).to_owned(), (*t).to_owned()))
+        .collect()
+}
+
+fn doc(files: &HashMap<String, String>) -> Document {
+    let meta = LatexMeta {
+        doc_id: "sha256:test".into(),
+        source_ref: "test".into(),
+    };
+    ok(parse_project(files, "main.tex", meta)).document
+}
+
+/// Every unit's source text by block ID, to write translations against.
+fn sources(doc: &Document) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    for section in &doc.sections {
+        if let Some(h) = section.translatable_heading() {
+            out.insert(section.heading_id(), h.to_owned());
+        }
+        for block in &section.blocks {
+            if let Some(t) = block.translatable_text() {
+                out.insert(block.id().to_owned(), t.to_owned());
+            }
+        }
+    }
+    out
+}
+
+fn tr(text: &str) -> StoredTranslation {
+    StoredTranslation {
+        text: text.to_owned(),
+        origin: TranslationOrigin::Machine,
+        model: None,
+        prompt_version: None,
+        mode: None,
+        status: TranslationStatus::Ok,
+    }
+}
+
+/// Translations made by a rule on the source text: "VI[" + text + "]", tokens kept.
+fn translate_all(doc: &Document) -> BTreeMap<String, StoredTranslation> {
+    sources(doc)
+        .into_iter()
+        .map(|(id, text)| (id, tr(&format!("VI[{text}]"))))
+        .collect()
+}
+
+fn run(
+    files: &HashMap<String, String>,
+    translations: &BTreeMap<String, StoredTranslation>,
+    options: &InPlaceOptions,
+) -> InPlace {
+    let document = doc(files);
+    ok(translate_in_place(
+        files,
+        "main.tex",
+        &document,
+        translations,
+        options,
+    ))
+}
+
+const PAPER: &str = "\\documentclass{article}\n\
+\\newcommand{\\ours}{FastAttn}\n\
+\\begin{document}\n\
+\\title{T}\\maketitle\n\
+\\section{Introduction}\\label{sec:intro}\n\
+% a comment that stays\n\
+We study $x^2$ with \\ours{} as in \\cite{a}.\\footnote{See \\url{https://x.org}.}\n\
+% inside\n\
+More text.\n\
+\n\
+\\begin{equation}\n\
+E = mc^2 \\label{eq:1}\n\
+\\end{equation}\n\
+\\noindent Second paragraph, see Fig.~\\ref{fig:a}.\n\
+\\begin{figure}\\centering\\includegraphics{a.png}\\caption{A plot.\\label{fig:a}}\\end{figure}\n\
+\\end{document}\n";
+
+#[test]
+fn translates_units_and_keeps_everything_else() {
+    let files = project(&[("main.tex", PAPER)]);
+    let document = doc(&files);
+    let out = run(
+        &files,
+        &translate_all(&document),
+        &InPlaceOptions::default(),
+    );
+    let main = &out.files["main.tex"];
+    assert!(
+        main.contains("\\section{VI[Introduction]}\\label{sec:intro}"),
+        "{main}"
+    );
+    assert!(main.contains("% a comment that stays\n"), "{main}");
+    assert!(
+        main.contains("VI[We study $x^2$ with FastAttn as in \\cite{a}. More text.]"),
+        "{main}"
+    );
+    assert!(
+        main.contains("\\footnote{VI[See \\url{https://x.org}.]}"),
+        "{main}"
+    );
+    assert!(main.contains("E = mc^2 \\label{eq:1}"), "{main}");
+    assert!(
+        main.contains("\\noindent VI[Second paragraph, see Fig. \\ref{fig:a}.]"),
+        "{main}"
+    );
+    assert!(
+        main.contains("\\caption{VI[A plot.] \\label{fig:a}}"),
+        "{main}"
+    );
+    assert!(main.starts_with("\\documentclass{article}\n\\newcommand{\\ours}{FastAttn}\n"));
+    assert!(
+        out.units.iter().all(|u| u.state == UnitState::Translated),
+        "{:?}",
+        out.units
+    );
+    assert_eq!(out.translated().len(), out.units.len());
+}
+
+#[test]
+fn units_without_a_usable_translation_stay_as_written() {
+    let files = project(&[("main.tex", PAPER)]);
+    let document = doc(&files);
+    let all = translate_all(&document);
+    let ids: Vec<String> = all.keys().cloned().collect();
+    let heading = ids
+        .iter()
+        .find(|i| i.ends_with(".h"))
+        .cloned()
+        .unwrap_or_default();
+    let mut translations = all.clone();
+    // One with a placeholder dropped, one missing, one skipped.
+    let para = ids
+        .iter()
+        .find(|i| sources(&document)[*i].starts_with("We study"))
+        .cloned()
+        .unwrap_or_default();
+    translations.insert(para.clone(), tr("Chúng tôi nghiên cứu."));
+    translations.remove(&heading);
+    let second = ids
+        .iter()
+        .find(|i| sources(&document)[*i].starts_with("Second"))
+        .cloned()
+        .unwrap_or_default();
+    let options = InPlaceOptions {
+        skip: [second.clone()].into(),
+        ..InPlaceOptions::default()
+    };
+    let out = run(&files, &translations, &options);
+    let main = &out.files["main.tex"];
+    assert!(main.contains("\\section{Introduction}"), "{main}");
+    assert!(
+        main.contains("We study $x^2$ with \\ours{} as in \\cite{a}."),
+        "{main}"
+    );
+    assert!(main.contains("\\noindent Second paragraph"), "{main}");
+    let state = |id: &str| {
+        out.units
+            .iter()
+            .find(|u| u.block_id.as_deref() == Some(id))
+            .map(|u| u.state)
+    };
+    assert_eq!(state(&heading), Some(UnitState::NoTranslation));
+    assert_eq!(state(&para), Some(UnitState::Rejected));
+    assert_eq!(state(&second), Some(UnitState::Skipped));
+}
+
+#[test]
+fn translation_text_is_escaped_and_placeholders_restored_where_moved() {
+    let files = project(&[(
+        "main.tex",
+        "\\documentclass{article}\\begin{document}\nUse $a$ and $b$ here.\n\\end{document}\n",
+    )]);
+    let document = doc(&files);
+    let (id, source) = sources(&document).into_iter().next().unwrap_or_default();
+    let tokens: Vec<String> = placeholder::tokens(&source)
+        .iter()
+        .map(|t| t.token())
+        .collect();
+    let text = format!("Dùng {} rồi {} ở đây: 50% & #1_x.", tokens[1], tokens[0]);
+    let out = run(
+        &files,
+        &[(id, tr(&text))].into(),
+        &InPlaceOptions::default(),
+    );
+    assert!(
+        out.files["main.tex"].contains("Dùng $b$ rồi $a$ ở đây: 50\\% \\& \\#1\\_x."),
+        "{}",
+        out.files["main.tex"]
+    );
+}
+
+#[test]
+fn included_files_are_rewritten_too() {
+    let files = project(&[
+        (
+            "main.tex",
+            "\\documentclass{article}\n\\begin{document}\n\\input{sec/intro}\n\\end{document}\n",
+        ),
+        ("sec/intro.tex", "\\section{Intro}\nHello world.\n"),
+    ]);
+    let document = doc(&files);
+    let out = run(
+        &files,
+        &translate_all(&document),
+        &InPlaceOptions::default(),
+    );
+    assert_eq!(
+        out.files["sec/intro.tex"],
+        "\\section{VI[Intro]}\nVI[Hello world.]\n"
+    );
+    assert!(!out.files.contains_key("main.tex"));
+    assert!(out.units.iter().all(|u| u.file == "sec/intro.tex"));
+}
+
+#[test]
+fn preamble_goes_before_the_class_and_the_document() {
+    let files = project(&[(
+        "main.tex",
+        "% header\n\\documentclass{article}\n\\begin{document}\nHi.\n\\end{document}\n",
+    )]);
+    let options = InPlaceOptions {
+        before_class: "%TOP\n".into(),
+        before_document: "%PRE\n".into(),
+        ..InPlaceOptions::default()
+    };
+    let out = run(&files, &BTreeMap::new(), &options);
+    assert_eq!(
+        out.files["main.tex"],
+        "% header\n%TOP\n\\documentclass{article}\n%PRE\n\\begin{document}\nHi.\n\\end{document}\n"
+    );
+}
+
+#[test]
+fn sub_figure_captions_match_without_their_letter() {
+    let files = project(&[(
+        "main.tex",
+        "\\documentclass{article}\\begin{document}\n\\begin{figure}\n\
+         \\subfloat[Left part]{\\includegraphics{a.png}}\n\
+         \\subfloat[Right part]{\\includegraphics{b.png}}\n\
+         \\caption{Both.}\n\\end{figure}\n\\end{document}\n",
+    )]);
+    let document = doc(&files);
+    let out = run(
+        &files,
+        &translate_all(&document),
+        &InPlaceOptions::default(),
+    );
+    let main = &out.files["main.tex"];
+    // The Document says "(a) Left part"; the translation's "(a) " is not written, LaTeX
+    // numbers sub-figures itself.
+    assert!(main.contains("\\subfloat[VI[(a) Left part]]"), "{main}");
+    assert!(main.contains("\\caption{VI[Both.]}"), "{main}");
+}
+
+#[test]
+fn sub_caption_prefix_in_the_translation_is_dropped() {
+    let files = project(&[(
+        "main.tex",
+        "\\documentclass{article}\\begin{document}\n\\begin{figure}\n\
+         \\subfloat[Left]{\\includegraphics{a.png}}\n\\end{figure}\n\\end{document}\n",
+    )]);
+    let document = doc(&files);
+    let translations = sources(&document)
+        .into_keys()
+        .map(|id| (id, tr("(a) Trái")))
+        .collect();
+    let out = run(&files, &translations, &InPlaceOptions::default());
+    assert!(
+        out.files["main.tex"].contains("\\subfloat[Trái]"),
+        "{}",
+        out.files["main.tex"]
+    );
+}
+
+#[test]
+fn lists_theorems_and_abstract_are_walked() {
+    let files = project(&[(
+        "main.tex",
+        "\\documentclass{article}\\begin{document}\n\\begin{abstract}\nShort summary.\n\\end{abstract}\n\
+         \\begin{itemize}\n\\item First point.\n\\item Second point.\n\\end{itemize}\n\
+         \\begin{theorem}[Main]\nAll is well.\n\\end{theorem}\n\\end{document}\n",
+    )]);
+    let document = doc(&files);
+    let out = run(
+        &files,
+        &translate_all(&document),
+        &InPlaceOptions::default(),
+    );
+    let main = &out.files["main.tex"];
+    for expected in [
+        "VI[Short summary.]",
+        "\\item VI[First point.]",
+        "\\item VI[Second point.]",
+        "\\begin{theorem}[Main]\nVI[All is well.]",
+    ] {
+        assert!(main.contains(expected), "{expected} in {main}");
+    }
+}
+
+#[test]
+fn normalize_ignores_placeholder_numbers_and_spacing() {
+    assert_eq!(normalize("a ⟦M12⟧  b\n⟦C3⟧"), "a ⟦M⟧ b ⟦C⟧");
+    assert_eq!(sub_caption_text("(b) x"), Some("x"));
+    assert_eq!(sub_caption_text("(B) x"), None);
+}
+
+#[test]
+fn a_footnote_on_its_own_is_translated() {
+    let files = project(&[(
+        "main.tex",
+        "\\documentclass{article}\\begin{document}\nText.\n\n\\footnotetext{Draft two.}\n\\end{document}\n",
+    )]);
+    let document = doc(&files);
+    let out = run(
+        &files,
+        &translate_all(&document),
+        &InPlaceOptions::default(),
+    );
+    assert!(
+        out.files["main.tex"].contains("\\footnotetext{VI[Draft two.]}"),
+        "{}",
+        out.files["main.tex"]
+    );
+    assert_eq!(out.units.len(), 2);
+}

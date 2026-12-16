@@ -1,0 +1,269 @@
+//! A project made from a paper's own source with translations written in place
+//! (`paperz_pipeline::source_project`), compiled with `fake-tex`.
+
+use std::fs;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use paperz_core::latex::{DirSource, LatexMeta, parse_project};
+use paperz_core::library::{self, Library, MachineTranslation};
+use paperz_core::projects::{Engine, Projects};
+use paperz_core::schema::{Document, SourceKind};
+use paperz_core::translation::{TranslationMode, TranslationStatus};
+use paperz_pipeline::source_project::{FromSourceError, project_from_source};
+use paperz_pipeline::tex::compile::CompileStatus;
+use paperz_pipeline::tex::{Distribution, TexInstall};
+use serde_json::{Value, json};
+
+const DOC_ID: &str = "sha256:source";
+
+const MAIN: &str = "\\pdfoutput=1\n\\documentclass{article}\n\\begin{document}\n\
+\\section{Introduction}\n\
+First paragraph with $x$.\n\
+\n\
+Second paragraph.\n\
+\n\
+Third paragraph.\n\
+\\end{document}\n";
+
+const CLEAN_LOG: &str = "This is fake TeX.\nOutput written on main.pdf (1 page).\n";
+const ERROR_LOG: &str = "./main.tex:7: Undefined control sequence.\nl.7 \\foo\n";
+
+fn ok<T, E: std::fmt::Display>(result: Result<T, E>) -> T {
+    result.unwrap_or_else(|e| panic!("{e}"))
+}
+
+struct Fixture {
+    _dir: tempfile::TempDir,
+    root: PathBuf,
+    library: Library,
+    projects: Projects,
+    doc: Document,
+}
+
+/// A library holding a LaTeX paper whose source is `main`, with `translate` applied to the
+/// source text of every unit.
+async fn fixture(main: &str, translate: impl Fn(&str) -> String) -> Fixture {
+    let dir = ok(tempfile::tempdir());
+    let root = dir.path().to_path_buf();
+    let library = ok(Library::open(root.join("library")).await);
+    let source = ok(library.paths().source_dir(DOC_ID));
+    ok(fs::create_dir_all(&source));
+    ok(fs::write(source.join("main.tex"), main));
+    let meta = LatexMeta {
+        doc_id: DOC_ID.into(),
+        source_ref: "2401.00001".into(),
+    };
+    let doc = ok(parse_project(&DirSource::new(&source), "main.tex", meta)).document;
+    ok(library.save_document(&doc).await);
+    for section in &doc.sections {
+        let units = section
+            .translatable_heading()
+            .map(|h| (section.heading_id(), h.to_owned()))
+            .into_iter()
+            .chain(section.blocks.iter().filter_map(|b| {
+                b.translatable_text()
+                    .map(|t| (b.id().to_owned(), t.to_owned()))
+            }));
+        for (id, text) in units {
+            let text = translate(&text);
+            let t = MachineTranslation {
+                doc_id: DOC_ID,
+                block_id: &id,
+                text: &text,
+                model: "mock::m",
+                prompt_version: "1",
+                mode: TranslationMode::Draft,
+                status: TranslationStatus::Ok,
+            };
+            ok(library::save_machine_translation(library.store(), &t, false).await);
+        }
+    }
+    let projects = Projects::new(root.join("projects"));
+    Fixture {
+        _dir: dir,
+        root,
+        library,
+        projects,
+        doc,
+    }
+}
+
+impl Fixture {
+    /// A fake `xelatex` running `script`.
+    fn tex(&self, script: Value) -> TexInstall {
+        let bin = self.root.join("bin");
+        ok(fs::create_dir_all(&bin));
+        let name = if cfg!(windows) {
+            "xelatex.exe"
+        } else {
+            "xelatex"
+        };
+        ok(fs::copy(env!("CARGO_BIN_EXE_fake-tex"), bin.join(name)));
+        ok(fs::write(
+            self.root.join("fake-tex.json"),
+            json!({ "xelatex": [script] }).to_string(),
+        ));
+        TexInstall {
+            bin_dir: bin,
+            distribution: Distribution::TexLive,
+            version: "test".to_owned(),
+        }
+    }
+
+    fn calls(&self) -> usize {
+        fs::read_to_string(self.root.join("fake-tex.calls"))
+            .unwrap_or_default()
+            .lines()
+            .count()
+    }
+
+    fn block_id(&self, starts: &str) -> String {
+        self.doc
+            .sections
+            .iter()
+            .flat_map(|s| &s.blocks)
+            .find(|b| b.translatable_text().is_some_and(|t| t.starts_with(starts)))
+            .map(|b| b.id().to_owned())
+            .unwrap_or_default()
+    }
+}
+
+fn vietnamese(text: &str) -> String {
+    text.replace("First paragraph with", "Đoạn đầu với")
+        .replace("Second paragraph.", "Đoạn hai BAD.")
+        .replace("Third paragraph.", "Đoạn ba.")
+        .replace("Introduction", "Giới thiệu")
+}
+
+#[tokio::test]
+async fn writes_translations_into_the_papers_own_source() {
+    let f = fixture(MAIN, vietnamese).await;
+    let made = ok(project_from_source(
+        &f.library,
+        &f.projects,
+        None,
+        DOC_ID,
+        "",
+        Duration::from_secs(30),
+    )
+    .await);
+    let meta = &made.project;
+    assert_eq!(meta.engine, Engine::XeLatex);
+    assert!(meta.untrusted);
+    assert_eq!(meta.source_doc.as_deref(), Some(DOC_ID));
+    assert_eq!(made.translated, 4);
+    assert_eq!(made.compile, None);
+    let tex = ok(f.projects.read_text(&meta.id, "main.tex"));
+    assert!(tex.contains("\\section{Giới thiệu}"), "{tex}");
+    assert!(tex.contains("Đoạn đầu với $x$."), "{tex}");
+    assert!(tex.contains("\\ifdefined\\pdfoutput"), "{tex}");
+    assert!(tex.contains("\\setmainfont{NotoSerif}"), "{tex}");
+    assert!(tex.contains("\\def\\figurename{Hình}"), "{tex}");
+    // The shim comes before the class, the font after it.
+    let shim = tex.find("\\ifdefined\\pdfoutput").unwrap_or(usize::MAX);
+    let class = tex.find("\\documentclass").unwrap_or(0);
+    let font = tex.find("\\setmainfont").unwrap_or(0);
+    assert!(shim < class && class < font);
+    assert!(
+        f.projects
+            .dir(&meta.id)
+            .join("fonts/NotoSerif-Regular.ttf")
+            .is_file()
+    );
+    // The paper's own copy is untouched.
+    let source = ok(f.library.paths().source_dir(DOC_ID));
+    assert_eq!(ok(fs::read_to_string(source.join("main.tex"))), MAIN);
+}
+
+#[tokio::test]
+async fn a_unit_that_breaks_the_build_is_left_in_english() {
+    let f = fixture(MAIN, vietnamese).await;
+    let tex = f.tex(json!({
+        "fail_if_contains": { "file": "main.tex", "text": "BAD", "log": ERROR_LOG },
+        "write": { "main.log": CLEAN_LOG, "main.pdf": "%PDF good" }
+    }));
+    let made = ok(project_from_source(
+        &f.library,
+        &f.projects,
+        Some(&tex),
+        DOC_ID,
+        "",
+        Duration::from_secs(30),
+    )
+    .await);
+    assert_eq!(made.culprits, [f.block_id("Second")]);
+    assert_eq!(made.compile, Some(CompileStatus::Success));
+    assert!(!made.original_fails);
+    assert_eq!(made.translated, 3);
+    let main = ok(f.projects.read_text(&made.project.id, "main.tex"));
+    assert!(main.contains("Second paragraph."), "{main}");
+    assert!(main.contains("Đoạn ba."), "{main}");
+    assert_eq!(
+        ok(f.projects.read_preview(&made.project.id)),
+        Some(b"%PDF good".to_vec())
+    );
+    assert!(f.calls() <= 8, "{} compiles", f.calls());
+}
+
+#[tokio::test]
+async fn a_source_that_fails_without_translations_is_left_translated() {
+    // Every build fails, with or without translations.
+    let f2 = fixture(MAIN, |t| t.replace("Introduction", "Giới thiệu")).await;
+    let tex2 = f2.tex(json!({
+        "fail_if_contains": { "file": "main.tex", "text": "\\begin{document}", "log": ERROR_LOG },
+        "write": { "main.log": CLEAN_LOG, "main.pdf": "%PDF" }
+    }));
+    let made = ok(project_from_source(
+        &f2.library,
+        &f2.projects,
+        Some(&tex2),
+        DOC_ID,
+        "",
+        Duration::from_secs(30),
+    )
+    .await);
+    assert!(made.original_fails);
+    assert_eq!(made.compile, Some(CompileStatus::Failed));
+    assert!(made.culprits.is_empty());
+    let main = ok(f2.projects.read_text(&made.project.id, "main.tex"));
+    assert!(main.contains("\\section{Giới thiệu}"), "{main}");
+}
+
+#[tokio::test]
+async fn a_source_with_lua_is_refused_and_no_project_is_made() {
+    let f = fixture(
+        &MAIN.replace("Third paragraph.", "\\directlua{os.exit()}"),
+        vietnamese,
+    )
+    .await;
+    let result = project_from_source(
+        &f.library,
+        &f.projects,
+        None,
+        DOC_ID,
+        "",
+        Duration::from_secs(30),
+    )
+    .await;
+    assert!(matches!(result, Err(FromSourceError::Refused(ref found)) if found.len() == 1));
+    assert!(ok(f.projects.list()).is_empty());
+}
+
+#[tokio::test]
+async fn a_pdf_paper_has_no_source_to_translate() {
+    let f = fixture(MAIN, vietnamese).await;
+    let mut doc = f.doc.clone();
+    doc.source.kind = SourceKind::PdfBasic;
+    ok(f.library.save_document(&doc).await);
+    let result = project_from_source(
+        &f.library,
+        &f.projects,
+        None,
+        DOC_ID,
+        "",
+        Duration::from_secs(30),
+    )
+    .await;
+    assert!(matches!(result, Err(FromSourceError::NotLatex)));
+}

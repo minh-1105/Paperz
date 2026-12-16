@@ -21,6 +21,7 @@ import type {
   ProjectCompile,
   ExportLanguage,
   FromPaper,
+  FromSource,
   PdfSpot,
   SourceSpot,
   LlmSettings,
@@ -259,6 +260,13 @@ export function renameProjectPath(projectId: string, from: string, to: string): 
 /** Deletes a file or folder; ask the user first. */
 export function deleteProjectPath(projectId: string, path: string): Promise<void> {
   return invoke("delete_project_path", { projectId, path });
+}
+
+/** Makes a project from a LaTeX paper's own source with its translations written in place,
+ *  compiled when TeX is installed; an empty name takes the title. Rejects `not_latex` or
+ *  `refused:<file>:<line>`. Can take minutes: it compiles, and again to find bad units. */
+export function newProjectFromSource(docId: string, name: string): Promise<FromSource> {
+  return invoke("new_project_from_source", { docId, name });
 }
 
 /** Makes a LaTeX project from a paper and its translations; an empty name takes the title. */

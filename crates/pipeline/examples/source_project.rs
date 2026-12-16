@@ -1,0 +1,83 @@
+//! Manual check of `source_project` with the real TeX: gives every unit of an imported arXiv
+//! paper a stand-in translation (`Bản dịch: …`, placeholders kept, Vietnamese letters to
+//! exercise the font), then makes the in-place project and compiles it.
+//!
+//! `cargo run -p paperz-pipeline --example source_project -- <data-dir> <doc-id>`
+//!
+//! Writes translations into that library: use a scratch one.
+
+#![allow(clippy::print_stdout)]
+
+use std::path::PathBuf;
+use std::time::Duration;
+
+use paperz_core::library::{self, Library, MachineTranslation};
+use paperz_core::projects::Projects;
+use paperz_core::translation::{TranslationMode, TranslationStatus};
+use paperz_pipeline::source_project::project_from_source;
+use paperz_pipeline::tex::discover::discover;
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut args = std::env::args().skip(1);
+    let data = PathBuf::from(
+        args.next()
+            .ok_or("usage: source_project <data-dir> <doc-id>")?,
+    );
+    let doc_id = args
+        .next()
+        .ok_or("usage: source_project <data-dir> <doc-id>")?;
+    let library = Library::open(&data).await?;
+    let doc = library.load_document(&doc_id).await?;
+    for section in &doc.sections {
+        let units = section
+            .translatable_heading()
+            .map(|h| (section.heading_id(), h.to_owned()))
+            .into_iter()
+            .chain(section.blocks.iter().filter_map(|b| {
+                b.translatable_text()
+                    .map(|t| (b.id().to_owned(), t.to_owned()))
+            }));
+        for (id, text) in units {
+            let text = format!("Bản dịch: {text}");
+            library::save_machine_translation(
+                library.store(),
+                &MachineTranslation {
+                    doc_id: &doc_id,
+                    block_id: &id,
+                    text: &text,
+                    model: "test",
+                    prompt_version: "test",
+                    mode: TranslationMode::Draft,
+                    status: TranslationStatus::Ok,
+                },
+                true,
+            )
+            .await?;
+        }
+    }
+    let tex = discover().await.ok_or("no TeX found")?;
+    let projects = Projects::new(library.paths().projects());
+    let started = std::time::Instant::now();
+    let out = project_from_source(
+        &library,
+        &projects,
+        Some(&tex),
+        &doc_id,
+        "",
+        Duration::from_secs(600),
+    )
+    .await?;
+    println!(
+        "project {} in {:?}: compile {:?}, translated {}/{} units, culprits {:?}, original fails {}",
+        out.project.id,
+        started.elapsed(),
+        out.compile,
+        out.translated,
+        out.units.len(),
+        out.culprits,
+        out.original_fails
+    );
+    println!("folder: {}", projects.dir(&out.project.id).display());
+    Ok(())
+}

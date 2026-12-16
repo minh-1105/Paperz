@@ -249,6 +249,24 @@ pub(crate) struct Inline<'a> {
     unknown: &'a mut BTreeSet<String>,
     out: String,
     notes: Vec<String>,
+    capture: Option<Capture>,
+}
+
+/// Commands dropped from the text that must survive when the source is rewritten in
+/// place (see `inplace`): anchors and spacing a translation cannot carry.
+const KEPT: &[&str] = &["label", "index", "nocite", "vspace", "noindent"];
+
+/// What converting kept aside for rewriting the source in place.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Capture {
+    /// The TeX each placeholder token stands for, in the order of the tokens in the text
+    /// (`$x$`, `\cite{a}`, `\url{…}`, `\texttt{…}`).
+    pub raws: Vec<String>,
+    /// Dropped commands to keep (see [`KEPT`]): `true` when no text came before them.
+    pub kept: Vec<(bool, String)>,
+    /// Footnotes: the command with its optional arguments (`\footnote[2]`), and the
+    /// argument's TeX.
+    pub footnotes: Vec<(String, String)>,
 }
 
 /// Result of converting one piece of inline LaTeX.
@@ -267,6 +285,33 @@ impl<'a> Inline<'a> {
             unknown,
             out: String::new(),
             notes: Vec::new(),
+            capture: None,
+        }
+    }
+
+    /// Also records what [`Capture`] holds; see [`Inline::convert_captured`].
+    pub fn capturing(mut self) -> Self {
+        self.capture = Some(Capture::default());
+        self
+    }
+
+    /// Like [`Inline::convert`], with what was captured (empty unless [`Inline::capturing`]).
+    pub fn convert_captured(mut self, s: &str) -> (InlineText, Capture) {
+        self.run(s);
+        let capture = self.capture.take().unwrap_or_default();
+        (
+            InlineText {
+                text: tidy(&self.out),
+                footnotes: self.notes,
+            },
+            capture,
+        )
+    }
+
+    fn keep(&mut self, raw: &str) {
+        let leading = self.out.trim().is_empty();
+        if let Some(capture) = self.capture.as_mut() {
+            capture.kept.push((leading, raw.to_owned()));
         }
     }
 
@@ -323,20 +368,25 @@ impl<'a> Inline<'a> {
         }
     }
 
-    fn placeholder(&mut self, kind: PlaceholderKind, value: &str, raw: &str) {
+    /// A placeholder for `value`; `raw` is written instead in plain mode, `full` is the
+    /// whole command, recorded when capturing.
+    fn placeholder(&mut self, kind: PlaceholderKind, value: &str, raw: &str, full: &str) {
         match self.alloc.as_deref_mut() {
             Some(alloc) => {
                 let token = alloc.insert(kind, value.trim());
                 self.out.push(' ');
                 self.out.push_str(&token);
                 self.out.push(' ');
+                if let Some(capture) = self.capture.as_mut() {
+                    capture.raws.push(full.to_owned());
+                }
             }
             None => self.out.push_str(raw),
         }
     }
 
     fn math(&mut self, inner: &str, raw: &str) {
-        self.placeholder(PlaceholderKind::MathInline, inner, raw);
+        self.placeholder(PlaceholderKind::MathInline, inner, raw, raw);
     }
 
     /// `$…$` or `$$…$$` at `i`.
@@ -403,7 +453,7 @@ impl<'a> Inline<'a> {
                 match group(s, args) {
                     Some(g) => {
                         let raw = &s[i..g.end];
-                        self.placeholder(kind, raw, raw);
+                        self.placeholder(kind, raw, raw, raw);
                         g.end
                     }
                     None => after,
@@ -412,7 +462,7 @@ impl<'a> Inline<'a> {
             "url" | "nolinkurl" => match group(s, after) {
                 Some(g) => {
                     let url = g.text(s);
-                    self.placeholder(PlaceholderKind::Url, url, url);
+                    self.placeholder(PlaceholderKind::Url, url, url, &s[i..g.end]);
                     g.end
                 }
                 None => after,
@@ -425,7 +475,7 @@ impl<'a> Inline<'a> {
                     self.run(text.text(s));
                     self.out.push_str(" (");
                     let u = url.text(s);
-                    self.placeholder(PlaceholderKind::Url, u, u);
+                    self.placeholder(PlaceholderKind::Url, u, u, &format!("\\url{{{u}}}"));
                     self.out.push(')');
                     text.end
                 }
@@ -434,7 +484,7 @@ impl<'a> Inline<'a> {
             n if CODE.contains(&n) => match group(s, after) {
                 Some(g) => {
                     let code = g.text(s);
-                    self.placeholder(PlaceholderKind::CodeInline, code, code);
+                    self.placeholder(PlaceholderKind::CodeInline, code, code, &s[i..g.end]);
                     g.end
                 }
                 None => after,
@@ -443,7 +493,7 @@ impl<'a> Inline<'a> {
                 let after = skip_optionals(s, skip_star(s, after));
                 if let Some(g) = group(s, after) {
                     let code = g.text(s);
-                    self.placeholder(PlaceholderKind::CodeInline, code, code);
+                    self.placeholder(PlaceholderKind::CodeInline, code, code, &s[i..g.end]);
                     return g.end;
                 }
                 let Some(d) = s[after..].chars().next() else {
@@ -453,8 +503,9 @@ impl<'a> Inline<'a> {
                 match s[start..].find(d) {
                     Some(rel) => {
                         let code = &s[start..start + rel];
-                        self.placeholder(PlaceholderKind::CodeInline, code, code);
-                        start + rel + d.len_utf8()
+                        let end = start + rel + d.len_utf8();
+                        self.placeholder(PlaceholderKind::CodeInline, code, code, &s[i..end]);
+                        end
                     }
                     None => after,
                 }
@@ -464,6 +515,11 @@ impl<'a> Inline<'a> {
                 match group(s, args) {
                     Some(g) => {
                         self.notes.push(g.text(s).to_owned());
+                        if let Some(capture) = self.capture.as_mut() {
+                            capture
+                                .footnotes
+                                .push((s[i..args].trim_end().to_owned(), g.text(s).to_owned()));
+                        }
                         g.end
                     }
                     None => after,
@@ -471,9 +527,19 @@ impl<'a> Inline<'a> {
             }
             n if DROP_ONE.contains(&n) => {
                 let args = skip_optionals(s, skip_star(s, after));
-                group(s, args).map_or(args, |g| g.end)
+                let end = group(s, args).map_or(args, |g| g.end);
+                if KEPT.contains(&n) {
+                    self.keep(&s[i..end]);
+                }
+                end
             }
-            n if DROP_BARE.contains(&n) => skip_empty_group(s, skip_star(s, after)),
+            n if DROP_BARE.contains(&n) => {
+                let end = skip_empty_group(s, skip_star(s, after));
+                if KEPT.contains(&n) {
+                    self.keep(&s[i..end]);
+                }
+                end
+            }
             "addcontentsline" => skip_groups(s, after, 3),
             // apacite: the title twice, as written and in sentence case.
             "APACrefatitle" | "APACrefbtitle" => {

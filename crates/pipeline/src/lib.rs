@@ -19,6 +19,7 @@ pub mod config;
 pub mod latest;
 pub mod pdf;
 pub mod projects;
+pub mod source_project;
 pub mod summary;
 pub mod terminology;
 pub mod tex;

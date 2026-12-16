@@ -61,6 +61,9 @@
     "from_paper": {
       "$ref": "#/$defs/FromPaper"
     },
+    "from_source": {
+      "$ref": "#/$defs/FromSource"
+    },
     "pdf_spot": {
       "$ref": "#/$defs/PdfSpot"
     },
@@ -89,6 +92,7 @@
     "file_entry",
     "project_compile",
     "from_paper",
+    "from_source",
     "pdf_spot",
     "source_spot"
   ],
@@ -1686,6 +1690,118 @@
         "untranslated"
       ],
       "description": "A project made from a paper."
+    },
+    "FromSource": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "$ref": "#/$defs/ProjectMeta"
+        },
+        "units": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InPlaceUnit"
+          },
+          "description": "Every unit of the source and what happened to it."
+        },
+        "translated": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0,
+          "description": "Units written in Vietnamese."
+        },
+        "culprits": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Block IDs left in English because their translation broke the compile."
+        },
+        "compile": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CompileStatus"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The result of compiling, or `None` when TeX is not installed."
+        },
+        "original_fails": {
+          "type": "boolean",
+          "description": "The source does not compile even without translations, so nothing was looked for."
+        }
+      },
+      "required": [
+        "project",
+        "units",
+        "translated",
+        "culprits",
+        "original_fails"
+      ],
+      "description": "A project made by [`project_from_source`]."
+    },
+    "InPlaceUnit": {
+      "type": "object",
+      "properties": {
+        "block_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The Document unit it matched."
+        },
+        "file": {
+          "type": "string",
+          "description": "Relative to the project root, parts joined by `/`."
+        },
+        "line": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "1-based line in the file as written."
+        },
+        "state": {
+          "$ref": "#/$defs/UnitState"
+        }
+      },
+      "required": [
+        "file",
+        "line",
+        "state"
+      ],
+      "description": "One unit of the source."
+    },
+    "UnitState": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "translated",
+          "description": "Replaced by its translation."
+        },
+        {
+          "type": "string",
+          "const": "skipped",
+          "description": "Left as written because it was in [`InPlaceOptions::skip`]."
+        },
+        {
+          "type": "string",
+          "const": "no_translation",
+          "description": "The Document unit has no translation yet."
+        },
+        {
+          "type": "string",
+          "const": "rejected",
+          "description": "The translation's placeholders do not fit the source; left as written."
+        },
+        {
+          "type": "string",
+          "const": "unmatched",
+          "description": "No Document unit has this text (the importer read it differently); left as written."
+        }
+      ],
+      "description": "What happened to one unit of the source."
     },
     "PdfSpot": {
       "type": "object",

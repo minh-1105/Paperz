@@ -15,6 +15,7 @@
 
 mod files;
 mod inline;
+pub mod inplace;
 mod macros;
 mod names;
 mod scan;

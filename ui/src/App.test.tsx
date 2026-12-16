@@ -11,6 +11,7 @@ import {
   writeProjectFile,
   compileProject,
   newProjectFromPaper,
+  newProjectFromSource,
   dropSetAside,
   reuseDraft,
   saveTranslation,
@@ -163,6 +164,7 @@ vi.mock("./api/commands", () => ({
   exportProjectPdf: vi.fn(),
   pickSavePdf: vi.fn(),
   newProjectFromPaper: vi.fn(),
+  newProjectFromSource: vi.fn(),
 }));
 
 vi.mock("./write/pdfjs", () => ({ loadPdf: vi.fn() }));
@@ -699,6 +701,17 @@ describe("App", () => {
         projects = [thesis];
         return Promise.resolve({ project: thesis, untranslated: 0 });
       });
+      vi.mocked(newProjectFromSource).mockImplementation(() => {
+        projects = [thesis];
+        return Promise.resolve({
+          project: thesis,
+          units: [],
+          translated: 0,
+          culprits: [],
+          compile: null,
+          original_fails: false,
+        });
+      });
       await openPaper();
       const make = await screen.findByRole("button", { name: "Tạo bản LaTeX" });
       await vi.waitFor(() => expect((make as HTMLButtonElement).disabled).toBe(false));
@@ -706,7 +719,9 @@ describe("App", () => {
       expect((screen.getByLabelText(/Bài báo đang mở/) as HTMLInputElement).checked).toBe(true);
       fireEvent.click(screen.getByRole("button", { name: "Tạo" }));
       await vi.waitFor(() => expect(savedShell().mode).toBe("write"));
-      expect(newProjectFromPaper).toHaveBeenCalledWith(overview.doc_id, "", "translated");
+      // The paper is from arXiv LaTeX, so it keeps its own layout by default.
+      expect(newProjectFromSource).toHaveBeenCalledWith(overview.doc_id, "");
+      expect(newProjectFromPaper).not.toHaveBeenCalled();
     });
   });
 

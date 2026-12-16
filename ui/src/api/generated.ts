@@ -222,6 +222,13 @@ export type CompileStatus = ("success" | "failed" | "timed_out")
  * via the `definition` "Severity".
  */
 export type Severity = ("error" | "warning" | "info")
+/**
+ * What happened to one unit of the source.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "UnitState".
+ */
+export type UnitState = ("translated" | "skipped" | "no_translation" | "rejected" | "unmatched")
 
 /**
  * Every type the app sends to its UI. Only its `$defs` are used by the UI; the struct
@@ -248,6 +255,7 @@ project_meta: ProjectMeta
 file_entry: FileEntry
 project_compile: ProjectCompile
 from_paper: FromPaper
+from_source: FromSource
 pdf_spot: PdfSpot
 source_spot: SourceSpot
 }
@@ -768,6 +776,56 @@ project: ProjectMeta
  * Units kept in English because they have no usable translation.
  */
 untranslated: number
+}
+/**
+ * A project made by [`project_from_source`].
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "FromSource".
+ */
+export interface FromSource {
+project: ProjectMeta
+/**
+ * Every unit of the source and what happened to it.
+ */
+units: InPlaceUnit[]
+/**
+ * Units written in Vietnamese.
+ */
+translated: number
+/**
+ * Block IDs left in English because their translation broke the compile.
+ */
+culprits: string[]
+/**
+ * The result of compiling, or `None` when TeX is not installed.
+ */
+compile?: (CompileStatus | null)
+/**
+ * The source does not compile even without translations, so nothing was looked for.
+ */
+original_fails: boolean
+}
+/**
+ * One unit of the source.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "InPlaceUnit".
+ */
+export interface InPlaceUnit {
+/**
+ * The Document unit it matched.
+ */
+block_id?: (string | null)
+/**
+ * Relative to the project root, parts joined by `/`.
+ */
+file: string
+/**
+ * 1-based line in the file as written.
+ */
+line: number
+state: UnitState
 }
 /**
  * A place in the PDF, in PDF points from the page's top-left corner.

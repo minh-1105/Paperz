@@ -126,6 +126,7 @@ fn main() -> anyhow::Result<()> {
             commands::delete_project_path,
             commands::import_project_file,
             commands::new_project_from_paper,
+            commands::new_project_from_source,
             commands::compile_project,
             commands::sync_to_pdf,
             commands::sync_to_source,

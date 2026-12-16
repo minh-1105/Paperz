@@ -4,6 +4,8 @@
 //! up from its working directory. The script maps a program name to a list of actions,
 //! one per call of that program (the last one repeats). Each call is appended to
 //! `fake-tex.calls` (next to the script) as one JSON line, then the action runs:
+//! - `fail_if_contains`: `{"file", "text", "log"}`: if `file` (relative to the cwd) contains
+//!   `text`, write `log` as `main.log` in the output folder and exit 1;
 //! - `require_dirs`: folders (relative to the output folder) that must exist, else exit 1;
 //! - `write`: files to write, relative to `-output-directory=` for engines, else the cwd;
 //! - `spawn_child`: start a sleeping copy of itself and write its pid to `fake-child.pid`;
@@ -80,6 +82,22 @@ fn run(args: &[String]) -> Result<u8, String> {
         .map(|p| if p.is_absolute() { p } else { cwd.join(p) })
         .unwrap_or_else(|| cwd.clone());
 
+    if let Some(check) = action["fail_if_contains"].as_object() {
+        let file = check
+            .get("file")
+            .and_then(Value::as_str)
+            .unwrap_or("main.tex");
+        let text = check
+            .get("text")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let source = fs::read_to_string(cwd.join(file)).unwrap_or_default();
+        if !text.is_empty() && source.contains(text) {
+            let log = check.get("log").and_then(Value::as_str).unwrap_or_default();
+            fs::write(out_dir.join("main.log"), log).map_err(|e| e.to_string())?;
+            return Ok(1);
+        }
+    }
     if let Some(dirs) = action["require_dirs"].as_array() {
         for dir in dirs.iter().filter_map(Value::as_str) {
             if !out_dir.join(dir).is_dir() {

@@ -159,6 +159,144 @@ fn comment_start(line: &str) -> Option<usize> {
     None
 }
 
+/// A file's text with what TeX ignores blanked out: `%` comments (with their line break),
+/// `\iffalse … \fi` and `comment` environments become spaces, so every byte offset is
+/// the same as in the file. The same parts [`strip_comments`] and [`strip_disabled`] remove.
+#[derive(Debug, Clone)]
+pub(crate) struct Masked {
+    pub text: String,
+    /// Blanked byte ranges, sorted and disjoint.
+    hidden: Vec<(usize, usize)>,
+}
+
+impl Masked {
+    pub fn new(s: &str) -> Self {
+        let mut hidden = comment_ranges(s);
+        let blanked = blank(s, &hidden);
+        hidden.extend(disabled_ranges(&blanked));
+        hidden.sort_unstable();
+        let mut merged: Vec<(usize, usize)> = Vec::with_capacity(hidden.len());
+        for (a, b) in hidden {
+            match merged.last_mut() {
+                Some(last) if a <= last.1 => last.1 = last.1.max(b),
+                _ => merged.push((a, b)),
+            }
+        }
+        Self {
+            text: blank(s, &merged),
+            hidden: merged,
+        }
+    }
+
+    /// The text of `range` as TeX reads it: blanked parts and the `skip` ranges removed.
+    pub fn visible(&self, range: (usize, usize), skip: &[(usize, usize)]) -> String {
+        let mut cuts: Vec<(usize, usize)> = self
+            .hidden
+            .iter()
+            .chain(skip)
+            .filter(|(a, b)| *b > range.0 && *a < range.1)
+            .map(|(a, b)| ((*a).max(range.0), (*b).min(range.1)))
+            .collect();
+        cuts.sort_unstable();
+        let mut out = String::with_capacity(range.1 - range.0);
+        let mut pos = range.0;
+        for (a, b) in cuts {
+            if a > pos {
+                out.push_str(&self.text[pos..a]);
+            }
+            pos = pos.max(b);
+        }
+        if pos < range.1 {
+            out.push_str(&self.text[pos..range.1]);
+        }
+        out
+    }
+}
+
+/// `s` with the bytes in `ranges` replaced by spaces. Ranges start and end on character
+/// boundaries, so the result is valid UTF-8 of the same length.
+fn blank(s: &str, ranges: &[(usize, usize)]) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut pos = 0;
+    for &(a, b) in ranges {
+        if a < pos {
+            continue;
+        }
+        out.push_str(&s[pos..a]);
+        out.extend(std::iter::repeat_n(' ', b - a));
+        pos = b;
+    }
+    out.push_str(&s[pos..]);
+    out
+}
+
+/// The `%` comments of `s`, each with its line break; see [`strip_comments`].
+fn comment_ranges(s: &str) -> Vec<(usize, usize)> {
+    const VERBATIM: &[&str] = &["verbatim", "Verbatim", "lstlisting", "minted", "comment"];
+    let mut ranges = Vec::new();
+    let mut in_verbatim: Option<String> = None;
+    let mut offset = 0;
+    for line in s.split_inclusive('\n') {
+        let start = offset;
+        offset += line.len();
+        if let Some(env) = &in_verbatim {
+            if line.contains(&format!("\\end{{{env}}}")) {
+                in_verbatim = None;
+            }
+            continue;
+        }
+        if let Some(env) = VERBATIM
+            .iter()
+            .find(|env| line.contains(&format!("\\begin{{{env}}}")))
+        {
+            if !line.contains(&format!("\\end{{{env}}}")) {
+                in_verbatim = Some((*env).to_owned());
+            }
+            continue;
+        }
+        if let Some(i) = comment_start(line) {
+            ranges.push((start + i, start + line.len()));
+        }
+    }
+    ranges
+}
+
+/// `\iffalse … \fi` blocks and `comment` environments; see [`strip_disabled`].
+fn disabled_ranges(s: &str) -> Vec<(usize, usize)> {
+    let mut ranges = Vec::new();
+    let mut from = 0;
+    while let Some(rel) = s[from..].find("\\iffalse") {
+        let start = from + rel;
+        match find_fi(&s[start + 8..]) {
+            Some(fi) => {
+                let end = start + 8 + fi + 3;
+                ranges.push((start, end));
+                from = end;
+            }
+            None => {
+                ranges.push((start, s.len()));
+                break;
+            }
+        }
+    }
+    from = 0;
+    while let Some(rel) = s[from..].find("\\begin{comment}") {
+        let start = from + rel;
+        match s[start..].find("\\end{comment}") {
+            Some(r) => {
+                let end = start + r + "\\end{comment}".len();
+                ranges.push((start, end));
+                from = end;
+            }
+            None => {
+                ranges.push((start, s.len()));
+                break;
+            }
+        }
+    }
+    ranges
+}
+
 /// Removes `\iffalse … \fi` blocks and `comment` environments.
 pub(crate) fn strip_disabled(s: &str) -> String {
     let mut out = s.to_owned();
@@ -326,6 +464,18 @@ mod tests {
     fn comments_inside_verbatim_are_kept() {
         let s = "\\begin{verbatim}\nx = 1 % keep\n\\end{verbatim}\n";
         assert_eq!(strip_comments(s), s);
+    }
+
+    #[test]
+    fn masking_keeps_offsets_and_matches_stripping() {
+        let src = "a % note\nb 50\\% c\n\\iffalse x \\fi d\n\\begin{comment}\ny\n\\end{comment}e";
+        let m = Masked::new(src);
+        assert_eq!(m.text.len(), src.len());
+        assert_eq!(&m.text[..9], "a        ");
+        let all = m.visible((0, src.len()), &[]);
+        assert_eq!(all, strip_disabled(&strip_comments(src)));
+        // Skipped ranges are cut too.
+        assert_eq!(m.visible((0, 2), &[(0, 1)]), " ");
     }
 
     #[test]

@@ -230,7 +230,14 @@ fn path_args(s: &str, pos: usize, name: &str) -> Vec<String> {
                     out.extend(arg.split(',').map(|a| a.trim().to_owned()));
                 }
                 p = end;
-                if groups >= 2 {
+                // Only `\import{dir}{file}` and its kin have two file-name groups; after
+                // `\IfFileExists{file}` come the code to run, not names.
+                let path_groups = if matches!(name, "import" | "subimport" | "includefrom") {
+                    2
+                } else {
+                    1
+                };
+                if groups >= path_groups {
                     break;
                 }
             }
@@ -291,13 +298,31 @@ fn braced(s: &str, pos: usize) -> Option<(&str, usize)> {
     None
 }
 
-/// Absolute (`/x`, `\x`, `~/x`, `C:…`, `\\server`) or with a `..` part.
+/// Absolute (`/x`, `~/x`, `C:…`) or with a `..` part, once control sequences and braces are
+/// taken out (`\jobname.aux` is fine, `\detokenize{/etc/x}` and `..\x` are not).
 fn unsafe_path(path: &str) -> bool {
-    let path = path.trim().trim_matches('"');
-    if path.is_empty() {
+    let mut plain = String::with_capacity(path.len());
+    let mut chars = path.trim().chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => {
+                if chars.peek().is_some_and(|n| n.is_ascii_alphabetic()) {
+                    while chars.peek().is_some_and(|n| n.is_ascii_alphabetic()) {
+                        chars.next();
+                    }
+                } else {
+                    // `\\server` or a lone backslash: keep it as a separator.
+                    plain.push('/');
+                }
+            }
+            '{' | '}' | '"' => {}
+            c => plain.push(c),
+        }
+    }
+    let normalized = plain.trim().to_owned();
+    if normalized.is_empty() {
         return false;
     }
-    let normalized = path.replace('\\', "/");
     normalized.starts_with('/')
         || normalized.starts_with('~')
         || normalized.contains(':')
@@ -352,6 +377,17 @@ mod tests {
             &found[0].issue,
             GuardIssue::UnsafePath { command, path } if command == "input" && path == "../secret"
         ));
+    }
+
+    #[test]
+    fn only_file_name_arguments_are_checked() {
+        let natbib = "\\IfFileExists{#1}{\\bibAnnote{#1}{#2}{\\input{#2}}}{}\n\
+                      \\InputIfFileExists{natbib.cfg}{\\typeout{Local config file used}}{}\n\
+                      \\input{\\jobname.aux}\n";
+        assert_eq!(issues(natbib), []);
+        assert_eq!(issues("\\input{\\detokenize{/etc/passwd}}\n").len(), 1);
+        assert_eq!(issues("\\input{..\\secret}\n").len(), 1);
+        assert_eq!(issues("\\input{C:\\x\\y}\n").len(), 1);
     }
 
     #[test]

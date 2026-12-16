@@ -243,7 +243,12 @@
     "bilingual": "Bilingual (translation, original right below)",
     "english": "English (the original)",
     "languageHint": "Untranslated passages stay in English, marked % CHƯA DỊCH in the source. Vietnamese and bilingual projects compile with XeLaTeX and the bundled fonts.",
-    "making": "Creating…"
+    "making": "Creating…",
+    "layout": "Vietnamese, the paper's own layout",
+    "layoutHint": "Translates inside the paper's LaTeX source: its class, layout, figures, formulas and citations stay, only the text changes. Untranslated passages stay in English. With TeX installed it compiles right away; a passage whose translation breaks the build stays in English. This can take a few minutes.",
+    "makingLayout": "Writing the translation into the source and compiling…",
+    "notLatex": "This paper has no LaTeX source, so its layout cannot be kept.",
+    "refused": "The paper's source runs Lua or reads files outside its folder ({{where}}), so it cannot be used."
   },
   "projects": {
     "label": "LaTeX projects",

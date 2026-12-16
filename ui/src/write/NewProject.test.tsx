@@ -80,4 +80,39 @@ describe("NewProject", () => {
     fireEvent.click(screen.getByLabelText(/Bài báo đang mở/));
     expect((screen.getByRole("button", { name: "Tạo" }) as HTMLButtonElement).disabled).toBe(false);
   });
+  it("a LaTeX paper starts in its own layout, and a refusal is worded", async () => {
+    const onCreateFromSource = vi.fn(() => Promise.reject("refused:main.tex:3"));
+    const onCreateFromPaper = vi.fn();
+    render(
+      <NewProject
+        paper={{ docId: "sha256:p", title: "Attention", latex: true }}
+        fromPaper
+        onCreate={vi.fn()}
+        onCreateFromPaper={onCreateFromPaper}
+        onCreateFromSource={onCreateFromSource}
+        onDone={() => {}}
+      />,
+    );
+    expect((screen.getByLabelText("Ngôn ngữ") as HTMLSelectElement).value).toBe("layout");
+    fireEvent.click(screen.getByRole("button", { name: "Tạo" }));
+    expect(onCreateFromSource).toHaveBeenCalledWith("sha256:p", "");
+    expect(onCreateFromPaper).not.toHaveBeenCalled();
+    expect((await screen.findByRole("alert")).textContent).toContain("main.tex:3");
+  });
+
+  it("a paper from a PDF is not offered its own layout", () => {
+    render(
+      <NewProject
+        paper={{ docId: "sha256:p", title: "Attention", latex: false }}
+        fromPaper
+        onCreate={vi.fn()}
+        onCreateFromPaper={vi.fn()}
+        onCreateFromSource={vi.fn()}
+        onDone={() => {}}
+      />,
+    );
+    const select = screen.getByLabelText("Ngôn ngữ") as HTMLSelectElement;
+    expect(select.value).toBe("translated");
+    expect([...select.options].some((o) => o.value === "layout")).toBe(false);
+  });
 });

@@ -52,6 +52,8 @@ cargo test -p paperz-pipeline --test pdf -- --ignored  # import a PDF with the r
 cargo test -p paperz-pipeline --test tex_compile -- --ignored  # compile with the real TeX (MiKTeX or TeX Live, XeLaTeX + BibTeX)
 cargo run -p paperz-pipeline --example import_pdf -- <data-dir> <file.pdf>...  # manual check on real PDFs
 cargo run -p paperz-core --example import_arxiv -- <data-dir> <arxiv-id>...  # manual check on real papers (uses the network)
+cargo run -p paperz-core --example in_place -- <source-dir> [main.tex] [out-dir]  # how many units of a real source the in-place writer matches
+cargo run -p paperz-pipeline --example source_project -- <scratch-data-dir> <doc-id>  # in-place project with stand-in translations, compiled with the real TeX (writes translations: scratch library only)
 ```
 
 ### App
