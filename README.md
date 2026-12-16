@@ -24,7 +24,13 @@ Your library, translations and glossary stay on your disk. Paper text is sent on
 irm https://raw.githubusercontent.com/minh-1105/Paperz/main/install.ps1 | iex
 ```
 
-To pick a version, or only download and check the installer without running it:
+**From Command Prompt (cmd)**, the same thing through PowerShell:
+
+```bat
+powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/minh-1105/Paperz/main/install.ps1 | iex"
+```
+
+To pick a version, or only download and check the installer without running it (in PowerShell):
 
 ```powershell
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/minh-1105/Paperz/main/install.ps1))) -Version v0.1.0

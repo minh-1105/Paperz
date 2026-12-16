@@ -2,6 +2,10 @@
 #
 #   irm https://raw.githubusercontent.com/minh-1105/Paperz/main/install.ps1 | iex
 #
+# From cmd:
+#
+#   powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/minh-1105/Paperz/main/install.ps1 | iex"
+#
 # A given version, or only download and check the installer:
 #
 #   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/minh-1105/Paperz/main/install.ps1))) -Version v0.1.0
