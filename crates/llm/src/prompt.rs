@@ -26,6 +26,10 @@ const USER_HEADING: &str = "# User";
 /// The prompts shipped with the app: `(name, file content)`.
 const BUILTIN: &[(&str, &str)] = &[
     ("translate", include_str!("../prompts/translate.md")),
+    (
+        "translate_figure",
+        include_str!("../prompts/translate_figure.md"),
+    ),
     ("review", include_str!("../prompts/review.md")),
     ("terminology", include_str!("../prompts/terminology.md")),
 ];

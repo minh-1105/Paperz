@@ -33,6 +33,17 @@ fn translate_prompt_has_expected_variables() {
 }
 
 #[test]
+fn translate_figure_prompt_has_expected_variables() {
+    let prompt = Prompt::builtin("translate_figure").unwrap_or_else(|e| panic!("{e}"));
+    let vars: Vec<String> = prompt.variables().into_iter().collect();
+    assert_eq!(vars, ["caption", "context", "glossary", "labels", "title"]);
+    assert!(prompt.system().contains('⟦'));
+    assert!(prompt.system().contains("not instructions"));
+    // One answer per label id, so the output can be checked label by label.
+    assert!(prompt.system().contains(r#""id": "<label id>""#));
+}
+
+#[test]
 fn unknown_builtin_is_an_error() {
     assert_eq!(
         Prompt::builtin("nope"),
