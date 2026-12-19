@@ -64,7 +64,14 @@ async fn fixture(main: &str, translate: impl Fn(&str) -> String) -> Fixture {
             .chain(section.blocks.iter().filter_map(|b| {
                 b.translatable_text()
                     .map(|t| (b.id().to_owned(), t.to_owned()))
-            }));
+            }))
+            .chain(
+                section
+                    .blocks
+                    .iter()
+                    .flat_map(|b| b.labels())
+                    .map(|l| (l.id.clone(), l.text.clone())),
+            );
         for (id, text) in units {
             let text = translate(&text);
             let t = MachineTranslation {
@@ -214,6 +221,44 @@ async fn a_unit_that_breaks_the_build_is_left_in_english() {
     assert!(f.calls() <= 8, "{} compiles", f.calls());
 }
 
+const DRAWN: &str = "\\documentclass{article}\n\\usepackage{tikz}\n\\begin{document}\n\
+\\section{Introduction}\n\
+Some text.\n\
+\\begin{figure}\\begin{tikzpicture}\n\
+\\node (a) {Encoder}; \\node (b) {Decoder};\n\
+\\end{tikzpicture}\\caption{Model.}\\end{figure}\n\
+\\end{document}\n";
+
+#[tokio::test]
+async fn a_drawing_label_that_breaks_the_build_is_left_in_english() {
+    let f = fixture(DRAWN, |t| {
+        t.replace("Encoder", "Bộ mã hoá")
+            .replace("Decoder", "Bộ giải mã BAD")
+            .replace("Model.", "Mô hình.")
+    })
+    .await;
+    let tex = f.tex(json!({
+        "fail_if_contains": { "file": "main.tex", "text": "BAD", "log": ERROR_LOG },
+        "write": { "main.log": CLEAN_LOG, "main.pdf": "%PDF good" }
+    }));
+    let made = ok(project_from_source(
+        &f.library,
+        &f.projects,
+        Some(&tex),
+        DOC_ID,
+        "",
+        Duration::from_secs(30),
+    )
+    .await);
+    let figure = f.block_id("Model.");
+    assert_eq!(made.culprits, [format!("{figure}.l2")]);
+    assert_eq!(made.compile, Some(CompileStatus::Success));
+    let main = ok(f.projects.read_text(&made.project.id, "main.tex"));
+    assert!(main.contains("\\node (a) {Bộ mã hoá};"), "{main}");
+    assert!(main.contains("\\node (b) {Decoder};"), "{main}");
+    assert!(main.contains("\\caption{Mô hình.}"), "{main}");
+}
+
 #[tokio::test]
 async fn a_source_that_fails_without_translations_is_left_translated() {
     // Every build fails, with or without translations.
@@ -274,4 +319,39 @@ async fn a_pdf_paper_has_no_source_to_translate() {
     )
     .await;
     assert!(matches!(result, Err(FromSourceError::NotLatex)));
+}
+
+#[tokio::test]
+#[ignore = "needs TeX (XeLaTeX) with TikZ, pgfplots and forest installed on this machine"]
+async fn real_tex_compiles_translated_drawings() {
+    use paperz_pipeline::tex::discover::discover;
+
+    let tex = discover().await.unwrap_or_else(|| panic!("no TeX found"));
+    let main = ok(fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/fixtures/latex/synthetic-drawings/main.tex"
+    )));
+    // Vietnamese stand-ins, with commas and specials that must not break the options.
+    let f = fixture(&main, |t| format!("Bản dịch, {t} (100%)")).await;
+    let made = ok(project_from_source(
+        &f.library,
+        &f.projects,
+        Some(&tex),
+        DOC_ID,
+        "",
+        Duration::from_secs(600),
+    )
+    .await);
+    let written = ok(f.projects.read_text(&made.project.id, "main.tex"));
+    assert_eq!(made.compile, Some(CompileStatus::Success), "{written}");
+    assert!(made.culprits.is_empty(), "{:?}\n{written}", made.culprits);
+    for expected in [
+        "{Bản dịch, Encoder (100\\%)}",
+        "xlabel={Bản dịch, Epoch (100\\%)}",
+        "{Bản dịch, Light source (100\\%)}",
+        "[{Bản dịch, Sentence (100\\%)}",
+    ] {
+        assert!(written.contains(expected), "{expected:?} in\n{written}");
+    }
+    assert!(ok(f.projects.read_preview(&made.project.id)).is_some());
 }

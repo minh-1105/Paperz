@@ -407,3 +407,146 @@ fn translations_without_formatting_marks_are_written_without_formatting() {
         out.files["main.tex"]
     );
 }
+
+// ---------- drawings ----------
+
+/// Every label's source text by label ID.
+fn label_sources(doc: &Document) -> BTreeMap<String, String> {
+    doc.sections
+        .iter()
+        .flat_map(|s| &s.blocks)
+        .flat_map(|b| b.labels())
+        .map(|l| (l.id.clone(), l.text.clone()))
+        .collect()
+}
+
+/// Labels translated by the rule of [`translate_all`].
+fn translate_labels(doc: &Document) -> BTreeMap<String, StoredTranslation> {
+    label_sources(doc)
+        .into_iter()
+        .map(|(id, text)| (id, tr(&format!("VI[{text}]"))))
+        .collect()
+}
+
+const DRAWING: &str = "\\documentclass{article}\n\
+\\begin{document}\n\
+\\begin{figure}\n\
+\\begin{tikzpicture}\n\
+\\node[draw] (e) {Encoder};\n\
+\\draw (e) -- node[above] {state $h_t$} (d);\n\
+\\node[label=below:Input tokens] {$x$};\n\
+\\node {ReLU};\n\
+\\begin{axis}[xlabel=Epoch, ylabel={Loss, total}, symbolic x coords={start,end},\n\
+  legend entries={Ours, Baseline}]\n\
+\\addplot coordinates {(start,1) (end,2)}; \\addlegendentry{Fine model}\n\
+\\end{axis}\n\
+\\end{tikzpicture}\n\
+\\caption{Model.}\n\
+\\end{figure}\n\
+\\begin{forest}[Sentence [Noun phrase]]\\end{forest}\n\
+\\begin{picture}(1,1)\\put(0,0){\\makebox(0,0){Light source}}\\end{picture}\n\
+\\end{document}\n";
+
+#[test]
+fn drawing_words_are_rewritten_in_place() {
+    let files = project(&[("main.tex", DRAWING)]);
+    let document = doc(&files);
+    let mut translations = translate_all(&document);
+    translations.extend(translate_labels(&document));
+    let out = run(&files, &translations, &InPlaceOptions::default());
+    let main = &out.files["main.tex"];
+    for expected in [
+        "{VI[Encoder]}",
+        "node[above] {VI[state $h_t$]}",
+        "label=below:{VI[Input tokens]}",
+        "\\node {ReLU}",
+        "xlabel={VI[Epoch]}",
+        "ylabel={VI[Loss, total]}",
+        // Symbolic coordinates are names `\addplot` uses: never rewritten.
+        "symbolic x coords={start,end}",
+        "(start,1) (end,2)",
+        "legend entries={{VI[Ours]}, {VI[Baseline]}}",
+        "\\addlegendentry{VI[Fine model]}",
+        "\\caption{VI[Model.]}",
+        "[{VI[Sentence]} [{VI[Noun phrase]}]]",
+        "\\makebox(0,0){VI[Light source]}",
+    ] {
+        assert!(main.contains(expected), "{expected:?} in\n{main}");
+    }
+    // Every label but the symbolic coordinates is reported as translated.
+    let labels: Vec<&InPlaceUnit> = out
+        .units
+        .iter()
+        .filter(|u| u.block_id.as_deref().is_some_and(|id| id.contains(".l")))
+        .collect();
+    assert_eq!(labels.len(), label_sources(&document).len() - 2);
+    assert!(labels.iter().all(|u| u.state == UnitState::Translated));
+    assert!(
+        out.translated()
+            .iter()
+            .any(|id| id == &format!("{}.l1", document.sections[0].blocks[0].id()))
+    );
+}
+
+#[test]
+fn drawing_labels_can_be_skipped_and_keep_their_text_without_a_translation() {
+    let files = project(&[("main.tex", DRAWING)]);
+    let document = doc(&files);
+    let mut translations = translate_labels(&document);
+    let ids: Vec<String> = label_sources(&document).into_keys().collect();
+    // The first label is skipped (a compile culprit), the second has no translation.
+    let skip: std::collections::BTreeSet<String> = [ids[0].clone()].into();
+    translations.remove(&ids[1]);
+    let options = InPlaceOptions {
+        skip,
+        ..InPlaceOptions::default()
+    };
+    let out = run(&files, &translations, &options);
+    let main = &out.files["main.tex"];
+    let state = |id: &str| {
+        out.units
+            .iter()
+            .find(|u| u.block_id.as_deref() == Some(id))
+            .map(|u| u.state)
+    };
+    assert_eq!(state(&ids[0]), Some(UnitState::Skipped));
+    assert_eq!(state(&ids[1]), Some(UnitState::NoTranslation));
+    assert!(main.contains("\\node[draw] (e) {Encoder};"));
+}
+
+#[test]
+fn a_label_translation_with_broken_placeholders_is_rejected() {
+    let files = project(&[("main.tex", DRAWING)]);
+    let document = doc(&files);
+    let mut translations = translate_labels(&document);
+    let (id, _) = label_sources(&document)
+        .into_iter()
+        .find(|(_, text)| text.starts_with("state"))
+        .unwrap_or_else(|| panic!("no state label"));
+    translations.insert(id.clone(), tr("trạng thái"));
+    let out = run(&files, &translations, &InPlaceOptions::default());
+    let unit = out
+        .units
+        .iter()
+        .find(|u| u.block_id.as_deref() == Some(&id));
+    assert_eq!(unit.map(|u| u.state), Some(UnitState::Rejected));
+    assert!(out.files["main.tex"].contains("{state $h_t$}"));
+}
+
+#[test]
+fn a_label_text_is_escaped() {
+    let files = project(&[("main.tex", DRAWING)]);
+    let document = doc(&files);
+    let mut translations = BTreeMap::new();
+    let (id, _) = label_sources(&document)
+        .into_iter()
+        .find(|(_, text)| text == "Encoder")
+        .unwrap_or_else(|| panic!("no Encoder label"));
+    translations.insert(id, tr("Bộ mã hoá 100% & _x_"));
+    let out = run(&files, &translations, &InPlaceOptions::default());
+    assert!(
+        out.files["main.tex"].contains("{Bộ mã hoá 100\\% \\& \\_x\\_}"),
+        "{}",
+        out.files["main.tex"]
+    );
+}

@@ -83,6 +83,22 @@ pub(crate) fn label_spans(env: &str, s: &str) -> Vec<(usize, usize)> {
     kept
 }
 
+/// The spans of [`label_spans`] that are also names used elsewhere in the drawing
+/// (`symbolic x coords` are the coordinates of `\addplot` too), so their text cannot be
+/// rewritten in place.
+pub(crate) fn fixed_spans(s: &str) -> Vec<(usize, usize)> {
+    let mut spans = Vec::new();
+    for key in ["symbolic x coords", "symbolic y coords"] {
+        for (start, end) in key_values(s, key) {
+            list_items(s, start, end, &mut spans);
+        }
+    }
+    spans
+        .into_iter()
+        .map(|(start, end)| trim(s, start, end))
+        .collect()
+}
+
 /// True if a converted label (placeholders as `⟦…⟧`) holds at least one word: two or
 /// more letters, not all capitals (an acronym), no capital after the first letter (a
 /// name such as `ReLU` or `ResNet`), and not a unit or function name.

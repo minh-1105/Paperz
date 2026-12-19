@@ -14,6 +14,13 @@
 //! exactly as written, so the worst case is text left in English, never a broken source.
 //! Formatting inside a translated unit (`\textbf`, `\emph`) is not carried over, and its
 //! footnotes move to the end of the unit.
+//!
+//! The words of a drawing (TikZ, pgfplots, `picture`, forest) are units too: the same spans
+//! the importer reads ([`drawing::label_spans`]), matched to the figures' labels by text
+//! and replaced by their translations inside the drawing's code. A translation that
+//! replaces an unbraced option value (`xlabel=Epoch`) is written in braces, so a comma in
+//! it cannot end the value. `symbolic x coords` are also the names `\addplot` uses, so
+//! they are matched but never rewritten.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -29,7 +36,7 @@ use super::scan::{
 };
 use super::{
     CODE, DISPLAY_FULL, DISPLAY_INNER, DRAWINGS, FIGURES, LISTS, LatexError, TABLES, TABULARS,
-    blank_line, skip_env_args, split_items,
+    blank_line, drawing, drawings_in, skip_env_args, split_items,
 };
 use crate::export::latex::escape;
 use crate::library::StoredTranslation;
@@ -201,10 +208,15 @@ fn find_command_text(s: &str, needle: &str) -> Option<usize> {
 // Cutting the source into units
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Kind {
     Heading,
     Block,
+    /// Words in a drawing; `fixed` ones are matched but never rewritten (see the module
+    /// documentation).
+    Label {
+        fixed: bool,
+    },
 }
 
 /// A unit of a source file: a byte range, and the parts inside it that are not text
@@ -428,10 +440,18 @@ impl Walker<'_> {
         match base {
             "abstract" => self.body(file, inner_start, inner_end),
             b if DISPLAY_INNER.contains(&b) || DISPLAY_FULL.contains(&b) => {}
-            b if FIGURES.contains(&b) || TABLES.contains(&b) => {
+            b if FIGURES.contains(&b) => {
+                // Captions and drawing words in source order.
+                let first = self.units.len();
                 self.captions(file, s, inner_start, inner_end);
+                for (env, a, b) in drawings_in(&s[inner_start..inner_end]) {
+                    self.drawing(file, s, env, inner_start + a, inner_start + b);
+                }
+                self.units[first..].sort_by_key(|u| u.start);
             }
-            b if TABULARS.contains(&b) || CODE.contains(&b) || DRAWINGS.contains(&b) => {}
+            b if TABLES.contains(&b) => self.captions(file, s, inner_start, inner_end),
+            b if DRAWINGS.contains(&b) => self.drawing(file, s, base, inner_start, inner_end),
+            b if TABULARS.contains(&b) || CODE.contains(&b) => {}
             "thebibliography" | "comment" => {}
             b if LISTS.contains(&b) => {
                 let inner = &s[inner_start..inner_end];
@@ -481,6 +501,18 @@ impl Walker<'_> {
             } else {
                 pos = after.max(at + 1);
             }
+        }
+    }
+
+    /// The words of the drawing `env` whose body is `s[start..end]`.
+    fn drawing(&mut self, file: &str, s: &str, env: &str, start: usize, end: usize) {
+        let inner = &s[start..end];
+        let fixed = drawing::fixed_spans(inner);
+        for (a, b) in drawing::label_spans(env, inner) {
+            let kind = Kind::Label {
+                fixed: fixed.contains(&(a, b)),
+            };
+            self.push(file, start + a, start + b, kind);
         }
     }
 
@@ -574,8 +606,9 @@ struct Entry {
 /// The Document's translatable units, findable by normalized text.
 struct Matcher {
     entries: Vec<Entry>,
-    /// (is heading, key) → entries, in document order.
-    by_key: HashMap<(bool, String), Vec<usize>>,
+    /// (kind of unit, key) → entries, in document order. Labels are keyed with
+    /// `fixed: false` whatever their span.
+    by_key: HashMap<(Kind, String), Vec<usize>>,
     /// Sub-figure captions (`(a) text`) by the key of their text without the prefix.
     prefixed: HashMap<String, Vec<usize>>,
 }
@@ -589,24 +622,29 @@ impl Matcher {
         };
         for section in &doc.sections {
             if let Some(text) = section.translatable_heading() {
-                matcher.add(true, section.heading_id(), text);
+                matcher.add(Kind::Heading, section.heading_id(), text);
             }
             for block in &section.blocks {
                 if let Some(text) = block.translatable_text() {
-                    matcher.add(false, block.id().to_owned(), text);
+                    matcher.add(Kind::Block, block.id().to_owned(), text);
+                }
+                for label in block.labels() {
+                    matcher.add(LABEL, label.id.clone(), &label.text);
                 }
             }
         }
         matcher
     }
 
-    fn add(&mut self, heading: bool, id: String, text: &str) {
+    fn add(&mut self, kind: Kind, id: String, text: &str) {
         let index = self.entries.len();
         self.by_key
-            .entry((heading, normalize(text)))
+            .entry((kind, normalize(text)))
             .or_default()
             .push(index);
-        if !heading && let Some(rest) = sub_caption_text(text) {
+        if kind == Kind::Block
+            && let Some(rest) = sub_caption_text(text)
+        {
             self.prefixed
                 .entry(normalize(rest))
                 .or_default()
@@ -621,15 +659,19 @@ impl Matcher {
 
     /// The first unused unit with this text: its index, and whether it matched without
     /// its `(a)` prefix.
-    fn find(&mut self, heading: bool, text: &str) -> Option<(usize, bool)> {
+    fn find(&mut self, kind: Kind, text: &str) -> Option<(usize, bool)> {
+        let kind = match kind {
+            Kind::Label { .. } => LABEL,
+            other => other,
+        };
         let key = normalize(text);
         let first_unused = |list: Option<&Vec<usize>>, entries: &[Entry]| {
             list.and_then(|l| l.iter().copied().find(|&i| !entries[i].used))
         };
-        let found = first_unused(self.by_key.get(&(heading, key.clone())), &self.entries)
+        let found = first_unused(self.by_key.get(&(kind, key.clone())), &self.entries)
             .map(|i| (i, false))
             .or_else(|| {
-                (!heading)
+                (kind == Kind::Block)
                     .then(|| first_unused(self.prefixed.get(&key), &self.entries))
                     .flatten()
                     .map(|i| (i, true))
@@ -638,6 +680,9 @@ impl Matcher {
         Some(found)
     }
 }
+
+/// The key kind of every label in [`Matcher`].
+const LABEL: Kind = Kind::Label { fixed: false };
 
 /// `text` without a sub-figure prefix `(a) `, if it has one.
 fn sub_caption_text(text: &str) -> Option<&str> {
@@ -722,6 +767,9 @@ impl Writer<'_> {
         if start >= end {
             return None;
         }
+        if let Kind::Label { fixed } = unit.kind {
+            return self.label(unit, raw, masked, (start, end), fixed);
+        }
         let text = masked.visible((start, end), &unit.keeps);
         let expanded = self.macros.expand(&text);
         let converted = convert(&expanded);
@@ -740,8 +788,7 @@ impl Writer<'_> {
         let matched = if only_notes {
             None
         } else {
-            self.matcher
-                .find(unit.kind == Kind::Heading, &converted.text)
+            self.matcher.find(unit.kind, &converted.text)
         };
         let body = match matched {
             _ if only_notes => Ok(String::new()),
@@ -805,6 +852,64 @@ impl Writer<'_> {
         Some((start, end, out))
     }
 
+    /// Handles the words of a drawing at `start..end`; returns the edit to make, if it is
+    /// translated.
+    fn label(
+        &mut self,
+        unit: &RawUnit,
+        raw: &str,
+        masked: &Masked,
+        (start, end): (usize, usize),
+        fixed: bool,
+    ) -> Option<(usize, usize, String)> {
+        let text = masked.visible((start, end), &[]);
+        let converted = convert(&self.macros.expand(&text));
+        // The importer keeps only words; anything else is no unit on either side.
+        if !drawing::is_words(&converted.text) {
+            return None;
+        }
+        let found = self.matcher.find(unit.kind, &converted.text);
+        if fixed {
+            return None;
+        }
+        let mut report = InPlaceUnit {
+            block_id: None,
+            file: unit.file.clone(),
+            line: line_of(raw, start),
+            state: UnitState::Unmatched,
+        };
+        let body = match found {
+            Some((index, _)) => {
+                let id = self.matcher.entries[index].id.clone();
+                let source_text = self.matcher.entries[index].text.clone();
+                report.block_id = Some(id.clone());
+                // A footnote in a drawing would be lost: keep such a label as written.
+                if converted.capture.footnotes.is_empty() {
+                    self.render(&id, &source_text, &converted, false)
+                } else {
+                    Err(UnitState::Rejected)
+                }
+            }
+            None => Err(UnitState::Unmatched),
+        };
+        report.state = body
+            .as_ref()
+            .map_or_else(|state| *state, |_| UnitState::Translated);
+        self.units.push(report);
+        let mut body = body.ok()?;
+        for (_, piece) in &converted.capture.kept {
+            body.push(' ');
+            body.push_str(piece);
+        }
+        let braced = start > 0
+            && masked.text.as_bytes()[start - 1] == b'{'
+            && group(&masked.text, start - 1).is_some_and(|g| g.stop == end);
+        if !braced {
+            body = format!("{{{body}}}");
+        }
+        Some((start, end, body))
+    }
+
     /// A footnote's translation, rendered, or `None` to keep it as written. When the unit
     /// holding it is not `written`, the footnote is only matched and reported.
     fn footnote(
@@ -823,7 +928,7 @@ impl Writer<'_> {
             line,
             state: UnitState::Unmatched,
         };
-        let found = self.matcher.find(false, &note.text);
+        let found = self.matcher.find(Kind::Block, &note.text);
         let Some((index, prefixed)) = found else {
             self.units.push(report);
             return None;

@@ -692,7 +692,7 @@ impl Builder<'_> {
     fn labels_in(&mut self, s: &str) -> Vec<String> {
         drawings_in(s)
             .into_iter()
-            .flat_map(|(env, inner)| self.drawing_labels(env, inner))
+            .flat_map(|(env, start, end)| self.drawing_labels(env, &s[start..end]))
             .collect()
     }
 
@@ -891,8 +891,9 @@ fn count_drawings(s: &str) -> usize {
     drawings_in(s).len()
 }
 
-/// The drawing environments in `s` (name and body), not counting nested ones.
-fn drawings_in(s: &str) -> Vec<(&str, &str)> {
+/// The drawing environments in `s`, not counting nested ones: the name and the byte range
+/// of the body (without `\begin{…}`/`\end{…}`).
+fn drawings_in(s: &str) -> Vec<(&str, usize, usize)> {
     let mut found = Vec::new();
     let mut pos = 0;
     while let Some((_, after)) = next_command(s, pos, "begin") {
@@ -901,7 +902,7 @@ fn drawings_in(s: &str) -> Vec<(&str, &str)> {
         let name = g.text(s).trim();
         if DRAWINGS.contains(&name.trim_end_matches('*')) {
             let (inner_end, end) = env_end(s, g.end, name).unwrap_or((s.len(), s.len()));
-            found.push((name, &s[g.end..inner_end]));
+            found.push((name, g.end, inner_end));
             pos = end;
         }
     }
