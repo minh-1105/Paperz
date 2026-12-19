@@ -6,8 +6,8 @@
 use std::sync::Arc;
 
 use paperz_agents::{
-    Reviewer, ReviewerConfig, Terminology, TerminologyConfig, Translator, TranslatorConfig,
-    TranslatorError,
+    FigureTranslator, FigureTranslatorConfig, Reviewer, ReviewerConfig, Terminology,
+    TerminologyConfig, Translator, TranslatorConfig, TranslatorError,
 };
 use paperz_core::library::Library;
 use paperz_core::settings;
@@ -179,7 +179,11 @@ pub async fn pipeline_for(
         Arc::clone(&provider),
         TranslatorConfig::new(model.name(), mode),
     )?;
-    let pipeline = Pipeline::new(library.clone(), translator);
+    let figure = FigureTranslator::new(
+        Arc::clone(&provider),
+        FigureTranslatorConfig::new(model.name(), mode),
+    )?;
+    let pipeline = Pipeline::new(library.clone(), translator).with_figure_translator(figure);
     Ok(match mode {
         TranslationMode::Draft => pipeline,
         TranslationMode::Careful => {

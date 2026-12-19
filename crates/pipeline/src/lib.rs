@@ -13,6 +13,12 @@
 //! 3. Otherwise the Translator runs; its usage is recorded, a translation that passed
 //!    every check is cached, and any translation text is saved with its status.
 //!    With a Reviewer (careful mode), it corrects the translation before that.
+//!
+//! With a figure agent, a figure's labels follow the figure: all labels of the figure that
+//! need a translation go in one request, with the caption and the paragraph before the
+//! figure as context. The same rules apply per label (human translations kept, machine
+//! ones skipped unless `retranslate`); the cache holds the answer for the whole figure.
+//! Labels are not reviewed in careful mode.
 
 pub mod arxiv;
 pub mod config;
@@ -30,7 +36,8 @@ pub mod tex;
 use std::collections::BTreeSet;
 
 use paperz_agents::{
-    ReviewIssue, Reviewer, TranslationContext, TranslationOutcome, Translator, TranslatorError,
+    FigureContext, FigureTranslator, ReviewIssue, Reviewer, TranslationContext, TranslationOutcome,
+    Translator, TranslatorError,
 };
 use paperz_core::cache::{self, TranslationKeyParts};
 use paperz_core::carry_over::CarryOver;
@@ -39,7 +46,7 @@ use paperz_core::glossary::{self, GlossaryTerm};
 use paperz_core::library::{
     self, Library, LibraryError, MachineTranslation, SaveOutcome, UsageRecord,
 };
-use paperz_core::schema::{Block, Document, Section};
+use paperz_core::schema::{Block, Document, FigureLabel, Section};
 use paperz_core::store::Store;
 use paperz_core::translation::{TranslationOrigin, TranslationStatus};
 use paperz_llm::{LlmProvider, ProviderKind, Usage, prices};
@@ -155,6 +162,7 @@ pub struct Pipeline<P> {
     library: Library,
     translator: Translator<P>,
     reviewer: Option<Reviewer<P>>,
+    figure: Option<FigureTranslator<P>>,
 }
 
 impl<P: LlmProvider> Pipeline<P> {
@@ -163,7 +171,15 @@ impl<P: LlmProvider> Pipeline<P> {
             library,
             translator,
             reviewer: None,
+            figure: None,
         }
+    }
+
+    /// Has `figure` translate the labels inside figures, after each figure.
+    #[must_use]
+    pub fn with_figure_translator(mut self, figure: FigureTranslator<P>) -> Self {
+        self.figure = Some(figure);
+        self
     }
 
     /// Has `reviewer` check every new translation before it is saved.
@@ -278,7 +294,7 @@ impl<P: LlmProvider> Pipeline<P> {
             on_event,
         };
         (progress.on_event)(TranslateEvent::SectionStarted {
-            total: unit_count(&doc.sections[target]),
+            total: unit_count(&doc.sections[target], self.figure.is_some()),
         });
 
         for (index, section) in doc.sections.iter().enumerate().take(target + 1) {
@@ -307,6 +323,17 @@ impl<P: LlmProvider> Pipeline<P> {
             }
             for block in &section.blocks {
                 let Some(text) = block.translatable_text() else {
+                    // A figure without a caption may still have labels.
+                    if index == target && !block.labels().is_empty() {
+                        let ctx = FigureContext {
+                            paper_title: &doc.title,
+                            caption: None,
+                            context: previous,
+                            glossary,
+                        };
+                        self.translate_labels(doc, block.labels(), &ctx, options, &mut progress)
+                            .await?;
+                    }
                     continue;
                 };
                 let terms = glossary::relevant(glossary, text);
@@ -327,6 +354,16 @@ impl<P: LlmProvider> Pipeline<P> {
                         block_id: block.id().to_owned(),
                         result,
                     });
+                }
+                if index == target && !block.labels().is_empty() {
+                    let ctx = FigureContext {
+                        paper_title: &doc.title,
+                        caption: Some(text),
+                        context: previous,
+                        glossary,
+                    };
+                    self.translate_labels(doc, block.labels(), &ctx, options, &mut progress)
+                        .await?;
                 }
                 introduced.extend(terms.iter().map(|t| t.key()));
                 previous = Some(text);
@@ -449,6 +486,178 @@ impl<P: LlmProvider> Pipeline<P> {
         })
     }
 
+    /// Translates the labels of one figure with the figure agent, if there is one.
+    async fn translate_labels(
+        &self,
+        doc: &Document,
+        labels: &[FigureLabel],
+        ctx: &FigureContext<'_>,
+        options: TranslateOptions,
+        progress: &mut Progress<impl FnMut(TranslateEvent)>,
+    ) -> Result<(), PipelineError> {
+        let Some(figure) = &self.figure else {
+            return Ok(());
+        };
+        // Labels that keep their translation are reported first; the rest are sent.
+        let mut pending: Vec<FigureLabel> = Vec::new();
+        for label in labels {
+            let kept = match library::get_translation(self.store(), &doc.doc_id, &label.id).await? {
+                Some(existing) if existing.origin == TranslationOrigin::Human => {
+                    (!(options.retranslate && options.user_confirmed_overwrite))
+                        .then_some(BlockResult::KeptHuman)
+                }
+                Some(_) if !options.retranslate => Some(BlockResult::AlreadyTranslated),
+                _ => None,
+            };
+            match kept {
+                Some(result) => {
+                    progress.started(&label.id);
+                    progress.finished(BlockReport {
+                        block_id: label.id.clone(),
+                        result,
+                    });
+                }
+                None => pending.push(label.clone()),
+            }
+        }
+        if pending.is_empty() {
+            return Ok(());
+        }
+        for label in &pending {
+            progress.started(&label.id);
+        }
+
+        let config = figure.config();
+        let model_id = qualified(figure.provider_name(), &config.model);
+        let prompt_version = format!("figure{}", figure.prompt_version());
+        let texts: Vec<&str> = pending.iter().map(|l| l.text.as_str()).collect();
+        let terms = glossary::relevant(ctx.glossary, &texts.join("\n"));
+        let all_terms: BTreeSet<String> = terms.iter().map(|t| t.key()).collect();
+        let snapshot = glossary::snapshot_hash(&terms, &all_terms);
+        let source = serde_json::json!({
+            "caption": ctx.caption,
+            "context": ctx.context,
+            "labels": texts,
+        })
+        .to_string();
+        let key = TranslationKeyParts {
+            source_text: &source,
+            glossary_snapshot_hash: &snapshot,
+            model_id: &model_id,
+            prompt_version: &prompt_version,
+            mode: config.mode,
+        }
+        .key();
+
+        let cached: Option<Vec<String>> = cache::get_translation(self.store(), &key)
+            .await?
+            .and_then(|json| serde_json::from_str(&json).ok())
+            .filter(|list: &Vec<String>| list.len() == pending.len());
+        if let Some(cached) = cached {
+            tracing::debug!(labels = pending.len(), "figure cache hit");
+            for (label, text) in pending.iter().zip(&cached) {
+                let saved = self
+                    .save(
+                        &MachineTranslation {
+                            doc_id: &doc.doc_id,
+                            block_id: &label.id,
+                            text,
+                            model: &model_id,
+                            prompt_version: &prompt_version,
+                            mode: config.mode,
+                            status: TranslationStatus::Ok,
+                        },
+                        options,
+                    )
+                    .await?;
+                progress.finished(BlockReport {
+                    block_id: label.id.clone(),
+                    result: match saved {
+                        SaveOutcome::Saved => BlockResult::Translated {
+                            status: TranslationStatus::Ok,
+                            from_cache: true,
+                            attempts: 0,
+                            issues: Vec::new(),
+                        },
+                        SaveOutcome::KeptHuman => BlockResult::KeptHuman,
+                    },
+                });
+            }
+            return Ok(());
+        }
+
+        let outcome = figure.translate_labels(&pending, ctx).await?;
+        tracing::info!(
+            labels = pending.len(),
+            attempts = outcome.attempts,
+            "translated figure labels"
+        );
+        if outcome.attempts > 0 {
+            record_usage(
+                self.store(),
+                &doc.doc_id,
+                figure.provider_name(),
+                &config.model,
+                &outcome.model,
+                &outcome.usage,
+            )
+            .await?;
+        }
+        let all_ok = outcome
+            .labels
+            .iter()
+            .all(|l| l.status == TranslationStatus::Ok && l.text.is_some());
+        if all_ok && outcome.attempts > 0 {
+            let list: Vec<&str> = outcome
+                .labels
+                .iter()
+                .filter_map(|l| l.text.as_deref())
+                .collect();
+            if let Ok(json) = serde_json::to_string(&list) {
+                cache::put_translation(self.store(), &key, &json).await?;
+            }
+        }
+        let model = qualified(figure.provider_name(), &outcome.model);
+        for result in outcome.labels {
+            let Some(text) = result.text.as_deref() else {
+                progress.finished(BlockReport {
+                    block_id: result.id,
+                    result: BlockResult::Failed {
+                        problems: result.problems,
+                    },
+                });
+                continue;
+            };
+            let saved = self
+                .save(
+                    &MachineTranslation {
+                        doc_id: &doc.doc_id,
+                        block_id: &result.id,
+                        text,
+                        model: &model,
+                        prompt_version: &prompt_version,
+                        mode: outcome.mode,
+                        status: result.status,
+                    },
+                    options,
+                )
+                .await?;
+            progress.finished(BlockReport {
+                block_id: result.id,
+                result: match saved {
+                    SaveOutcome::Saved => BlockResult::Translated {
+                        status: result.status,
+                        from_cache: false,
+                        attempts: outcome.attempts,
+                        issues: Vec::new(),
+                    },
+                    SaveOutcome::KeptHuman => BlockResult::KeptHuman,
+                },
+            });
+        }
+        Ok(())
+    }
+
     /// Runs the Reviewer, if there is one, on a translation that passed every check,
     /// and puts its result into `outcome`. Returns the issues it found.
     async fn review(
@@ -531,14 +740,20 @@ fn qualified(provider: &str, model: &str) -> String {
     format!("{provider}::{model}")
 }
 
-/// How many units of `section` are translated: its heading, if any, and its blocks.
-fn unit_count(section: &Section) -> usize {
+/// How many units of `section` are translated: its heading, if any, its blocks and, with
+/// a figure agent, the labels of its figures.
+fn unit_count(section: &Section, labels: bool) -> usize {
     let blocks = section
         .blocks
         .iter()
         .filter(|b| b.translatable_text().is_some())
         .count();
-    usize::from(section.translatable_heading().is_some()) + blocks
+    let labels = if labels {
+        section.blocks.iter().map(|b| b.labels().len()).sum()
+    } else {
+        0
+    };
+    usize::from(section.translatable_heading().is_some()) + blocks + labels
 }
 
 /// The text of the abstract section, if the paper has one.

@@ -251,7 +251,7 @@ impl<P: LlmProvider> Translator<P> {
 }
 
 /// Whether `text` has anything to translate outside placeholder tokens.
-fn has_words(text: &str) -> bool {
+pub(crate) fn has_words(text: &str) -> bool {
     placeholder::strip(text, " ")
         .chars()
         .any(char::is_alphabetic)

@@ -348,12 +348,14 @@ Until the app has a settings screen, the binary also has commands for the user: 
 | Agent | Input | Output | Suggested model |
 |---|---|---|---|
 | **Translator** | Block, context, glossary | Translation with placeholders | draft: cheap/local model; careful: strong model |
+| **Figure** (`paperz_agents::figure`) | All labels of one figure that need a translation, the caption, the paragraph before the figure, glossary (no first-mention form) | `{"labels": [{"id", "translation"}]}`: every label sent exactly once, each checked with `placeholder::check`; any rejected label retries the request with feedback, labels that never pass are `needs_review` | Same model as the Translator |
 | **Reviewer** | Original, translation, glossary | List of issues (wrong meaning, omissions, wrong terms) + suggested fix | Strong model |
-| **Terminology** | Whole Document | New terms proposed for the glossary (user approves) | Cheap model |
+| **Terminology** | Whole Document, figure labels included | New terms proposed for the glossary (user approves) | Cheap model |
 | **Writing assistant** *(phase 2)* | User's English/Vietnamese paragraph | Academic style and citation suggestions | Strong model + Semantic Scholar/arXiv tools |
 
 Orchestrator:
 - MVP: a fixed, hand-written flow `Translator → (Reviewer) → fix`, no heavy framework.
+- A figure's labels follow the figure in `translate_section` (`Pipeline::with_figure_translator`, set by `pipeline_for`): labels with a human translation are kept, machine ones skipped unless `retranslate`, the rest go to the Figure agent in one request; each label is reported and saved as its own unit (`<figure_id>.l<n>`). The cache holds the answer of a whole figure (key: caption, context and label texts, prompt version `figure<n>`), written only when every label passed. Labels are not reviewed in careful mode.
 - Agents only **propose**. Every glossary change and every overwrite of a manual edit requires user approval.
 - Agent output is structured (JSON per schema) and validated before use.
 

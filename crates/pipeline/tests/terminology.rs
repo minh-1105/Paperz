@@ -5,7 +5,9 @@ use std::sync::Arc;
 use paperz_agents::terminology::{Terminology, TerminologyConfig};
 use paperz_core::glossary::storage::{self, StoredTerm, TermInput, TermStatus};
 use paperz_core::library::Library;
-use paperz_core::schema::{Block, Document, SCHEMA_VERSION, Section, Source, SourceKind};
+use paperz_core::schema::{
+    Block, Document, FigureLabel, LabelKind, SCHEMA_VERSION, Section, Source, SourceKind,
+};
 use paperz_core::translation::TranslationMode;
 use paperz_llm::testing::{FakeResponse, FakeServer};
 use paperz_llm::{KeyStore, LlmError, MemoryKeys, MockProvider};
@@ -33,6 +35,21 @@ fn document() -> Document {
                 id: format!("{id}.b2"),
                 text: format!("{text} {}", "filler ".repeat(PART_BYTES / 10)),
                 page: None,
+            },
+            Block::Figure {
+                id: format!("{id}.b3"),
+                caption: None,
+                asset: None,
+                page: None,
+                labels: vec![FigureLabel {
+                    id: format!("{id}.b3.l1"),
+                    text: format!("{heading} encoder"),
+                    kind: LabelKind::Tikz,
+                    bbox: None,
+                    size: None,
+                    rotation: None,
+                    align: None,
+                }],
             },
         ],
     };
@@ -249,6 +266,8 @@ async fn only_the_section_is_read() {
     assert_eq!(requests.len(), 1);
     let sent = requests[0].messages[0].content.as_str();
     assert!(sent.contains("Results\n\nWe use dropout and BLEU."));
+    // Figure labels are read too.
+    assert!(sent.contains("Results encoder"), "{sent}");
     assert!(!sent.contains("Beam search"));
     assert_eq!(f.terms(Some(TermStatus::Pending)).await.len(), 1);
 }

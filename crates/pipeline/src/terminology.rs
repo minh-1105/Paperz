@@ -11,7 +11,7 @@ use paperz_agents::terminology::Terminology;
 use paperz_core::glossary::GlossaryTerm;
 use paperz_core::glossary::storage::{self, ProposeOutcome, StoredTerm, TermStatus};
 use paperz_core::library::Library;
-use paperz_core::schema::{Block, Document, Section};
+use paperz_core::schema::{Document, Section};
 use paperz_llm::LlmProvider;
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -134,11 +134,16 @@ async fn propose_in_parts<P: LlmProvider>(
     Ok(report)
 }
 
-/// The translatable text of `sections`, in order, in parts of whole units.
+/// The translatable text of `sections` (figure labels included), in order, in parts of
+/// whole units.
 fn parts(sections: &[Section]) -> Vec<String> {
     let mut parts: Vec<String> = Vec::new();
     for section in sections {
-        let blocks = section.blocks.iter().filter_map(Block::translatable_text);
+        let blocks = section.blocks.iter().flat_map(|b| {
+            b.translatable_text()
+                .into_iter()
+                .chain(b.labels().iter().map(|l| l.text.as_str()))
+        });
         for text in section.translatable_heading().into_iter().chain(blocks) {
             match parts.last_mut() {
                 Some(part) if part.len() + text.len() + 2 <= PART_BYTES => {
