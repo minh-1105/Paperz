@@ -2,7 +2,9 @@ use paperz_core::checks::CheckIssue;
 use paperz_core::library::{
     self, Library, LibraryError, MachineTranslation, SaveOutcome, UsageRecord,
 };
-use paperz_core::schema::{Block, Document, SCHEMA_VERSION, Section, Source, SourceKind};
+use paperz_core::schema::{
+    Block, Document, FigureLabel, LabelKind, SCHEMA_VERSION, Section, Source, SourceKind,
+};
 use paperz_core::translation::{TranslationMode, TranslationOrigin, TranslationStatus};
 
 const DOC_ID: &str = "sha256:abc";
@@ -114,6 +116,56 @@ async fn documents_roundtrip_through_disk_and_rows() {
             ("s1.b1", "paragraph", 1, Some("One ⟦M1⟧.")),
             ("s1.b2", "equation", 2, None),
             ("s1.b3", "paragraph", 3, Some("Two.")),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn figure_labels_are_rows_after_their_figure() {
+    let (_dir, library) = open().await;
+    let mut doc = document();
+    let label = |n: u32, text: &str| FigureLabel {
+        id: format!("s1.b4.l{n}"),
+        text: text.into(),
+        kind: LabelKind::Tikz,
+        bbox: None,
+        size: None,
+        rotation: None,
+        align: None,
+    };
+    doc.sections[0].blocks.push(Block::Figure {
+        id: "s1.b4".into(),
+        caption: Some("A diagram.".into()),
+        asset: None,
+        page: None,
+        labels: vec![label(1, "Encoder"), label(2, "Decoder")],
+    });
+    library
+        .save_document(&doc)
+        .await
+        .unwrap_or_else(|e| panic!("save: {e}"));
+    let loaded = library
+        .load_document(DOC_ID)
+        .await
+        .unwrap_or_else(|e| panic!("load: {e}"));
+    assert_eq!(loaded, doc);
+    let rows: Vec<(String, String, i64, Option<String>)> = sqlx::query_as(
+        "SELECT block_id, block_type, position, source_text FROM blocks
+         WHERE position >= 4 ORDER BY position",
+    )
+    .fetch_all(library.store().pool())
+    .await
+    .unwrap_or_else(|e| panic!("{e}"));
+    let rows: Vec<(&str, &str, i64, Option<&str>)> = rows
+        .iter()
+        .map(|(id, kind, pos, text)| (id.as_str(), kind.as_str(), *pos, text.as_deref()))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("s1.b4", "figure", 4, Some("A diagram.")),
+            ("s1.b4.l1", "figure_label", 5, Some("Encoder")),
+            ("s1.b4.l2", "figure_label", 6, Some("Decoder")),
         ]
     );
 }

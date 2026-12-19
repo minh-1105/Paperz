@@ -356,6 +356,7 @@ mod tests {
                         caption: Some("A plot.".to_owned()),
                         asset: None,
                         page: Some(2),
+                        labels: Vec::new(),
                     },
                     Block::Paragraph {
                         id: "s1.b3".to_owned(),

@@ -65,7 +65,7 @@ kind: "heading_period"
  * A unit of content. Block IDs are stable (`s{section}.b{block}`); translations,
  * edits and comments attach to them.
  * 
- * Only `paragraph` text and figure/table captions are translated.
+ * Only `paragraph` text, figure/table captions and figure labels are translated.
  * `equation` and `code` blocks are never sent to an LLM.
  * 
  * This interface was referenced by `Api`'s JSON-Schema
@@ -93,6 +93,10 @@ caption?: (string | null)
  */
 asset?: (string | null)
 page?: (number | null)
+/**
+ * Words drawn inside the figure, each translated on its own (schema version 3).
+ */
+labels?: FigureLabel[]
 } | {
 type: "table"
 id: string
@@ -106,6 +110,20 @@ lang?: (string | null)
 text: string
 page?: (number | null)
 })
+/**
+ * How a label is drawn, which decides how its translation is put back.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "LabelKind".
+ */
+export type LabelKind = ("tikz" | "vector" | "raster")
+/**
+ * Where a label's text sits in its box.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "LabelAlign".
+ */
+export type LabelAlign = ("left" | "center" | "right")
 /**
  * Placeholder kind. Each has a fixed ID prefix, see [`PlaceholderKind::prefix`].
  * 
@@ -434,6 +452,56 @@ translation?: (StoredTranslation | null)
  * What [`checks::check`] found in the translation; empty without one.
  */
 checks: CheckIssue[]
+}
+/**
+ * A piece of text drawn inside a figure (an axis label, a legend entry, a box of a
+ * diagram). It is a translation unit like a paragraph; only labels that are words
+ * are kept, so math, numbers, units and code stay in the figure as they are.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "FigureLabel".
+ */
+export interface FigureLabel {
+/**
+ * Stable label ID, see [`label_id`].
+ */
+id: string
+/**
+ * Text with placeholders, as in a paragraph.
+ */
+text: string
+kind: LabelKind
+/**
+ * Where the label sits; set for `vector` and `raster` labels.
+ */
+box?: (LabelBox | null)
+/**
+ * Font size in points.
+ */
+size?: (number | null)
+/**
+ * Rotation in degrees, counter-clockwise (an axis label on the left is 90).
+ */
+rotation?: (number | null)
+align?: (LabelAlign | null)
+}
+/**
+ * A label's box, in points with the origin at the top left of the page. For a figure
+ * region of a PDF paper the page is the paper's; for an included figure file it is the
+ * figure's own page.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "LabelBox".
+ */
+export interface LabelBox {
+/**
+ * Counted from 1.
+ */
+page: number
+x0: number
+top: number
+x1: number
+bottom: number
 }
 /**
  * Original content hidden behind a `⟦<KIND><n>⟧` placeholder.

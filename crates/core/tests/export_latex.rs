@@ -236,6 +236,7 @@ fn figures_get_unique_names_and_missing_ones_a_note() {
         caption: Some("Plot.".into()),
         asset: Some(asset.into()),
         page: None,
+        labels: Vec::new(),
     };
     let d = doc(
         SourceKind::ArxivLatex,
@@ -420,6 +421,7 @@ fn pdf_import_snapshot() {
                     caption: Some("A picture.".into()),
                     asset: Some("p1-fig1.png".into()),
                     page: Some(1),
+                    labels: Vec::new(),
                 },
             ],
         }],

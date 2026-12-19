@@ -94,7 +94,7 @@ The **single source of truth** is the Rust structs in `crates/core/src/schema.rs
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 3,
   "doc_id": "sha256:…",
   "source": { "kind": "arxiv_latex | pdf_basic | pdf_full | jats", "ref": "2401.01234v2" },
   "title": "…",
@@ -107,7 +107,13 @@ The **single source of truth** is the Rust structs in `crates/core/src/schema.rs
       "blocks": [
         { "id": "s1.b1", "type": "paragraph", "text": "We propose ⟦M1⟧ with ⟦C1⟧ …", "page": 1 },
         { "id": "s1.b2", "type": "equation", "latex": "E = mc^2" },
-        { "id": "s1.b3", "type": "figure", "caption": "…", "asset": "fig1.png" },
+        { "id": "s1.b3", "type": "figure", "caption": "…", "asset": "fig1.png",
+          "labels": [
+            { "id": "s1.b3.l1", "text": "Training loss", "kind": "vector",
+              "box": { "page": 1, "x0": 52.1, "top": 80.4, "x1": 60.3, "bottom": 140.8 },
+              "size": 7.5, "rotation": 90.0, "align": "center" },
+            { "id": "s1.b3.l2", "text": "Encoder", "kind": "tikz" }
+          ] },
         { "id": "s1.b4", "type": "table", "markdown": "| … |", "caption": "…" },
         { "id": "s1.b5", "type": "code", "lang": "python", "text": "…" }
       ]
@@ -125,7 +131,8 @@ Conventions:
 - **Block IDs are stable**: of the form `s{section}.b{block}`. Translations, edits and comments all attach to these IDs.
 - **Placeholders** have the form `⟦<KIND><n>⟧`. Prefix by kind: `M` (math), `C` (citation), `R` (ref/label), `U` (URL), `K` (inline code). Only the text outside placeholders is translated.
 - **Formatting pairs** (schema version 2): `⟦F<n>⟧…⟦/F<n>⟧` around text that is translated, kind `format`, value `bold`, `italic` or `underline`; one ID per style in a paper, so a pair may repeat. The LaTeX importer makes them from `\textbf`, `\textit`/`\emph`/`\textsl` and `\underline`/`\uline` when there are words inside (bold math or an empty group is dropped as before); spaces just inside a pair move outside. `placeholder::check` counts opening and closing marks apart (an issue's `id` is `F1` or `/F1`) and, when every mark is there, reports `misnested` for a pair closed out of order or crossing another. Exports write `\textbf{…}`/`\emph{…}`/`\underline{…}` (LaTeX), `<b>`/`<i>`/`<u>` (Markdown, since `**` fails next to a space), and the in-place writer the paper's own command (the first one seen for that style). The reader renders `<strong>`/`<em>`/`<u>`; the editor shows each mark as an atom `⟨B` … `B⟩`. Version 1 documents have no pairs and load unchanged; no migration.
-- Only `paragraph` blocks, plus figure/table `caption`s, are translated. `equation` and `code` blocks never go through the LLM.
+- **Figure labels** (schema version 3): a figure may carry `labels`, the words drawn inside it (axis titles, legend entries, the boxes of a diagram), each a translation unit with its own ID `<figure_id>.l<n>` and placeholders as in a paragraph. Only labels that are words are kept; math, numbers, units and code stay in the figure. `kind` says how the label is drawn and so how its translation goes back: `tikz` (text in the LaTeX source of a drawing, rewritten in the source), `vector` (a text object of an included PDF figure or of a figure region of a PDF paper, set again in the same box) or `raster` (read by OCR from an image). `vector` and `raster` labels have a `box` (page counted from 1, points, origin at the top left; the paper's page for a PDF paper, the figure file's own page for an included figure), and may have `size` (pt), `rotation` (degrees, counter-clockwise) and `align` (`left`, `center`, `right`). In the DB each label is a `blocks` row of type `figure_label` right after its figure (migration 0005); re-imports carry its translation over like any unit. A figure without labels writes no `labels` key, so version 2 documents load unchanged. The figure-label prompt is `translate_figure`: all labels of one figure in one request, with the caption and the citing paragraph as context, one answer per label ID.
+- Only `paragraph` blocks, plus figure/table `caption`s and figure `labels`, are translated. `equation` and `code` blocks never go through the LLM.
 - Changing the schema requires bumping `schema_version`, regenerating the JSON Schema, and a migration for stored data.
 
 ---

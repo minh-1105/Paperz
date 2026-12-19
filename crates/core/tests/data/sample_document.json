@@ -1,5 +1,5 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "doc_id": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
   "source": { "kind": "arxiv_latex", "ref": "2401.01234v2" },
   "title": "A Sample Paper",
@@ -12,7 +12,24 @@
       "blocks": [
         { "id": "s1.b1", "type": "paragraph", "text": "We ⟦F1⟧propose⟦/F1⟧ ⟦M1⟧ with ⟦C1⟧ for this task.", "page": 1 },
         { "id": "s1.b2", "type": "equation", "latex": "E = mc^2" },
-        { "id": "s1.b3", "type": "figure", "caption": "Overview of the method.", "asset": "fig1.png" },
+        {
+          "id": "s1.b3",
+          "type": "figure",
+          "caption": "Overview of the method.",
+          "asset": "fig1.png",
+          "labels": [
+            {
+              "id": "s1.b3.l1",
+              "text": "Training loss",
+              "kind": "vector",
+              "box": { "page": 1, "x0": 10.5, "top": 20.0, "x1": 18.25, "bottom": 96.0 },
+              "size": 7.5,
+              "rotation": 90.0,
+              "align": "center"
+            },
+            { "id": "s1.b3.l2", "text": "Encoder of ⟦M1⟧", "kind": "tikz" }
+          ]
+        },
         { "id": "s1.b4", "type": "table", "markdown": "| a | b |\n|---|---|\n| 1 | 2 |" },
         { "id": "s1.b5", "type": "code", "lang": "python", "text": "print('hi')" }
       ]

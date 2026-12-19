@@ -714,6 +714,13 @@
               ],
               "format": "uint32",
               "minimum": 0
+            },
+            "labels": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/FigureLabel"
+              },
+              "description": "Words drawn inside the figure, each translated on its own (schema version 3)."
             }
           },
           "required": [
@@ -790,7 +797,130 @@
           ]
         }
       ],
-      "description": "A unit of content. Block IDs are stable (`s{section}.b{block}`); translations,\nedits and comments attach to them.\n\nOnly `paragraph` text and figure/table captions are translated.\n`equation` and `code` blocks are never sent to an LLM."
+      "description": "A unit of content. Block IDs are stable (`s{section}.b{block}`); translations,\nedits and comments attach to them.\n\nOnly `paragraph` text, figure/table captions and figure labels are translated.\n`equation` and `code` blocks are never sent to an LLM."
+    },
+    "FigureLabel": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Stable label ID, see [`label_id`]."
+        },
+        "text": {
+          "type": "string",
+          "description": "Text with placeholders, as in a paragraph."
+        },
+        "kind": {
+          "$ref": "#/$defs/LabelKind"
+        },
+        "box": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LabelBox"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where the label sits; set for `vector` and `raster` labels."
+        },
+        "size": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "description": "Font size in points."
+        },
+        "rotation": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double",
+          "description": "Rotation in degrees, counter-clockwise (an axis label on the left is 90)."
+        },
+        "align": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LabelAlign"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "text",
+        "kind"
+      ],
+      "description": "A piece of text drawn inside a figure (an axis label, a legend entry, a box of a\ndiagram). It is a translation unit like a paragraph; only labels that are words\nare kept, so math, numbers, units and code stay in the figure as they are."
+    },
+    "LabelKind": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "tikz",
+          "description": "Text in the LaTeX source of a drawing (TikZ, pgfplots, `picture`…); the\ntranslation is written back into the source."
+        },
+        {
+          "type": "string",
+          "const": "vector",
+          "description": "A text object of a vector figure (an included PDF, or a figure region of a PDF\npaper); the translation is set in the same box."
+        },
+        {
+          "type": "string",
+          "const": "raster",
+          "description": "Text read by OCR from a raster image."
+        }
+      ],
+      "description": "How a label is drawn, which decides how its translation is put back."
+    },
+    "LabelBox": {
+      "type": "object",
+      "properties": {
+        "page": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "description": "Counted from 1."
+        },
+        "x0": {
+          "type": "number",
+          "format": "double"
+        },
+        "top": {
+          "type": "number",
+          "format": "double"
+        },
+        "x1": {
+          "type": "number",
+          "format": "double"
+        },
+        "bottom": {
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "page",
+        "x0",
+        "top",
+        "x1",
+        "bottom"
+      ],
+      "description": "A label's box, in points with the origin at the top left of the page. For a figure\nregion of a PDF paper the page is the paper's; for an included figure file it is the\nfigure's own page."
+    },
+    "LabelAlign": {
+      "type": "string",
+      "enum": [
+        "left",
+        "center",
+        "right"
+      ],
+      "description": "Where a label's text sits in its box."
     },
     "Placeholder": {
       "type": "object",

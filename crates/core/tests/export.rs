@@ -123,6 +123,7 @@ fn small() -> Document {
                         caption: Some("Plot of ⟦M1⟧.".into()),
                         asset: Some("fig/a b.png".into()),
                         page: None,
+                        labels: Vec::new(),
                     },
                     Block::Table {
                         id: "s2.b5".into(),

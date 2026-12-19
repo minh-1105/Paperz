@@ -417,6 +417,7 @@ impl Builder {
                     caption: None,
                     asset,
                     page: None,
+                    labels: Vec::new(),
                 });
             }
             "alternatives" => {
@@ -589,6 +590,7 @@ impl Builder {
             caption,
             asset,
             page: None,
+            labels: Vec::new(),
         });
     }
 
@@ -624,6 +626,7 @@ impl Builder {
                     caption,
                     asset,
                     page: None,
+                    labels: Vec::new(),
                 });
             }
         }

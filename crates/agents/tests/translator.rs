@@ -142,6 +142,7 @@ async fn captions_are_translated() {
         caption: Some("Attention weights.".into()),
         asset: None,
         page: None,
+        labels: Vec::new(),
     };
     let mock = MockProvider::with_texts([r#"{"translation": "Trọng số chú ý."}"#]);
     let ctx = Ctx::new();
@@ -307,6 +308,7 @@ async fn equation_and_code_blocks_are_never_sent() {
             caption: None,
             asset: None,
             page: None,
+            labels: Vec::new(),
         },
     ];
     for block in &blocks {

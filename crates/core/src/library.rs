@@ -498,11 +498,18 @@ async fn write_rows(
         let heading = section
             .translatable_heading()
             .map(|text| (section.heading_id(), "heading", Some(text)));
-        let blocks = section
-            .blocks
-            .iter()
-            .map(|b| (b.id().to_owned(), block_type(b), b.translatable_text()));
-        for (block_id, kind, text) in heading.into_iter().chain(blocks) {
+        // A figure's labels follow it, as units of their own.
+        let blocks = section.blocks.iter().flat_map(|b| {
+            let labels = b
+                .labels()
+                .iter()
+                .map(|l| (l.id.clone(), "figure_label", Some(l.text.as_str())));
+            std::iter::once((b.id().to_owned(), block_type(b), b.translatable_text())).chain(labels)
+        });
+        // Collected first: a lazy iterator held across the awaits below makes the future
+        // lose `Send` for callers (higher-ranked closure lifetimes).
+        let units: Vec<_> = heading.into_iter().chain(blocks).collect();
+        for (block_id, kind, text) in units {
             sqlx::query(
                 "INSERT INTO blocks (doc_id, block_id, section_id, position, block_type, source_text)
                  VALUES (?, ?, ?, ?, ?, ?)

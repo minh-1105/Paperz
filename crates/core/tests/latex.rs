@@ -297,6 +297,7 @@ fn figure_with_caption_and_asset() {
             caption: Some("Cost of ⟦M1⟧.".into()),
             asset: Some("img/a.png".into()),
             page: None,
+            labels: Vec::new(),
         }
     );
 }

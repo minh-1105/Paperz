@@ -1,5 +1,6 @@
 use paperz_core::schema::{
-    Block, Document, PlaceholderKind, SCHEMA_VERSION, SourceKind, document_json_schema,
+    Block, Document, LabelAlign, LabelKind, PlaceholderKind, SCHEMA_VERSION, SourceKind,
+    document_json_schema, label_id,
 };
 
 const SAMPLE: &str = include_str!("data/sample_document.json");
@@ -48,6 +49,35 @@ fn equation_and_code_are_never_translatable() {
             }
         }
     }
+}
+
+#[test]
+fn figure_labels_parse_with_their_box() {
+    let doc = sample();
+    let figure = &doc.sections[0].blocks[2];
+    let labels = figure.labels();
+    assert_eq!(labels.len(), 2);
+    assert_eq!(labels[0].id, label_id(figure.id(), 1));
+    assert_eq!(labels[0].kind, LabelKind::Vector);
+    assert_eq!(labels[0].align, Some(LabelAlign::Center));
+    assert_eq!(labels[0].rotation, Some(90.0));
+    assert_eq!(labels[0].bbox.as_ref().map(|b| b.page), Some(1));
+    assert_eq!(labels[1].kind, LabelKind::Tikz);
+    assert!(labels[1].bbox.is_none());
+    // Other blocks have none, and a figure without labels writes no `labels` key.
+    assert!(doc.sections[0].blocks[0].labels().is_empty());
+    let bare: Block = serde_json::from_str(r#"{"id": "s1.b9", "type": "figure"}"#)
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert!(bare.labels().is_empty());
+    let json = serde_json::to_string(&bare).unwrap_or_else(|e| panic!("{e}"));
+    assert!(!json.contains("labels"), "{json}");
+}
+
+#[test]
+fn schema_version_2_documents_still_load() {
+    let old = SAMPLE.replace("\"schema_version\": 3", "\"schema_version\": 2");
+    let doc: Document = serde_json::from_str(&old).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(doc.schema_version, 2);
 }
 
 #[test]

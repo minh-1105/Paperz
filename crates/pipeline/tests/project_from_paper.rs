@@ -47,6 +47,7 @@ fn document(figure: &str) -> Document {
                     caption: Some("A plot.".into()),
                     asset: Some(figure.into()),
                     page: None,
+                    labels: Vec::new(),
                 },
             ],
         }],

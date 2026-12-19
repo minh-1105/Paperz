@@ -8,10 +8,12 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 PlaceholderKind = Literal["math_inline", "citation", "ref", "url", "code_inline", "format"]
 SourceKind = Literal["arxiv_latex", "pdf_basic", "pdf_full", "jats"]
+LabelKind = Literal["tikz", "vector", "raster"]
+LabelAlign = Literal["left", "center", "right"]
 
 
 class Model(BaseModel):
@@ -37,12 +39,35 @@ class Equation(Model):
     page: int | None = Field(default=None, ge=0)
 
 
+class LabelBox(Model):
+    """A label's box in points, origin at the top left of the page (counted from 1)."""
+
+    page: int = Field(ge=0)
+    x0: float
+    top: float
+    x1: float
+    bottom: float
+
+
+class FigureLabel(Model):
+    """Words drawn inside a figure, translated as a unit of their own."""
+
+    id: str
+    text: str
+    kind: LabelKind
+    box: LabelBox | None = None
+    size: float | None = None
+    rotation: float | None = None
+    align: LabelAlign | None = None
+
+
 class Figure(Model):
     type: Literal["figure"] = "figure"
     id: str
     caption: str | None = None
     asset: str | None = None
     page: int | None = Field(default=None, ge=0)
+    labels: list[FigureLabel] = []
 
 
 class Table(Model):

@@ -42,7 +42,7 @@ pub const PARSER_NAME: &str = "latex";
 ///
 /// Bump it in any change that alters the Document or the warnings produced for
 /// the same source, so cached results of the old parser are not reused.
-pub const PARSER_VERSION: &str = "4";
+pub const PARSER_VERSION: &str = "5";
 
 /// Identity of the document being imported.
 #[derive(Debug, Clone)]
@@ -653,6 +653,7 @@ impl Builder<'_> {
                 caption,
                 asset,
                 page: None,
+                labels: Vec::new(),
             });
         }
     }

@@ -12,7 +12,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// Current version of the Document schema.
-pub const SCHEMA_VERSION: u32 = 2;
+pub const SCHEMA_VERSION: u32 = 3;
 
 /// A parsed paper, normalized from any source (arXiv LaTeX or PDF).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -86,7 +86,7 @@ pub fn heading_id(section_id: &str) -> String {
 /// A unit of content. Block IDs are stable (`s{section}.b{block}`); translations,
 /// edits and comments attach to them.
 ///
-/// Only `paragraph` text and figure/table captions are translated.
+/// Only `paragraph` text, figure/table captions and figure labels are translated.
 /// `equation` and `code` blocks are never sent to an LLM.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -113,6 +113,9 @@ pub enum Block {
         asset: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         page: Option<u32>,
+        /// Words drawn inside the figure, each translated on its own (schema version 3).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        labels: Vec<FigureLabel>,
     },
     Table {
         id: String,
@@ -153,6 +156,79 @@ impl Block {
             Block::Equation { .. } | Block::Code { .. } => None,
         }
     }
+
+    /// The labels drawn inside a figure; empty for every other block.
+    pub fn labels(&self) -> &[FigureLabel] {
+        match self {
+            Block::Figure { labels, .. } => labels,
+            _ => &[],
+        }
+    }
+}
+
+/// The ID of label `n` (counted from 1) of the figure `figure_id`: `<figure_id>.l<n>`
+/// (for example `s2.b4.l1`). It cannot clash with block or heading IDs.
+pub fn label_id(figure_id: &str, n: usize) -> String {
+    format!("{figure_id}.l{n}")
+}
+
+/// A piece of text drawn inside a figure (an axis label, a legend entry, a box of a
+/// diagram). It is a translation unit like a paragraph; only labels that are words
+/// are kept, so math, numbers, units and code stay in the figure as they are.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct FigureLabel {
+    /// Stable label ID, see [`label_id`].
+    pub id: String,
+    /// Text with placeholders, as in a paragraph.
+    pub text: String,
+    pub kind: LabelKind,
+    /// Where the label sits; set for `vector` and `raster` labels.
+    #[serde(rename = "box", default, skip_serializing_if = "Option::is_none")]
+    pub bbox: Option<LabelBox>,
+    /// Font size in points.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<f64>,
+    /// Rotation in degrees, counter-clockwise (an axis label on the left is 90).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rotation: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub align: Option<LabelAlign>,
+}
+
+/// How a label is drawn, which decides how its translation is put back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LabelKind {
+    /// Text in the LaTeX source of a drawing (TikZ, pgfplots, `picture`…); the
+    /// translation is written back into the source.
+    Tikz,
+    /// A text object of a vector figure (an included PDF, or a figure region of a PDF
+    /// paper); the translation is set in the same box.
+    Vector,
+    /// Text read by OCR from a raster image.
+    Raster,
+}
+
+/// A label's box, in points with the origin at the top left of the page. For a figure
+/// region of a PDF paper the page is the paper's; for an included figure file it is the
+/// figure's own page.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct LabelBox {
+    /// Counted from 1.
+    pub page: u32,
+    pub x0: f64,
+    pub top: f64,
+    pub x1: f64,
+    pub bottom: f64,
+}
+
+/// Where a label's text sits in its box.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LabelAlign {
+    Left,
+    Center,
+    Right,
 }
 
 /// Original content hidden behind a `⟦<KIND><n>⟧` placeholder.

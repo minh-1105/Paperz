@@ -144,10 +144,11 @@ fn units(doc: &Document) -> impl Iterator<Item = (String, &str)> {
         let heading = section
             .translatable_heading()
             .map(|text| (section.heading_id(), text));
-        let blocks = section
-            .blocks
-            .iter()
-            .filter_map(|b| Some((b.id().to_owned(), b.translatable_text()?)));
+        let blocks = section.blocks.iter().flat_map(|b| {
+            let own = b.translatable_text().map(|text| (b.id().to_owned(), text));
+            let labels = b.labels().iter().map(|l| (l.id.clone(), l.text.as_str()));
+            own.into_iter().chain(labels)
+        });
         heading.into_iter().chain(blocks)
     })
 }
