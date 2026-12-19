@@ -627,3 +627,13 @@ async fn a_section_view_carries_the_checks() {
         }]
     );
 }
+
+/// Callers such as the MCP server's tools need `Send` futures. A lazy iterator with
+/// nested closures held across an `.await` loses it (higher-ranked lifetimes), and the
+/// error would otherwise only show up when building `mcp-server`.
+#[allow(dead_code)]
+fn library_futures_are_send(library: &Library, doc: &Document) {
+    fn assert_send<T: Send>(_: T) {}
+    assert_send(library.save_document(doc));
+    assert_send(library.load_document(DOC_ID));
+}
