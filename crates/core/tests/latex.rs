@@ -4,7 +4,7 @@ use paperz_core::latex::{
     DirSource, LatexError, LatexImport, LatexMeta, LatexWarning, parse_project, parse_str,
 };
 use paperz_core::placeholder::{restore, tokens};
-use paperz_core::schema::{Block, Document, PlaceholderKind};
+use paperz_core::schema::{Block, Document, LabelKind, PlaceholderKind};
 
 fn meta() -> LatexMeta {
     LatexMeta {
@@ -70,14 +70,30 @@ fn real_paper_snapshot() {
 }
 
 #[test]
+fn drawings_fixture_snapshot() {
+    let import = fixture_project("synthetic-drawings");
+    insta::assert_json_snapshot!("synthetic_drawings_document", import.document);
+    insta::assert_json_snapshot!("synthetic_drawings_warnings", import.warnings);
+}
+
+#[test]
 fn fixture_placeholders_are_consistent() {
     let doc = fixture().document;
     let mut used = BTreeSet::new();
-    let texts = doc.sections.iter().map(|s| s.heading.clone()).chain(
-        blocks(&doc)
-            .into_iter()
-            .filter_map(|b| b.translatable_text().map(str::to_owned)),
-    );
+    let texts = doc
+        .sections
+        .iter()
+        .map(|s| s.heading.clone())
+        .chain(
+            blocks(&doc)
+                .into_iter()
+                .filter_map(|b| b.translatable_text().map(str::to_owned)),
+        )
+        .chain(
+            blocks(&doc)
+                .into_iter()
+                .flat_map(|b| b.labels().iter().map(|l| l.text.clone())),
+        );
     for text in texts {
         for id in tokens(&text) {
             used.insert(id.to_string());
@@ -805,11 +821,142 @@ fn drawings_are_reported_and_their_source_is_not_text() {
         "\\end{tikzpicture}\\caption{Plot.}\\end{figure}",
     ));
     assert_eq!(paragraphs(&import.document), ["Before.", "After."]);
-    assert_eq!(figures(&import.document), [figure(Some("Plot."), None)]);
+    // The loose drawing has words, so it is a figure of its own with one label.
+    assert_eq!(
+        figures(&import.document),
+        [figure(None, None), figure(Some("Plot."), None)]
+    );
+    assert_eq!(
+        label_texts(&import.document),
+        [vec!["Leaked label"], vec![]]
+    );
     assert!(
         import
             .warnings
             .contains(&LatexWarning::DrawingsSkipped { count: 2 })
+    );
+}
+
+/// The label texts of each figure, in order.
+fn label_texts(doc: &Document) -> Vec<Vec<&str>> {
+    blocks(doc)
+        .into_iter()
+        .filter(|b| matches!(b, Block::Figure { .. }))
+        .map(|b| b.labels().iter().map(|l| l.text.as_str()).collect())
+        .collect()
+}
+
+#[test]
+fn drawing_words_become_labels_of_their_figure() {
+    let doc = parse(concat!(
+        "\\section{S}\\begin{figure}\\centering\\begin{tikzpicture}\n",
+        "\\node[draw] (e) {Encoder}; \\node[right=of e] (d) {\\textbf{Decoder}};\n",
+        "\\draw[->] (e) -- node[above] {state $h_t$} (d);\n",
+        "\\node at (0,-1) {$x$}; \\node {0.5}; \\node {ReLU};\n",
+        "\\end{tikzpicture}\\caption{Model.}\\end{figure}",
+    ))
+    .document;
+    assert_eq!(figures(&doc), [figure(Some("Model."), None)]);
+    let labels = blocks(&doc)[0].labels();
+    let ids: Vec<&str> = labels.iter().map(|l| l.id.as_str()).collect();
+    assert_eq!(ids, ["s1.b1.l1", "s1.b1.l2", "s1.b1.l3"]);
+    assert!(
+        labels
+            .iter()
+            .all(|l| l.kind == LabelKind::Tikz && l.bbox.is_none())
+    );
+    assert_eq!(labels[0].text, "Encoder");
+    // Formatting and math become placeholders, as in paragraphs.
+    let state = &labels[2].text;
+    assert!(state.starts_with("state ⟦"), "{state}");
+    let math: Vec<String> = tokens(state).iter().map(ToString::to_string).collect();
+    assert_eq!(math.len(), 1);
+    assert_eq!(value(&doc, &math[0]), "h_t");
+    assert!(!tokens(&labels[1].text).is_empty());
+}
+
+#[test]
+fn labels_that_are_not_words_leave_no_placeholders() {
+    let doc = parse(concat!(
+        "\\begin{figure}\\begin{tikzpicture}\\node {$x_t$}; \\node {\\cite{a}};",
+        "\\node {\\weird{10}};\\end{tikzpicture}\\caption{Plot.}\\end{figure}",
+    ));
+    assert_eq!(label_texts(&doc.document), [Vec::<&str>::new()]);
+    assert!(doc.document.placeholders.is_empty());
+    assert!(
+        !doc.warnings
+            .iter()
+            .any(|w| matches!(w, LatexWarning::UnknownCommands { .. }))
+    );
+}
+
+#[test]
+fn pgfplots_axis_texts_and_legends_are_labels() {
+    let doc = parse(concat!(
+        "\\begin{figure}\\begin{tikzpicture}\\begin{axis}[title={Training loss},",
+        " xlabel=Epoch, ylabel={Loss (\\%)}, legend entries={Ours, Baseline}]\n",
+        "\\addplot {x}; \\addlegendentry{Fine-tuned model}\n\\end{axis}\\end{tikzpicture}",
+        "\\caption{Curves.}\\end{figure}",
+    ))
+    .document;
+    assert_eq!(
+        label_texts(&doc),
+        [vec![
+            "Training loss",
+            "Epoch",
+            "Loss (%)",
+            "Ours",
+            "Baseline",
+            "Fine-tuned model"
+        ]]
+    );
+}
+
+#[test]
+fn drawn_subfigures_carry_their_own_labels() {
+    let doc = parse(concat!(
+        "\\begin{figure}",
+        "\\begin{subfigure}{3cm}\\begin{tikzpicture}\\node {Input};\\end{tikzpicture}",
+        "\\caption{Left.}\\end{subfigure}",
+        "\\subfloat[Right]{\\includegraphics{b.png}}",
+        "\\begin{tikzpicture}\\node {Output};\\end{tikzpicture}",
+        "\\caption{Both.}\\end{figure}",
+    ))
+    .document;
+    assert_eq!(
+        figures(&doc),
+        [
+            figure(Some("(a) Left."), None),
+            figure(Some("(b) Right"), Some("b.png")),
+            figure(Some("Both."), None),
+        ]
+    );
+    assert_eq!(label_texts(&doc), [vec!["Input"], vec![], vec!["Output"]]);
+}
+
+#[test]
+fn a_drawing_without_words_beside_an_image_adds_no_block() {
+    let doc = parse(concat!(
+        "\\begin{figure}\\includegraphics{a.png}",
+        "\\begin{tikzpicture}\\node {$x$};\\draw (0,0) -- (1,1);\\end{tikzpicture}",
+        "\\caption{One.}\\end{figure}",
+    ))
+    .document;
+    assert_eq!(figures(&doc), [figure(Some("One."), Some("a.png"))]);
+}
+
+#[test]
+fn picture_and_forest_texts_are_labels() {
+    let doc = parse(concat!(
+        "\\begin{figure}\\begin{picture}(10,10)\\put(0,0){\\makebox(0,0){Light source}}",
+        "\\put(5,5){\\line(1,0){3}}\\end{picture}",
+        "\\begin{forest}[Sentence [Noun phrase] [VP]]\\end{forest}",
+        "\\caption{Trees.}\\end{figure}",
+    ))
+    .document;
+    assert_eq!(
+        label_texts(&doc),
+        [vec!["Light source"], vec!["Sentence", "Noun phrase"]]
     );
 }
 

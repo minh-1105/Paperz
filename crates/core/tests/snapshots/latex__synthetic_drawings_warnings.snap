@@ -1,0 +1,10 @@
+---
+source: crates/core/tests/latex.rs
+expression: import.warnings
+---
+[
+  {
+    "kind": "drawings_skipped",
+    "count": 5
+  }
+]

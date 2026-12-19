@@ -1,0 +1,199 @@
+---
+source: crates/core/tests/latex.rs
+expression: import.document
+---
+{
+  "schema_version": 3,
+  "doc_id": "sha256:test",
+  "source": {
+    "kind": "arxiv_latex",
+    "ref": "0000.00000"
+  },
+  "title": "Figures Drawn in the Source",
+  "authors": [
+    "Test Author"
+  ],
+  "sections": [
+    {
+      "id": "s1",
+      "heading": "Model",
+      "level": 1,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s1.b1",
+          "text": "The model in Figure ⟦R1⟧ reads the input once and writes the output once."
+        },
+        {
+          "type": "figure",
+          "id": "s1.b2",
+          "caption": "The encoder and the decoder.",
+          "labels": [
+            {
+              "id": "s1.b2.l1",
+              "text": "Encoder",
+              "kind": "tikz"
+            },
+            {
+              "id": "s1.b2.l2",
+              "text": "⟦F1⟧Decoder⟦/F1⟧",
+              "kind": "tikz"
+            },
+            {
+              "id": "s1.b2.l3",
+              "text": "Input tokens",
+              "kind": "tikz"
+            },
+            {
+              "id": "s1.b2.l4",
+              "text": "hidden state ⟦M1⟧",
+              "kind": "tikz"
+            },
+            {
+              "id": "s1.b2.l5",
+              "text": "Output",
+              "kind": "tikz"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "s2",
+      "heading": "Results",
+      "level": 1,
+      "blocks": [
+        {
+          "type": "paragraph",
+          "id": "s2.b1",
+          "text": "Training converges within ten epochs (Figure ⟦R2⟧)."
+        },
+        {
+          "type": "figure",
+          "id": "s2.b2",
+          "caption": "Loss during training.",
+          "labels": [
+            {
+              "id": "s2.b2.l1",
+              "text": "Training loss",
+              "kind": "tikz"
+            },
+            {
+              "id": "s2.b2.l2",
+              "text": "Epoch",
+              "kind": "tikz"
+            },
+            {
+              "id": "s2.b2.l3",
+              "text": "Loss (%)",
+              "kind": "tikz"
+            },
+            {
+              "id": "s2.b2.l4",
+              "text": "start",
+              "kind": "tikz"
+            },
+            {
+              "id": "s2.b2.l5",
+              "text": "middle",
+              "kind": "tikz"
+            },
+            {
+              "id": "s2.b2.l6",
+              "text": "end",
+              "kind": "tikz"
+            },
+            {
+              "id": "s2.b2.l7",
+              "text": "Our method",
+              "kind": "tikz"
+            },
+            {
+              "id": "s2.b2.l8",
+              "text": "Baseline",
+              "kind": "tikz"
+            }
+          ]
+        },
+        {
+          "type": "figure",
+          "id": "s2.b3",
+          "labels": [
+            {
+              "id": "s2.b3.l1",
+              "text": "Sentence",
+              "kind": "tikz"
+            },
+            {
+              "id": "s2.b3.l2",
+              "text": "Noun phrase",
+              "kind": "tikz"
+            },
+            {
+              "id": "s2.b3.l3",
+              "text": "The cat",
+              "kind": "tikz"
+            },
+            {
+              "id": "s2.b3.l4",
+              "text": "Verb phrase",
+              "kind": "tikz"
+            },
+            {
+              "id": "s2.b3.l5",
+              "text": "sleeps",
+              "kind": "tikz"
+            }
+          ]
+        },
+        {
+          "type": "figure",
+          "id": "s2.b4",
+          "caption": "A parse tree and a picture.",
+          "labels": [
+            {
+              "id": "s2.b4.l1",
+              "text": "Light source",
+              "kind": "tikz"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "id": "s2.b5",
+          "text": "A drawing outside any figure:"
+        },
+        {
+          "type": "figure",
+          "id": "s2.b6",
+          "labels": [
+            {
+              "id": "s2.b6.l1",
+              "text": "Standalone box",
+              "kind": "tikz"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "placeholders": {
+    "F1": {
+      "kind": "format",
+      "value": "bold"
+    },
+    "M1": {
+      "kind": "math_inline",
+      "value": "h_t"
+    },
+    "R1": {
+      "kind": "ref",
+      "value": "\\ref{fig:model}"
+    },
+    "R2": {
+      "kind": "ref",
+      "value": "\\ref{fig:loss}"
+    }
+  },
+  "references": []
+}

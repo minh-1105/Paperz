@@ -13,6 +13,7 @@
 //!
 //! Anything that cannot be handled is reported as a [`LatexWarning`], never silently lost.
 
+mod drawing;
 mod files;
 mod inline;
 pub(crate) use inline::tidy;
@@ -33,7 +34,10 @@ use self::scan::{
     skip_optionals, skip_star, split_top,
 };
 use crate::placeholder::PlaceholderAllocator;
-use crate::schema::{Block, Document, Reference, SCHEMA_VERSION, Section, Source, SourceKind};
+use crate::schema::{
+    Block, Document, FigureLabel, LabelKind, Reference, SCHEMA_VERSION, Section, Source,
+    SourceKind, label_id,
+};
 
 /// Name of this parser in `parse_cache`.
 pub const PARSER_NAME: &str = "latex";
@@ -42,7 +46,7 @@ pub const PARSER_NAME: &str = "latex";
 ///
 /// Bump it in any change that alters the Document or the warnings produced for
 /// the same source, so cached results of the old parser are not reused.
-pub const PARSER_VERSION: &str = "5";
+pub const PARSER_VERSION: &str = "6";
 
 /// Identity of the document being imported.
 #[derive(Debug, Clone)]
@@ -576,7 +580,20 @@ impl Builder<'_> {
                 });
             }
             b if CODE.contains(&b) => self.code(base, inner),
-            b if DRAWINGS.contains(&b) => self.drawings += 1,
+            b if DRAWINGS.contains(&b) => {
+                self.drawings += 1;
+                // A drawing outside a figure becomes a figure of its own if it has words.
+                let texts = self.drawing_labels(base, inner);
+                if !texts.is_empty() {
+                    self.push_block(|id| Block::Figure {
+                        labels: figure_labels(&id, texts),
+                        id,
+                        caption: None,
+                        asset: None,
+                        page: None,
+                    });
+                }
+            }
             b if LISTS.contains(&b) => self.list(base, inner),
             "thebibliography" => self.bibliography(inner),
             "comment" => {}
@@ -613,13 +630,18 @@ impl Builder<'_> {
     /// `(a)`, `(b)`… A sub-figure without an image, such as a drawing, becomes a
     /// block with only its caption. The figure's caption goes on the last image if it has no
     /// caption yet, otherwise on an extra block without an asset.
+    ///
+    /// The words of a drawing (see [`drawing`]) become the labels of its sub-figure's last
+    /// block; a drawing outside any sub-figure is a unit of its own, kept only when it has
+    /// labels.
     fn figure(&mut self, inner: &str) {
         self.drawings += count_drawings(inner);
         let parts = figure_parts(inner);
         let main = self.caption(&parts.rest);
-        let mut figures: Vec<(Option<String>, Option<String>)> = Vec::new();
+        let mut figures: Vec<(Option<String>, Option<String>, Vec<String>)> = Vec::new();
         let mut letter = b'a';
         for unit in parts.units {
+            let labels = self.labels_in(&unit.body);
             let caption = unit.caption.and_then(|raw| {
                 let text = self.text(&raw).text;
                 (!text.is_empty()).then(|| {
@@ -629,33 +651,71 @@ impl Builder<'_> {
                 })
             });
             if unit.images.is_empty() {
-                figures.push((None, caption));
+                if caption.is_some() || !labels.is_empty() {
+                    figures.push((None, caption, labels));
+                }
                 continue;
             }
             let count = unit.images.len();
+            let mut labels = Some(labels);
             for (index, image) in unit.images.into_iter().enumerate() {
                 let last = index + 1 == count;
                 figures.push((
                     Some(self.graphic(&image)),
                     if last { caption.clone() } else { None },
+                    if last {
+                        labels.take().unwrap_or_default()
+                    } else {
+                        Vec::new()
+                    },
                 ));
             }
         }
         match figures.last_mut() {
-            Some((_, caption @ None)) => *caption = main,
-            Some(_) if main.is_some() => figures.push((None, main)),
+            Some((_, caption @ None, _)) => *caption = main,
+            Some(_) if main.is_some() => figures.push((None, main, Vec::new())),
             Some(_) => {}
-            None => figures.push((None, main)),
+            None => figures.push((None, main, Vec::new())),
         }
-        for (asset, caption) in figures {
+        for (asset, caption, texts) in figures {
             self.push_block(|id| Block::Figure {
+                labels: figure_labels(&id, texts),
                 id,
                 caption,
                 asset,
                 page: None,
-                labels: Vec::new(),
             });
         }
+    }
+
+    /// The labels of every drawing in `s`, converted like paragraphs.
+    fn labels_in(&mut self, s: &str) -> Vec<String> {
+        drawings_in(s)
+            .into_iter()
+            .flat_map(|(env, inner)| self.drawing_labels(env, inner))
+            .collect()
+    }
+
+    /// The labels of one drawing, `inner` being its body: the texts that are words
+    /// ([`drawing::is_words`]), with placeholders.
+    fn drawing_labels(&mut self, env: &str, inner: &str) -> Vec<String> {
+        let mut texts = Vec::new();
+        for (start, end) in drawing::label_spans(env, inner) {
+            let raw = &inner[start..end];
+            // A first pass on its own allocator, so labels that are not words leave no
+            // placeholders (or unknown commands) behind.
+            let mut probe_alloc = PlaceholderAllocator::new();
+            let mut probe_unknown = BTreeSet::new();
+            let probe = Inline::new(Some(&mut probe_alloc), &mut probe_unknown).convert(raw);
+            if !drawing::is_words(&probe.text) {
+                continue;
+            }
+            let text = self.text(raw).text;
+            if !text.is_empty() {
+                texts.push(text);
+            }
+        }
+        texts
     }
 
     /// Finds the file of an `\includegraphics` path, adding the extension LaTeX would.
@@ -828,18 +888,41 @@ fn graphics_dirs(main_path: &str, source: &str) -> Vec<String> {
 
 /// Number of drawing environments in `s`, not counting nested ones.
 fn count_drawings(s: &str) -> usize {
-    let mut count = 0;
+    drawings_in(s).len()
+}
+
+/// The drawing environments in `s` (name and body), not counting nested ones.
+fn drawings_in(s: &str) -> Vec<(&str, &str)> {
+    let mut found = Vec::new();
     let mut pos = 0;
     while let Some((_, after)) = next_command(s, pos, "begin") {
         pos = after;
         let Some(g) = group(s, after) else { continue };
         let name = g.text(s).trim();
         if DRAWINGS.contains(&name.trim_end_matches('*')) {
-            count += 1;
-            pos = env_end(s, g.end, name).map_or(s.len(), |(_, end)| end);
+            let (inner_end, end) = env_end(s, g.end, name).unwrap_or((s.len(), s.len()));
+            found.push((name, &s[g.end..inner_end]));
+            pos = end;
         }
     }
-    count
+    found
+}
+
+/// Labels of the figure `figure_id` from their texts, numbered from 1.
+fn figure_labels(figure_id: &str, texts: Vec<String>) -> Vec<FigureLabel> {
+    texts
+        .into_iter()
+        .enumerate()
+        .map(|(index, text)| FigureLabel {
+            id: label_id(figure_id, index + 1),
+            text,
+            kind: LabelKind::Tikz,
+            bbox: None,
+            size: None,
+            rotation: None,
+            align: None,
+        })
+        .collect()
 }
 
 fn listing_language(options: &str) -> Option<String> {
@@ -896,6 +979,8 @@ struct FigureUnit {
     /// Raw LaTeX of the sub-figure's caption, if it has one.
     caption: Option<String>,
     images: Vec<String>,
+    /// Raw LaTeX of the unit, searched for drawings.
+    body: String,
 }
 
 struct FigureParts {
@@ -922,6 +1007,16 @@ fn figure_parts(s: &str) -> FigureParts {
         let found: Option<(FigureUnit, usize)> = match name {
             "begin" => group(s, after).and_then(|g| {
                 let env = g.text(s).trim();
+                if DRAWINGS.contains(&env.trim_end_matches('*')) {
+                    // A drawing outside any sub-figure: a unit of its own.
+                    let end = env_end(s, g.end, env).map_or(s.len(), |(_, end)| end);
+                    let unit = FigureUnit {
+                        caption: None,
+                        images: Vec::new(),
+                        body: s[at..end].to_owned(),
+                    };
+                    return Some((unit, end));
+                }
                 if !SUB_ENVS.contains(&env) {
                     return None;
                 }
@@ -935,7 +1030,15 @@ fn figure_parts(s: &str) -> FigureParts {
                         && (!images.is_empty() || count_drawings(inner) > 0));
                 is_unit.then(|| {
                     let caption = find_command(inner, "caption");
-                    (FigureUnit { caption, images }, end)
+                    let body = inner.to_owned();
+                    (
+                        FigureUnit {
+                            caption,
+                            images,
+                            body,
+                        },
+                        end,
+                    )
                 })
             }),
             "subfloat" | "subfigure" => {
@@ -945,6 +1048,7 @@ fn figure_parts(s: &str) -> FigureParts {
                     let unit = FigureUnit {
                         caption: caption.filter(|c| !c.trim().is_empty()),
                         images: image_paths(body.text(s)),
+                        body: body.text(s).to_owned(),
                     };
                     (unit, body.end)
                 })
@@ -957,6 +1061,7 @@ fn figure_parts(s: &str) -> FigureParts {
                         let unit = FigureUnit {
                             caption: Some(caption.text(s).to_owned()),
                             images: image_paths(body.text(s)),
+                            body: body.text(s).to_owned(),
                         };
                         (unit, body.end)
                     })
@@ -968,6 +1073,7 @@ fn figure_parts(s: &str) -> FigureParts {
                     let unit = FigureUnit {
                         caption: None,
                         images: vec![g.text(s).trim().to_owned()],
+                        body: String::new(),
                     };
                     (unit, g.end)
                 })
@@ -979,7 +1085,7 @@ fn figure_parts(s: &str) -> FigureParts {
                 rest.push_str(&s[copied..at]);
                 copied = end;
                 pos = end;
-                if !unit.images.is_empty() || unit.caption.is_some() {
+                if !unit.images.is_empty() || unit.caption.is_some() || !unit.body.is_empty() {
                     units.push(unit);
                 }
             }

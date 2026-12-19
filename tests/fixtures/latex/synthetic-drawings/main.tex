@@ -1,0 +1,80 @@
+\documentclass{article}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\usepackage{forest}
+\pgfplotsset{compat=1.17}
+\usetikzlibrary{positioning}
+
+\title{Figures Drawn in the Source}
+\author{Test Author}
+
+\begin{document}
+\maketitle
+
+\section{Model}
+
+The model in Figure~\ref{fig:model} reads the input once and writes the output once.
+
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}[node distance=2cm, every node/.style={font=\small}]
+    \node[draw, rounded corners] (enc) {Encoder};
+    \node[draw, right=of enc] (dec) {\textbf{Decoder}};
+    \node[below=of enc, label=below:Input tokens] (x) {$x_{1:n}$};
+    \draw[->] (x) -- (enc);
+    \draw[->] (enc) -- node[above] {hidden state $h_t$} (dec);
+    \node[right=of dec, pin={[pin distance=4mm]90:Output}] (y) {$\hat{y}$};
+    \draw[->] (dec) -- (y);
+    \node at (0,-3) {ReLU};
+  \end{tikzpicture}
+  \caption{The encoder and the decoder.}
+  \label{fig:model}
+\end{figure}
+
+\section{Results}
+
+Training converges within ten epochs (Figure~\ref{fig:loss}).
+
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[
+        title={Training loss},
+        xlabel=Epoch,
+        ylabel={Loss (\%)},
+        symbolic x coords={start, middle, end},
+        xtick=data,
+        legend entries={Our method, Baseline},
+      ]
+      \addplot coordinates {(start,3) (middle,2) (end,1)};
+      \addplot coordinates {(start,4) (middle,3) (end,2.5)};
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Loss during training.}
+  \label{fig:loss}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \begin{forest}
+    for tree={draw, l sep=4mm}
+    [Sentence [Noun phrase [The cat]] [Verb phrase [sleeps]]]
+  \end{forest}
+  \hfill
+  \setlength{\unitlength}{1mm}
+  \begin{picture}(40,20)
+    \put(0,10){\makebox(0,0)[l]{Light source}}
+    \put(20,10){\vector(1,0){15}}
+    \put(36,10){$\alpha$}
+  \end{picture}
+  \caption{A parse tree and a picture.}
+\end{figure}
+
+A drawing outside any figure:
+\begin{center}
+  \begin{tikzpicture}
+    \node[draw] {Standalone box};
+  \end{tikzpicture}
+\end{center}
+
+\end{document}

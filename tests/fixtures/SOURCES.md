@@ -5,6 +5,7 @@ Every fixture paper must have a license that permits redistribution (e.g. CC-BY)
 | File | Source (URL / arXiv ID) | License |
 |---|---|---|
 | `latex/synthetic-short/` | Synthetic paper written for this repo (not a real publication) | CC0-1.0 |
+| `latex/synthetic-drawings/` | Synthetic paper written for this repo (not a real publication): figures drawn with TikZ, pgfplots, forest and `picture` | CC0-1.0 |
 | `pdf/synthetic-two-column/` | Synthetic paper written for this repo (not a real publication): `main.pdf` is `main.tex` built with pdfLaTeX | CC0-1.0 |
 | `pdf/synthetic-tables/` | Synthetic paper written for this repo (not a real publication): `main.pdf` is `main.tex` built with pdfLaTeX, including `table-drawing.pdf` (from `table-drawing.tex`) | CC0-1.0 |
 | `arxiv/*.xml` | Synthetic arXiv API (Atom) responses written for this repo, modeled on the public API format; the paper they describe is `latex/synthetic-short/` | CC0-1.0 |
