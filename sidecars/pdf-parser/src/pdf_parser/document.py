@@ -17,12 +17,13 @@ import pypdfium2 as pdfium
 
 from . import PARSER, schema
 from .chars import BAD, Page, read_page
+from .figures import free_room, labels, pieces
 from .floats import Float, Footnote, Item, Metrics, markdown, take_floats
 from .headings import CAPTION, KNOWN, NUMBERED, REFERENCES, heading, number_of
 from .inline import Inline, Vocabulary
 from .layout import Line, order_lines, running_lines, split_lines
 from .names import names_in
-from .overlay import Layout, PageSize, UnitLayout, regions
+from .overlay import Drawn, Layout, PageSize, Region, UnitLayout, regions
 
 MAX_PAGES = 500
 PICTURE_SCALE = 200 / 72  # 200 dpi
@@ -74,7 +75,11 @@ def parse(path: Path, assets: Path | None, on_progress: Progress | None = None) 
     try:
         # The same as `paperz_core::cache::hash_fields(&[bytes])`.
         digest = hashlib.sha256(len(data).to_bytes(8, "little") + data).hexdigest()
-        return _Parser(pdf, f"sha256:{digest}", path.name, assets, on_progress).run()
+        parser = _Parser(pdf, f"sha256:{digest}", path.name, assets, on_progress, data)
+        try:
+            return parser.run()
+        finally:
+            parser.close()
     finally:
         pdf.close()
 
@@ -87,8 +92,11 @@ class _Parser:
         name: str,
         assets: Path | None,
         on_progress: Progress | None,
+        data: bytes,
     ) -> None:
         self.pdf = pdf
+        self.data = data
+        self.scratch: pdfium.PdfDocument | None = None
         self.doc_id = doc_id
         self.name = name
         self.assets = assets
@@ -99,6 +107,10 @@ class _Parser:
         self.pictures = Counter[str]()
         self.missing_pictures = 0
         self.units: list[UnitLayout] = []
+
+    def close(self) -> None:
+        if self.scratch is not None:
+            self.scratch.close()
 
     def run(self) -> Parsed:
         flow = self._read()
@@ -355,7 +367,66 @@ class _Parser:
             plain = re.sub(r"[\\{}%#&$_^~]", " ", item.text)
             self._add(schema.Equation(id=block_id, latex=f"\\text{{{plain}}}", page=page))
             return
-        self._add(schema.Figure(id=block_id, caption=caption, asset=asset, page=page))
+        labels = self._figure_labels(block_id, item) if item.kind == "figure" else []
+        self._add(
+            schema.Figure(id=block_id, caption=caption, asset=asset, page=page, labels=labels)
+        )
+
+    def _figure_labels(self, figure_id: str, item: Float) -> list[schema.FigureLabel]:
+        """The words drawn inside the figure, each placed in the layout as a unit."""
+        region = item.picture
+        if region is None:
+            return []
+        page = self.pdf[item.page - 1]
+        try:
+            found = labels(pieces(page), region)
+        finally:
+            page.close()
+        if not found:
+            return []
+        if self.scratch is None:
+            # A second copy: the free-room check takes the text off its page in memory.
+            self.scratch = pdfium.PdfDocument(self.data)
+        rooms = free_room(self.scratch, item.page, region, found)
+        out: list[schema.FigureLabel] = []
+        for n, (label, (before, after)) in enumerate(zip(found, rooms, strict=True), 1):
+            label_id = f"{figure_id}.l{n}"
+            box = label.box
+            out.append(
+                schema.FigureLabel(
+                    id=label_id,
+                    text=label.text,
+                    kind="vector",
+                    box=schema.LabelBox(
+                        page=item.page,
+                        x0=round(box.x0, 2),
+                        top=round(box.top, 2),
+                        x1=round(box.x1, 2),
+                        bottom=round(box.bottom, 2),
+                    ),
+                    size=label.size,
+                    rotation=label.rotation,
+                    align=label.align,
+                )
+            )
+            region_of = Region(
+                page=item.page,
+                x0=round(box.x0, 2),
+                top=round(box.top, 2),
+                x1=round(box.x1, 2),
+                bottom=round(box.bottom, 2),
+                size=label.size,
+                lines=1,
+            )
+            drawn = Drawn(
+                rotation=label.rotation,
+                align=label.align,
+                before=before,
+                after=after,
+                in_form=label.in_form,
+            )
+            self.units.append(UnitLayout(id=label_id, regions=[region_of], drawn=drawn))
+        return out
 
     def _caption(self, lines: list[Line]) -> str | None:
         """The caption without `Figure 1:`, as for papers imported from LaTeX."""

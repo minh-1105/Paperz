@@ -118,7 +118,12 @@ def test_figure_is_cut_out_with_its_labels(parsed: Parsed, assets: Path) -> None
     assert asset == "figure-1.png"
     with Image.open(assets / asset) as image:
         assert image.width > image.height > 100
-    assert "hidden axis label" not in parsed.document.model_dump_json()
+    # The words drawn in it are a label of the figure, not a paragraph.
+    assert [label.text for label in figures[0].labels] == ["hidden axis label"]
+    paragraphs = [
+        b for s in parsed.document.sections for b in s.blocks if not isinstance(b, schema.Figure)
+    ]
+    assert "hidden axis label" not in str(paragraphs)
 
 
 def test_display_equation_is_kept_as_a_picture(parsed: Parsed, assets: Path) -> None:

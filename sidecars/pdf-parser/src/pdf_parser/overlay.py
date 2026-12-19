@@ -10,6 +10,7 @@ Coordinates are in points with the origin at the top left of the visible page, a
 
 from pathlib import Path
 from statistics import median
+from typing import Literal
 
 import pypdfium2 as pdfium
 import pypdfium2.raw as raw
@@ -38,13 +39,29 @@ class Region(schema.Model):
     bold: bool = False
 
 
+class Drawn(schema.Model):
+    """How a figure label (`fig.l1`) is drawn, for writing its translation in its place."""
+
+    rotation: int = 0
+    """Counter-clockwise degrees: 0, 90, 180 or 270."""
+    align: Literal["left", "center"] = "center"
+    before: float = Field(default=0, ge=0)
+    """Free room (points) before the label along its line: no ink, no other label."""
+    after: float = Field(default=0, ge=0)
+    in_form: bool = False
+    """The text is inside an included figure (a form XObject), which `strip` leaves alone:
+    the translation must cover it."""
+
+
 class UnitLayout(schema.Model):
     id: str
-    """A block ID, or a section's heading ID (`s3.h`)."""
+    """A block ID, a section's heading ID (`s3.h`) or a figure label's ID (`b4.l1`)."""
     regions: list[Region]
     label: str | None = None
     """What the page shows before the unit's text but is not part of it: a caption's label
     (`Figure 2:`), a heading's number (`2.1`) or a list item's bullet (`•`)."""
+    drawn: Drawn | None = None
+    """Only for a figure label."""
 
 
 class PageSize(schema.Model):
