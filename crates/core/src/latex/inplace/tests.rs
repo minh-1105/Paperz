@@ -550,3 +550,286 @@ fn a_label_text_is_escaped() {
         out.files["main.tex"]
     );
 }
+
+// ---------- included figure files ----------
+
+const FIGURE_PAPER: &str = "\\documentclass{article}\n\
+\\usepackage{graphicx}\n\
+\\begin{document}\n\
+\\section{Results}\n\
+\\begin{figure}\n\
+\\centering\n\
+\\includegraphics[width=0.8\\linewidth]{figs/loss}\n\
+\\caption{The loss.}\n\
+\\end{figure}\n\
+\\end{document}\n";
+
+/// The paper above, its Document with the labels the PDF parser would read from the
+/// figure file, and their layout.
+fn figure_paper(options: &str) -> (HashMap<String, String>, Document, Layout) {
+    use crate::layout::{Drawn, DrawnAlign, FigureFile, Region, UnitLayout};
+    use crate::schema::{FigureLabel, LabelBox};
+    let main = FIGURE_PAPER.replace("width=0.8\\linewidth", options);
+    let files = project(&[("main.tex", &main), ("figs/loss.pdf", "%PDF-1.5")]);
+    let mut document = doc(&files);
+    let mut layout = Layout::default();
+    for block in document.sections.iter_mut().flat_map(|s| &mut s.blocks) {
+        let Block::Figure {
+            id,
+            asset: Some(asset),
+            labels,
+            ..
+        } = block
+        else {
+            continue;
+        };
+        assert_eq!(asset, "figs/loss.pdf");
+        layout.figures.push(FigureFile {
+            block: id.clone(),
+            asset: asset.clone(),
+            width: 200.0,
+            height: 150.0,
+        });
+        for (n, (text, x0, top, rotation)) in
+            [("Epoch", 90.0, 135.0, 0), ("Loss value", 5.0, 40.0, 90)]
+                .into_iter()
+                .enumerate()
+        {
+            let label_id = crate::schema::label_id(id, n + 1);
+            let (x1, bottom) = if rotation == 0 {
+                (x0 + 25.0, top + 8.0)
+            } else {
+                (x0 + 8.0, top + 45.0)
+            };
+            let region = Region {
+                page: 1,
+                x0,
+                top,
+                x1,
+                bottom,
+                size: 8.0,
+                indent: 0.0,
+                lines: 1,
+                bold: false,
+            };
+            layout.units.push(UnitLayout {
+                id: label_id.clone(),
+                regions: vec![region],
+                label: None,
+                drawn: Some(Drawn {
+                    rotation,
+                    align: DrawnAlign::Center,
+                    before: 40.0,
+                    after: 40.0,
+                    in_form: n == 1,
+                }),
+            });
+            labels.push(FigureLabel {
+                id: label_id,
+                text: text.to_owned(),
+                kind: LabelKind::Vector,
+                bbox: Some(LabelBox {
+                    page: 1,
+                    x0,
+                    top,
+                    x1,
+                    bottom,
+                }),
+                size: Some(8.0),
+                rotation: Some(f64::from(rotation)),
+                align: None,
+            });
+        }
+    }
+    assert_eq!(layout.figures.len(), 1);
+    (files, document, layout)
+}
+
+fn figure_labels(document: &Document) -> Vec<String> {
+    document
+        .sections
+        .iter()
+        .flat_map(|s| &s.blocks)
+        .flat_map(|b| b.labels())
+        .map(|l| l.id.clone())
+        .collect()
+}
+
+#[test]
+fn an_included_figure_becomes_its_stripped_copy_with_the_labels_on_top() {
+    let (files, document, layout) = figure_paper("width=0.8\\linewidth");
+    let ids = figure_labels(&document);
+    let mut translations = BTreeMap::new();
+    translations.insert(ids[0].clone(), tr("Số vòng & bước"));
+    translations.insert(ids[1].clone(), tr("Giá trị mất mát"));
+    let options = InPlaceOptions {
+        figures: layout,
+        ..InPlaceOptions::default()
+    };
+    let out = ok(translate_in_place(
+        &files,
+        "main.tex",
+        &document,
+        &translations,
+        &options,
+    ));
+    let main = &out.files["main.tex"];
+    assert!(!main.contains("\\includegraphics[width"), "{main}");
+    assert!(
+        main.contains(
+            "\\pzfigure{width=0.8\\linewidth}{pz-figures/figs-loss.pdf}{20000}{200.00}{150.00}{%"
+        ),
+        "{main}"
+    );
+    // Centred on the original, turned as it was, the text escaped.
+    assert!(
+        main.contains(
+            "\\put(102.50,11.00){\\makebox(0,0){\\pzflabel{105.00}{8.00}{5.60}{Số vòng \\& bước}}}"
+        ),
+        "{main}"
+    );
+    assert!(
+        main.contains("{\\rotatebox{90}{\\makebox(0,0){\\pzflabel{"),
+        "{main}"
+    );
+    // Only the label inside a form gets a cover, before the labels.
+    assert_eq!(
+        main.matches("\\textcolor{white}{\\rule{").count(),
+        1,
+        "{main}"
+    );
+    assert!(main.find("\\textcolor{white}") < main.find("\\pzflabel{105"));
+    assert!(main.contains("\\newcommand\\pzfigure[6]"), "{main}");
+    assert!(main.find("\\newcommand\\pzfigure") < main.find("\\begin{document}"));
+    // The caption is still a unit of its own.
+    assert!(main.contains("\\caption{The loss.}"), "{main}");
+    assert_eq!(
+        out.figures,
+        vec![FigureStrip {
+            asset: "figs/loss.pdf".into(),
+            stripped: "pz-figures/figs-loss.pdf".into(),
+            regions: layout_regions(&options.figures, &ids),
+        }]
+    );
+    let states: Vec<(Option<String>, UnitState)> = out
+        .units
+        .iter()
+        .filter(|u| u.block_id.as_ref().is_some_and(|id| id.contains(".l")))
+        .map(|u| (u.block_id.clone(), u.state))
+        .collect();
+    assert_eq!(
+        states,
+        vec![
+            (Some(ids[0].clone()), UnitState::Translated),
+            (Some(ids[1].clone()), UnitState::Translated),
+        ]
+    );
+}
+
+fn layout_regions(layout: &Layout, ids: &[String]) -> Vec<crate::layout::Region> {
+    ids.iter()
+        .filter_map(|id| layout.unit(id))
+        .map(|u| u.regions[0].clone())
+        .collect()
+}
+
+#[test]
+fn figure_labels_that_are_skipped_too_long_or_untranslated_stay_on_the_figure() {
+    let (files, document, layout) = figure_paper("width=0.8\\linewidth");
+    let ids = figure_labels(&document);
+    let mut translations = BTreeMap::new();
+    translations.insert(ids[0].clone(), tr(&"rất dài ".repeat(30)));
+    let options = InPlaceOptions {
+        figures: layout.clone(),
+        ..InPlaceOptions::default()
+    };
+    let out = ok(translate_in_place(
+        &files,
+        "main.tex",
+        &document,
+        &translations,
+        &options,
+    ));
+    assert!(
+        !out.files
+            .get("main.tex")
+            .is_some_and(|m| m.contains("\\pzfigure"))
+    );
+    assert!(out.figures.is_empty());
+    let state = |out: &InPlace, id: &str| {
+        out.units
+            .iter()
+            .find(|u| u.block_id.as_deref() == Some(id))
+            .map(|u| u.state)
+    };
+    assert_eq!(state(&out, &ids[0]), Some(UnitState::NoRoom));
+    assert_eq!(state(&out, &ids[1]), Some(UnitState::NoTranslation));
+
+    translations.insert(ids[0].clone(), tr("Số vòng"));
+    translations.insert(ids[1].clone(), tr("Mất mát"));
+    let options = InPlaceOptions {
+        figures: layout,
+        skip: [ids[1].clone()].into_iter().collect(),
+        ..InPlaceOptions::default()
+    };
+    let out = ok(translate_in_place(
+        &files,
+        "main.tex",
+        &document,
+        &translations,
+        &options,
+    ));
+    assert_eq!(state(&out, &ids[1]), Some(UnitState::Skipped));
+    assert_eq!(out.figures.len(), 1);
+    // Only the translated label is taken off the copy.
+    assert_eq!(out.figures[0].regions.len(), 1);
+    assert!(!out.files["main.tex"].contains("Mất mát"));
+}
+
+#[test]
+fn a_turned_or_trimmed_figure_keeps_its_words() {
+    for options in [
+        "angle=90,width=3cm",
+        "trim=1 2 3 4,clip",
+        "width=3cm,height=2cm",
+    ] {
+        let (files, document, layout) = figure_paper(options);
+        let ids = figure_labels(&document);
+        let translations: BTreeMap<_, _> = ids.iter().map(|id| (id.clone(), tr("Chữ"))).collect();
+        let options = InPlaceOptions {
+            figures: layout,
+            ..InPlaceOptions::default()
+        };
+        let out = ok(translate_in_place(
+            &files,
+            "main.tex",
+            &document,
+            &translations,
+            &options,
+        ));
+        assert!(out.figures.is_empty());
+        assert!(
+            !out.files
+                .get("main.tex")
+                .is_some_and(|m| m.contains("\\pzfigure"))
+        );
+    }
+}
+
+#[test]
+fn without_a_figure_layout_the_figure_stays() {
+    let (files, document, _) = figure_paper("width=0.8\\linewidth");
+    let translations: BTreeMap<_, _> = figure_labels(&document)
+        .into_iter()
+        .map(|id| (id, tr("Chữ")))
+        .collect();
+    let out = ok(translate_in_place(
+        &files,
+        "main.tex",
+        &document,
+        &translations,
+        &InPlaceOptions::default(),
+    ));
+    assert!(out.figures.is_empty());
+    assert!(out.units.iter().all(|u| u.state != UnitState::Translated));
+}

@@ -2229,6 +2229,11 @@
           "type": "string",
           "const": "unmatched",
           "description": "No Document unit has this text (the importer read it differently); left as written."
+        },
+        {
+          "type": "string",
+          "const": "no_room",
+          "description": "A figure label whose translation is too long for its place; left as written."
         }
       ],
       "description": "What happened to one unit of the source."

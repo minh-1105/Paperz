@@ -5,6 +5,9 @@
 //!
 //! Coordinates are in points (1/72 inch) with the origin at the top left of the visible
 //! page.
+//!
+//! A paper imported from LaTeX has one too, for the labels of its included PDF figures
+//! ([`FigureFile`]): their regions are on page 1 of the figure's own file.
 
 use std::io;
 use std::path::Path;
@@ -88,15 +91,36 @@ pub struct PageSize {
     pub height: f64,
 }
 
+/// A figure kept in a PDF file of its own (`\includegraphics{plot.pdf}` in a LaTeX paper).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FigureFile {
+    /// The figure block whose labels were read from the file.
+    pub block: String,
+    /// The file, relative to the source's root, as in the block's `asset`.
+    pub asset: String,
+    /// The size of the file's first page, in points.
+    pub width: f64,
+    pub height: f64,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Layout {
+    #[serde(default)]
     pub pages: Vec<PageSize>,
+    #[serde(default)]
     pub units: Vec<UnitLayout>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub figures: Vec<FigureFile>,
 }
 
 impl Layout {
     pub fn unit(&self, id: &str) -> Option<&UnitLayout> {
         self.units.iter().find(|u| u.id == id)
+    }
+
+    /// The figure file read for block `id`.
+    pub fn figure(&self, id: &str) -> Option<&FigureFile> {
+        self.figures.iter().find(|f| f.block == id)
     }
 
     /// Reads `path`; `None` if there is no such file.

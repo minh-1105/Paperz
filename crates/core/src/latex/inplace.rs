@@ -21,6 +21,15 @@
 //! replaces an unbraced option value (`xlabel=Epoch`) is written in braces, so a comma in
 //! it cannot end the value. `symbolic x coords` are also the names `\addplot` uses, so
 //! they are matched but never rewritten.
+//!
+//! An included PDF figure whose words the PDF parser read at import (`vector` labels, with
+//! their places in [`InPlaceOptions::figures`]) is shown as a copy without the translated
+//! words, with the translations set on top ([`figures`]). The copies are listed in
+//! [`InPlace::figures`] for the caller to make.
+
+mod figures;
+
+pub use self::figures::{FIGURE_DIR, FigureStrip, stripped_path};
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -36,12 +45,14 @@ use super::scan::{
 };
 use super::{
     CODE, DISPLAY_FULL, DISPLAY_INNER, DRAWINGS, FIGURES, LISTS, LatexError, TABLES, TABULARS,
-    blank_line, drawing, drawings_in, skip_env_args, split_items,
+    blank_line, drawing, drawings_in, graphics_dirs, resolve_graphic, skip_env_args, split_items,
 };
-use crate::export::latex::escape;
+use crate::export::latex::{escape, placeholder_latex};
+use crate::export::overlay::label_place;
+use crate::layout::Layout;
 use crate::library::StoredTranslation;
 use crate::placeholder::{self, PlaceholderAllocator};
-use crate::schema::{Document, Placeholder};
+use crate::schema::{Block, Document, LabelKind, Placeholder};
 
 const MAX_INCLUDE_DEPTH: usize = 16;
 
@@ -54,6 +65,9 @@ pub struct InPlaceOptions {
     pub before_document: String,
     /// Block IDs to leave in the source language.
     pub skip: BTreeSet<String>,
+    /// The places of the labels of included PDF figures (the paper's `layout.json`); empty
+    /// to leave those figures as they are.
+    pub figures: Layout,
 }
 
 /// What happened to one unit of the source.
@@ -70,6 +84,8 @@ pub enum UnitState {
     Rejected,
     /// No Document unit has this text (the importer read it differently); left as written.
     Unmatched,
+    /// A figure label whose translation is too long for its place; left as written.
+    NoRoom,
 }
 
 /// One unit of the source.
@@ -91,6 +107,9 @@ pub struct InPlace {
     pub files: BTreeMap<String, String>,
     /// Every unit found, in document order (a footnote after the unit holding it).
     pub units: Vec<InPlaceUnit>,
+    /// The copies of included figures without their translated words that the new source
+    /// shows: the caller makes them (`files` refers to them).
+    pub figures: Vec<FigureStrip>,
 }
 
 impl InPlace {
@@ -141,12 +160,18 @@ pub fn translate_in_place(
         .insert(main_path.clone(), (main_raw, main_masked));
     walker.body(&main_path, body_start, body_end);
 
+    let graphics_dirs = graphics_dirs(&main_path, &files::strip_disabled(&whole));
     let mut writer = Writer {
         matcher: Matcher::new(doc),
         translations,
         options,
         macros,
         units: Vec::new(),
+        doc,
+        files,
+        graphics_dirs,
+        figure_blocks: figure_blocks(doc, &options.figures),
+        strips: Vec::new(),
     };
     let mut edits: BTreeMap<String, Vec<(usize, usize, String)>> = BTreeMap::new();
     for unit in &walker.units {
@@ -163,13 +188,18 @@ pub fn translate_in_place(
     {
         main_edits.push((at, at, options.before_class.clone()));
     }
-    if !options.before_document.is_empty() {
-        main_edits.push((begin, begin, options.before_document.clone()));
+    let mut before_document = options.before_document.clone();
+    if !writer.strips.is_empty() {
+        before_document.push_str(figures::FIGURE_PREAMBLE);
+    }
+    if !before_document.is_empty() {
+        main_edits.push((begin, begin, before_document));
     }
 
     let mut out = InPlace {
         files: BTreeMap::new(),
         units: writer.units,
+        figures: writer.strips,
     };
     for (file, mut list) in edits {
         if list.is_empty() {
@@ -217,6 +247,8 @@ enum Kind {
     Label {
         fixed: bool,
     },
+    /// An `\includegraphics` in a figure.
+    Graphic,
 }
 
 /// A unit of a source file: a byte range, and the parts inside it that are not text
@@ -447,6 +479,7 @@ impl Walker<'_> {
                 for (env, a, b) in drawings_in(&s[inner_start..inner_end]) {
                     self.drawing(file, s, env, inner_start + a, inner_start + b);
                 }
+                self.graphics(file, s, inner_start, inner_end);
                 self.units[first..].sort_by_key(|u| u.start);
             }
             b if TABLES.contains(&b) => self.captions(file, s, inner_start, inner_end),
@@ -500,6 +533,28 @@ impl Walker<'_> {
                 pos = b;
             } else {
                 pos = after.max(at + 1);
+            }
+        }
+    }
+
+    /// The `\includegraphics` commands in `s[start..end]`, each a unit from its backslash
+    /// to its closing brace.
+    fn graphics(&mut self, file: &str, s: &str, start: usize, end: usize) {
+        let s = &s[..end];
+        let mut pos = start;
+        while let Some(rel) = s[pos..].find("\\includegraphics") {
+            let at = pos + rel;
+            pos = at + 1;
+            if is_escaped(s, at) {
+                continue;
+            }
+            let (name, after) = command_name(s, at + 1);
+            if name != "includegraphics" {
+                continue;
+            }
+            if let Some(g) = group(s, skip_optionals(s, skip_star(s, after))) {
+                self.push(file, at, g.end, Kind::Graphic);
+                pos = g.end;
             }
         }
     }
@@ -628,7 +683,8 @@ impl Matcher {
                 if let Some(text) = block.translatable_text() {
                     matcher.add(Kind::Block, block.id().to_owned(), text);
                 }
-                for label in block.labels() {
+                // Labels of figure files are found by their figure, not by text.
+                for label in block.labels().iter().filter(|l| l.kind == LabelKind::Tikz) {
                     matcher.add(LABEL, label.id.clone(), &label.text);
                 }
             }
@@ -735,6 +791,32 @@ struct Writer<'a> {
     options: &'a InPlaceOptions,
     macros: Macros,
     units: Vec<InPlaceUnit>,
+    doc: &'a Document,
+    files: &'a dyn SourceFiles,
+    graphics_dirs: Vec<String>,
+    /// Figure blocks with labels read from their file, by file, in document order; each
+    /// is taken by the first `\includegraphics` of its file.
+    figure_blocks: HashMap<String, Vec<String>>,
+    strips: Vec<FigureStrip>,
+}
+
+/// The figure blocks of `doc` whose file's labels have a place in `layout`, by file.
+fn figure_blocks(doc: &Document, layout: &Layout) -> HashMap<String, Vec<String>> {
+    let mut out: HashMap<String, Vec<String>> = HashMap::new();
+    for block in doc.sections.iter().flat_map(|s| &s.blocks) {
+        if let Block::Figure {
+            id,
+            asset: Some(asset),
+            labels,
+            ..
+        } = block
+            && labels.iter().any(|l| l.kind == LabelKind::Vector)
+            && layout.figure(id).is_some_and(|f| f.asset == *asset)
+        {
+            out.entry(asset.clone()).or_default().push(id.clone());
+        }
+    }
+    out
 }
 
 /// A converted piece of TeX: its text with placeholders, and what conversion kept aside.
@@ -769,6 +851,9 @@ impl Writer<'_> {
         }
         if let Kind::Label { fixed } = unit.kind {
             return self.label(unit, raw, masked, (start, end), fixed);
+        }
+        if unit.kind == Kind::Graphic {
+            return self.graphic(unit, raw, masked);
         }
         let text = masked.visible((start, end), &unit.keeps);
         let expanded = self.macros.expand(&text);
@@ -908,6 +993,109 @@ impl Writer<'_> {
             body = format!("{{{body}}}");
         }
         Some((start, end, body))
+    }
+
+    /// Handles an `\includegraphics`: when its file's labels were read, they are units
+    /// (reported in order), and the command becomes a [`figures::figure_tex`] if any of
+    /// them is translated.
+    fn graphic(
+        &mut self,
+        unit: &RawUnit,
+        raw: &str,
+        masked: &Masked,
+    ) -> Option<(usize, usize, String)> {
+        let s = &masked.text;
+        let (_, after) = command_name(s, unit.start + 1);
+        let p = skip_star(s, after);
+        let options = optional(s, p);
+        let p = options.as_ref().map_or(p, |g| g.end);
+        // `\includegraphics[a][b]{…}` (a bounding box) is not plain scaling.
+        let second = optional(s, p).is_some();
+        let path = group(s, skip_optionals(s, p))?;
+        let asset = resolve_graphic(self.files, &self.graphics_dirs, path.text(s))?;
+        let queue = self.figure_blocks.get_mut(&asset)?;
+        if queue.is_empty() {
+            return None;
+        }
+        let block_id = queue.remove(0);
+        let file = self.options.figures.figure(&block_id)?.clone();
+        let options = options.map_or("", |g| &raw[g.start..g.stop]);
+        let usable = !second && figures::plain_scaling(options);
+        let doc = self.doc;
+        let labels = doc
+            .sections
+            .iter()
+            .flat_map(|s| &s.blocks)
+            .find(|b| b.id() == block_id)
+            .map(Block::labels)
+            .unwrap_or_default();
+        let line = line_of(raw, unit.start);
+        let mut placed = Vec::new();
+        for label in labels.iter().filter(|l| l.kind == LabelKind::Vector) {
+            let layout = self.options.figures.unit(&label.id);
+            let region = layout.and_then(|u| u.regions.first());
+            let state = match (layout.and_then(|u| u.drawn.as_ref()), region) {
+                _ if !usable => Err(UnitState::Unmatched),
+                (Some(drawn), Some(region)) => {
+                    self.label_text(&label.id, &label.text)
+                        .and_then(|(text, latex)| {
+                            label_place(region, drawn, &text)
+                                .map(|place| (region, place, latex))
+                                .ok_or(UnitState::NoRoom)
+                        })
+                }
+                _ => Err(UnitState::Unmatched),
+            };
+            self.units.push(InPlaceUnit {
+                block_id: Some(label.id.clone()),
+                file: unit.file.clone(),
+                line,
+                state: state
+                    .as_ref()
+                    .map_or_else(|state| *state, |_| UnitState::Translated),
+            });
+            if let Ok(piece) = state {
+                placed.push(piece);
+            }
+        }
+        if placed.is_empty() {
+            return None;
+        }
+        self.strips.push(FigureStrip {
+            asset: file.asset.clone(),
+            stripped: stripped_path(&file.asset),
+            regions: placed.iter().map(|(r, _, _)| (*r).clone()).collect(),
+        });
+        Some((
+            unit.start,
+            unit.end,
+            figures::figure_tex(options, &file, &placed),
+        ))
+    }
+
+    /// The translation of figure-file label `id` (source text `source`): as text, and as
+    /// LaTeX; or why not.
+    fn label_text(&self, id: &str, source: &str) -> Result<(String, String), UnitState> {
+        if self.options.skip.contains(id) {
+            return Err(UnitState::Skipped);
+        }
+        let translation = self
+            .translations
+            .get(id)
+            .map(|t| t.text.trim())
+            .filter(|t| !t.is_empty())
+            .ok_or(UnitState::NoTranslation)?;
+        if !placeholder::check(source, translation).is_empty() {
+            return Err(UnitState::Rejected);
+        }
+        let latex = placeholder::restore_with(
+            translation,
+            &self.doc.placeholders,
+            escape,
+            placeholder_latex,
+        )
+        .map_err(|_| UnitState::Rejected)?;
+        Ok((translation.to_owned(), latex))
     }
 
     /// A footnote's translation, rendered, or `None` to keep it as written. When the unit

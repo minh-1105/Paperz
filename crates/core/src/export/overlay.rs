@@ -23,7 +23,7 @@ use std::fmt::Write as _;
 
 use super::last_group;
 use super::latex::{escape, placeholder_latex};
-use crate::layout::{DrawnAlign, Layout, Region, UnitLayout};
+use crate::layout::{Drawn, DrawnAlign, Layout, Region, UnitLayout};
 use crate::library::StoredTranslation;
 use crate::placeholder;
 use crate::schema::{Document, Placeholder, PlaceholderKind};
@@ -89,14 +89,14 @@ struct Piece {
 }
 
 /// Where and how a figure label's translation is set.
-struct LabelPlace {
-    rotation: u32,
-    align: DrawnAlign,
+pub(crate) struct LabelPlace {
+    pub(crate) rotation: u32,
+    pub(crate) align: DrawnAlign,
     /// The longest the line may be (points).
-    room: f64,
+    pub(crate) room: f64,
     /// The smallest font size (points).
-    min_size: f64,
-    cover: bool,
+    pub(crate) min_size: f64,
+    pub(crate) cover: bool,
 }
 
 /// Renders the overlay of `doc`'s translations over its pages.
@@ -227,6 +227,19 @@ fn label_piece(doc: &Document, unit: &UnitLayout, text: &str, mode: LabelMode) -
     }
     let latex = render(doc, text)?;
     let original = render(doc, &original_label(doc, &unit.id)?)?;
+    match label_place(region, drawn, text) {
+        Some(place) if mode != LabelMode::KeyOnly => Some(Label::Place(Piece {
+            region: region.clone(),
+            latex,
+            label: Some(place),
+        })),
+        _ => Some(Label::Key(original, latex.trim().to_owned())),
+    }
+}
+
+/// How the translation `text` of a label at `region` is set in the figure, or `None` if
+/// it would not fit (or the label is too small to read).
+pub(crate) fn label_place(region: &Region, drawn: &Drawn, text: &str) -> Option<LabelPlace> {
     let along = if drawn.rotation % 180 == 90 {
         region.height()
     } else {
@@ -242,20 +255,13 @@ fn label_piece(doc: &Document, unit: &UnitLayout, text: &str, mode: LabelMode) -
     #[allow(clippy::cast_precision_loss)] // Label lengths are far below 2^52.
     let chars = placeholder::without_format(text).trim().chars().count() as f64;
     let fits = region.size >= LABEL_KEY_SIZE && chars * CHAR_WIDTH * min_size <= room;
-    if mode == LabelMode::KeyOnly || !fits {
-        return Some(Label::Key(original, latex.trim().to_owned()));
-    }
-    Some(Label::Place(Piece {
-        region: region.clone(),
-        latex,
-        label: Some(LabelPlace {
-            rotation: drawn.rotation % 360,
-            align: drawn.align,
-            room,
-            min_size,
-            cover: drawn.in_form,
-        }),
-    }))
+    fits.then_some(LabelPlace {
+        rotation: drawn.rotation % 360,
+        align: drawn.align,
+        room,
+        min_size,
+        cover: drawn.in_form,
+    })
 }
 
 /// The source text of label `id`.
@@ -422,22 +428,13 @@ fn main_tex(layout: &Layout, pages: &BTreeMap<u32, Vec<Piece>>, font_preamble: &
         // Covers first, so no label's cover hides another's translation.
         for piece in pieces {
             if piece.label.as_ref().is_some_and(|l| l.cover) {
-                let r = &piece.region;
-                let pad = COVER_PAD * r.size;
-                let _ = writeln!(
-                    out,
-                    "  \\put({:.2},{:.2}){{\\textcolor{{white}}{{\\rule{{{:.2}bp}}{{{:.2}bp}}}}}}%",
-                    r.x0 - pad,
-                    page.height - r.bottom - pad,
-                    r.width() + 2.0 * pad,
-                    r.height() + 2.0 * pad,
-                );
+                out.push_str(&cover_tex(&piece.region, page.height, "bp"));
             }
         }
         for piece in pieces {
             let r = &piece.region;
             if let Some(label) = &piece.label {
-                out.push_str(&label_tex(r, page.height, label, &piece.latex));
+                out.push_str(&label_tex(r, page.height, label, &piece.latex, "\\pzlabel"));
                 continue;
             }
             let text = if r.bold {
@@ -467,13 +464,33 @@ fn main_tex(layout: &Layout, pages: &BTreeMap<u32, Vec<Piece>>, font_preamble: &
     out
 }
 
-/// A `\put` that sets a figure label: centred on the original (or starting where it
-/// started, if left-aligned), turned as it was.
-fn label_tex(r: &Region, page_height: f64, label: &LabelPlace, latex: &str) -> String {
+/// A `\put` of a white box over the label at `r`, a little larger than its bounds (which
+/// may stop short of its glyphs' tops); `unit` is what the picture's lengths count in.
+pub(crate) fn cover_tex(r: &Region, page_height: f64, unit: &str) -> String {
+    let pad = COVER_PAD * r.size;
+    format!(
+        "  \\put({:.2},{:.2}){{\\textcolor{{white}}{{\\rule{{{:.2}{unit}}}{{{:.2}{unit}}}}}}}%\n",
+        r.x0 - pad,
+        page_height - r.bottom - pad,
+        r.width() + 2.0 * pad,
+        r.height() + 2.0 * pad,
+    )
+}
+
+/// A `\put` that sets a figure label with `command` (`\pzlabel`, taking the room, the
+/// size and the smallest size): centred on the original (or starting where it started, if
+/// left-aligned), turned as it was.
+pub(crate) fn label_tex(
+    r: &Region,
+    page_height: f64,
+    label: &LabelPlace,
+    latex: &str,
+    command: &str,
+) -> String {
     let cx = (r.x0 + r.x1) / 2.0;
     let cy = page_height - (r.top + r.bottom) / 2.0;
     let text = format!(
-        "\\pzlabel{{{:.2}}}{{{:.2}}}{{{:.2}}}{{{}}}",
+        "{command}{{{:.2}}}{{{:.2}}}{{{:.2}}}{{{}}}",
         label.room,
         r.size,
         label.min_size,
@@ -596,6 +613,7 @@ mod tests {
                     height: 792.0,
                 },
             ],
+            figures: Vec::new(),
             units: vec![
                 UnitLayout {
                     id: "s1.h".to_owned(),
@@ -876,7 +894,7 @@ mod tests {
             cover: false,
         };
         let r = region(1, 100.0, 200.0, 1);
-        let tex = label_tex(&r, 792.0, &place, "Chữ");
+        let tex = label_tex(&r, 792.0, &place, "Chữ", "\\pzlabel");
         assert_eq!(
             tex,
             "  \\put(200.00,580.00){\\rotatebox{90}{\\makebox(0,0)[l]{\\pzlabel{50.00}{10.00}{6.30}{Chữ}}}}%\n"

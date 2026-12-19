@@ -520,7 +520,7 @@ impl<F: Fn(&str) -> bool> Writer<'_, F> {
 }
 
 /// How a placeholder is written back (see the module docs).
-pub(super) fn placeholder_latex(p: &Placeholder, closing: bool) -> String {
+pub(crate) fn placeholder_latex(p: &Placeholder, closing: bool) -> String {
     let value = p.value.trim();
     match p.kind {
         PlaceholderKind::Format if closing => "}".to_owned(),

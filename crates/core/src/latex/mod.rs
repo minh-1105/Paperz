@@ -722,18 +722,7 @@ impl Builder<'_> {
     /// Returns its path relative to the project root, or the path as written (with
     /// a warning) if there is no such file.
     fn graphic(&mut self, written: &str) -> String {
-        // `{fig/v1.2}.png` and `"a b".png` protect dots and spaces.
-        let path = written.replace(['{', '}', '"'], "");
-        let found = self.graphics_dirs.iter().find_map(|dir| {
-            let path = files::normalize(dir, &path)?;
-            std::iter::once(path.clone())
-                .chain(
-                    GRAPHICS_EXTENSIONS
-                        .iter()
-                        .map(|ext| format!("{path}.{ext}")),
-                )
-                .find(|candidate| self.files.exists(candidate))
-        });
+        let found = resolve_graphic(self.files, &self.graphics_dirs, written);
         found.unwrap_or_else(|| {
             let warning = LatexWarning::MissingGraphic {
                 path: written.to_owned(),
@@ -870,6 +859,23 @@ fn skip_env_args<'s>(base: &str, inner: &'s str) -> &'s str {
         _ => skip_optionals(inner, 0),
     };
     &inner[p..]
+}
+
+/// The file of an `\includegraphics` path, relative to the project root: tried in each
+/// of `dirs`, as written and with the extensions LaTeX would add.
+fn resolve_graphic(files: &dyn SourceFiles, dirs: &[String], written: &str) -> Option<String> {
+    // `{fig/v1.2}.png` and `"a b".png` protect dots and spaces.
+    let path = written.trim().replace(['{', '}', '"'], "");
+    dirs.iter().find_map(|dir| {
+        let path = files::normalize(dir, &path)?;
+        std::iter::once(path.clone())
+            .chain(
+                GRAPHICS_EXTENSIONS
+                    .iter()
+                    .map(|ext| format!("{path}.{ext}")),
+            )
+            .find(|candidate| files.exists(candidate))
+    })
 }
 
 /// The main file's directory, then its `\graphicspath` directories.

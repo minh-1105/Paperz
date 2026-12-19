@@ -14,7 +14,8 @@ mod extract;
 mod id;
 
 use std::borrow::Cow;
-use std::path::PathBuf;
+use std::future::Future;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
@@ -151,6 +152,21 @@ pub async fn import_latex(
     library: &Library,
     download: Download,
 ) -> Result<ArxivImport, ArxivError> {
+    import_latex_with(library, download, |_, document| async { document }).await
+}
+
+/// As [`import_latex`], with `finish` called on the parsed Document (and the folder the
+/// source was unpacked into) just before it is saved, e.g. to add the labels of included
+/// PDF figures, which only the PDF parser can read.
+pub async fn import_latex_with<F, Fut>(
+    library: &Library,
+    download: Download,
+    finish: F,
+) -> Result<ArxivImport, ArxivError>
+where
+    F: FnOnce(&Path, Document) -> Fut,
+    Fut: Future<Output = Document>,
+{
     let Download {
         id,
         metadata,
@@ -226,6 +242,7 @@ pub async fn import_latex(
         .assets_dir(&document.doc_id)
         .map_err(LibraryError::from)?;
     assets::collect(&document, &source_dir, &assets_dir).map_err(io(&assets_dir))?;
+    let document = finish(&source_dir, document).await;
     let translations = library.save_document(&document).await?;
     tracing::info!(arxiv_id = %id, doc_id = %document.doc_id, "imported from arXiv");
 

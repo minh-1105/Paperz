@@ -283,7 +283,7 @@ export type Severity = ("error" | "warning" | "info")
  * This interface was referenced by `Api`'s JSON-Schema
  * via the `definition` "UnitState".
  */
-export type UnitState = ("translated" | "skipped" | "no_translation" | "rejected" | "unmatched")
+export type UnitState = ("translated" | "skipped" | "no_translation" | "rejected" | "unmatched" | "no_room")
 
 /**
  * Every type the app sends to its UI. Only its `$defs` are used by the UI; the struct
