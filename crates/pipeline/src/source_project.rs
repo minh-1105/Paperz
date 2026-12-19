@@ -11,9 +11,14 @@
 //! When TeX is installed the project is compiled right away. If the translated paper does
 //! not compile but the same source without translations does, [`crate::tex::bisect`] finds
 //! the units to blame (at most five), which are then left in English.
+//!
+//! The words of included PDF figures (read at import, [`crate::figure_files`]) are set over
+//! copies of the figure files without them, which the PDF parser makes each time the
+//! source is written. Without the parser those figures keep their words.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::future::Future;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -21,6 +26,7 @@ use std::time::Duration;
 use paperz_core::arxiv::find_main_tex;
 use paperz_core::latex::inplace::{InPlace, InPlaceOptions, InPlaceUnit, translate_in_place};
 use paperz_core::latex::{DirSource, LatexError};
+use paperz_core::layout::Layout;
 use paperz_core::library::{self, Library, LibraryError, StoredTranslation};
 use paperz_core::paths::InvalidDocId;
 use paperz_core::projects::{Engine, ProjectError, ProjectMeta, Projects};
@@ -28,6 +34,7 @@ use paperz_core::schema::{Document, SourceKind};
 use schemars::JsonSchema;
 use serde::Serialize;
 
+use crate::pdf::{Sidecar, SidecarError};
 use crate::tex::TexInstall;
 use crate::tex::bisect::{MAX_CULPRITS, find_culprits};
 use crate::tex::compile::{CompileError, CompileRequest, CompileStatus, compile};
@@ -128,6 +135,8 @@ pub enum FromSourceError {
     Refused(Vec<GuardFinding>),
     #[error(transparent)]
     Compile(#[from] CompileError),
+    #[error(transparent)]
+    Sidecar(#[from] SidecarError),
 }
 
 impl From<InvalidDocId> for FromSourceError {
@@ -137,16 +146,22 @@ impl From<InvalidDocId> for FromSourceError {
 }
 
 /// Makes project `name` (the paper's title when empty) from the LaTeX source of `doc_id`
-/// with its translations written in place, and compiles it with `tex` if given. If a step
+/// with its translations written in place, and compiles it with `tex` if given.
+/// `start_sidecar` starts the PDF parser, only when a translated figure label needs a copy
+/// of its figure without its words; if it cannot start, figures keep their words. If a step
 /// before the compile fails, the project is removed again.
-pub async fn project_from_source(
+pub async fn project_from_source<S>(
     library: &Library,
     projects: &Projects,
     tex: Option<&TexInstall>,
     doc_id: &str,
     name: &str,
     timeout: Duration,
-) -> Result<FromSource, FromSourceError> {
+    start_sidecar: impl FnOnce() -> S,
+) -> Result<FromSource, FromSourceError>
+where
+    S: Future<Output = Result<Sidecar, SidecarError>>,
+{
     let doc = library.load_document(doc_id).await?;
     if doc.source.kind != SourceKind::ArxivLatex {
         return Err(FromSourceError::NotLatex);
@@ -158,6 +173,15 @@ pub async fn project_from_source(
         return Err(FromSourceError::Refused(findings));
     }
     let translations = library::translations_for_doc(library.store(), doc_id).await?;
+    // Only the figure part of a LaTeX paper's layout is used here.
+    let layout_path = library.paths().layout(doc_id)?;
+    let figures = match Layout::load(&layout_path) {
+        Ok(layout) => layout.unwrap_or_default(),
+        Err(error) => {
+            tracing::warn!(%error, "could not read the figure layout; figures keep their words");
+            Layout::default()
+        }
+    };
 
     let name = if name.trim().is_empty() {
         doc.title.as_str()
@@ -168,16 +192,21 @@ pub async fn project_from_source(
     meta.main_file = main.clone();
     meta.source_doc = Some(doc_id.to_owned());
     meta.untrusted = true;
-    let builder = Builder {
+    let mut builder = Builder {
         source_dir,
         project_dir: projects.dir(&meta.id),
         main,
         doc,
         translations,
+        figures,
+        sidecar: None,
     };
-    let first = match builder.set_up(projects, &meta) {
+    let first = match builder.set_up(projects, &meta, start_sidecar).await {
         Ok(first) => first,
         Err(e) => {
+            if let Some(sidecar) = builder.sidecar.take() {
+                sidecar.close().await;
+            }
             if let Err(cleanup) = projects.remove(&meta.id) {
                 tracing::warn!(project = %meta.id, error = %cleanup, "could not remove a failed project");
             }
@@ -192,12 +221,18 @@ pub async fn project_from_source(
         compile: None,
         original_fails: false,
     };
-    let Some(tex) = tex else {
-        return Ok(result);
+    let outcome = match tex {
+        Some(tex) => {
+            builder
+                .compile_and_repair(projects, &meta, tex, timeout, first, &mut result)
+                .await
+        }
+        None => Ok(()),
     };
-    builder
-        .compile_and_repair(projects, &meta, tex, timeout, first, &mut result)
-        .await?;
+    if let Some(sidecar) = builder.sidecar.take() {
+        sidecar.close().await;
+    }
+    outcome?;
     Ok(result)
 }
 
@@ -207,24 +242,65 @@ struct Builder {
     main: String,
     doc: Document,
     translations: BTreeMap<String, StoredTranslation>,
+    /// The places of the included figures' labels; emptied when there is no PDF parser.
+    figures: Layout,
+    sidecar: Option<Sidecar>,
 }
 
 impl Builder {
-    /// Copies the source, the fonts and the translated files into the project.
-    fn set_up(&self, projects: &Projects, meta: &ProjectMeta) -> Result<InPlace, FromSourceError> {
+    /// Copies the source, the fonts and the translated files into the project, starting
+    /// the PDF parser if a figure needs it.
+    async fn set_up<S>(
+        &mut self,
+        projects: &Projects,
+        meta: &ProjectMeta,
+        start_sidecar: impl FnOnce() -> S,
+    ) -> Result<InPlace, FromSourceError>
+    where
+        S: Future<Output = Result<Sidecar, SidecarError>>,
+    {
         projects.save_meta(meta)?;
         copy_dir(&self.source_dir, &self.project_dir)?;
         install_fonts(&self.project_dir)?;
-        let out = self.rewrite(&BTreeSet::new())?;
+        let all = BTreeSet::new();
+        if self.write(&all)?.figures.is_empty() {
+            self.figures = Layout::default();
+        } else {
+            match start_sidecar().await {
+                Ok(sidecar) => self.sidecar = Some(sidecar),
+                Err(error) => {
+                    tracing::warn!(%error, "no PDF parser: included figures keep their words");
+                    self.figures = Layout::default();
+                }
+            }
+        }
+        self.rewrite(&all).await
+    }
+
+    /// Writes the source with every translation except those in `skip`, and the copies of
+    /// the figures it shows without their words.
+    async fn rewrite(&self, skip: &BTreeSet<String>) -> Result<InPlace, FromSourceError> {
+        let out = self.write(skip)?;
+        if let Some(sidecar) = &self.sidecar {
+            for figure in &out.figures {
+                let from = rel_path(&self.source_dir, &figure.asset);
+                let to = rel_path(&self.project_dir, &figure.stripped);
+                if let Some(dir) = to.parent() {
+                    fs::create_dir_all(dir)?;
+                }
+                sidecar.strip_text(&from, &to, &figure.regions).await?;
+            }
+        }
         Ok(out)
     }
 
     /// Writes the source with every translation except those in `skip`.
-    fn rewrite(&self, skip: &BTreeSet<String>) -> Result<InPlace, FromSourceError> {
+    fn write(&self, skip: &BTreeSet<String>) -> Result<InPlace, FromSourceError> {
         let options = InPlaceOptions {
             before_class: PDFTEX_SHIM.to_owned(),
             before_document: vietnamese_preamble(),
             skip: skip.clone(),
+            figures: self.figures.clone(),
         };
         let out = translate_in_place(
             &DirSource::new(&self.source_dir),
@@ -234,10 +310,7 @@ impl Builder {
             &options,
         )?;
         for (file, text) in &out.files {
-            let path = file
-                .split('/')
-                .fold(self.project_dir.clone(), |p, part| p.join(part));
-            fs::write(path, text)?;
+            fs::write(rel_path(&self.project_dir, file), text)?;
         }
         Ok(out)
     }
@@ -281,17 +354,17 @@ impl Builder {
         }
         let translated = first.translated();
         let all: BTreeSet<String> = translated.iter().cloned().collect();
-        self.rewrite(&all)?;
+        self.rewrite(&all).await?;
         let (original, _) = self.build(tex, timeout, true).await?;
         if original != CompileStatus::Success {
             result.original_fails = true;
-            self.rewrite(&BTreeSet::new())?;
+            self.rewrite(&BTreeSet::new()).await?;
             return Ok(());
         }
         let bisection = find_culprits(translated.len(), MAX_CULPRITS, |reverted| {
             let skip: BTreeSet<String> = reverted.iter().map(|&i| translated[i].clone()).collect();
             async move {
-                self.rewrite(&skip)?;
+                self.rewrite(&skip).await?;
                 let (status, _) = self.build(tex, timeout, true).await?;
                 Ok::<bool, FromSourceError>(status == CompileStatus::Success)
             }
@@ -308,7 +381,7 @@ impl Builder {
             resolved = bisection.resolved,
             "bisected the translated build"
         );
-        let last = self.rewrite(&culprits)?;
+        let last = self.rewrite(&culprits).await?;
         result.translated = last.translated().len();
         result.units = last.units;
         result.culprits = bisection
@@ -325,6 +398,12 @@ impl Builder {
         }
         Ok(())
     }
+}
+
+/// `rel` (parts joined by `/`) under `dir`.
+fn rel_path(dir: &Path, rel: &str) -> PathBuf {
+    rel.split('/')
+        .fold(dir.to_path_buf(), |p, part| p.join(part))
 }
 
 /// The main `.tex` file of a source folder, as the arXiv import chose it.

@@ -9,14 +9,26 @@
 
 #![allow(clippy::print_stdout)]
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use paperz_core::library::{self, Library, MachineTranslation};
 use paperz_core::projects::Projects;
 use paperz_core::translation::{TranslationMode, TranslationStatus};
+use paperz_pipeline::pdf::{Sidecar, SidecarError};
 use paperz_pipeline::source_project::project_from_source;
 use paperz_pipeline::tex::discover::discover;
+
+/// The real PDF parser (needs `uv`), for the words of included PDF figures.
+async fn sidecar() -> Result<Sidecar, SidecarError> {
+    let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sidecars/pdf-parser");
+    let mut command = tokio::process::Command::new("uv");
+    command
+        .args(["run", "--project"])
+        .arg(project)
+        .arg("pdf-parser");
+    Sidecar::spawn(command).await
+}
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -40,7 +52,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .chain(section.blocks.iter().filter_map(|b| {
                 b.translatable_text()
                     .map(|t| (b.id().to_owned(), t.to_owned()))
-            }));
+            }))
+            .chain(
+                section
+                    .blocks
+                    .iter()
+                    .flat_map(|b| b.labels())
+                    .map(|l| (l.id.clone(), l.text.clone())),
+            );
         for (id, text) in units {
             let text = format!("Bản dịch: {text}");
             library::save_machine_translation(
@@ -69,6 +88,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         &doc_id,
         "",
         Duration::from_secs(600),
+        sidecar,
     )
     .await?;
     println!(

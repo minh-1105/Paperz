@@ -5,6 +5,7 @@ use std::future::Future;
 use paperz_core::arxiv::{self, ArxivClient, ArxivError, ArxivImport, ArxivMetadata, Fetch};
 use paperz_core::library::Library;
 
+use crate::figure_files;
 use crate::pdf::{self, PageProgress, PdfError, PdfImport, Sidecar, SidecarError};
 
 /// Errors importing from arXiv.
@@ -30,9 +31,10 @@ pub enum ImportedPaper {
 /// Imports a paper from arXiv: from its LaTeX source, or from the PDF if arXiv has
 /// nothing else.
 ///
-/// `start_sidecar` is only called for a PDF, as starting Python takes seconds and most
-/// papers have LaTeX. The sidecar is stopped again after the import. `on_progress` is
-/// only called for a PDF too.
+/// `start_sidecar` is only called for a PDF, or for LaTeX source with figures kept as PDF
+/// files (to read the words drawn in them, [`figure_files`]), as starting Python takes
+/// seconds. The sidecar is stopped again after the import. `on_progress` is only called
+/// for a PDF.
 pub async fn import_arxiv<F, S>(
     library: &Library,
     client: &ArxivClient<F>,
@@ -46,7 +48,11 @@ where
 {
     let download = arxiv::download(client, input).await?;
     let Some(bytes) = download.pdf()? else {
-        let import = arxiv::import_latex(library, download).await?;
+        let import = arxiv::import_latex_with(library, download, |dir, doc| {
+            let dir = dir.to_owned();
+            async move { figure_files::finish_import(library, start_sidecar, &dir, doc).await }
+        })
+        .await?;
         return Ok(ImportedPaper::Latex(Box::new(import)));
     };
     let (id, metadata) = (&download.id, &download.metadata);

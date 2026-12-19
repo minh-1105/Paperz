@@ -813,6 +813,7 @@ pub async fn new_project_from_source(
         &doc_id,
         &name,
         Duration::from_secs(secs),
+        || start_sidecar(&state),
     )
     .await
     .map_err(|e| match e {

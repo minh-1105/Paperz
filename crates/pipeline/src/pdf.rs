@@ -236,7 +236,7 @@ impl Sidecar {
         self.call("strip_text", arguments, |_| {}).await
     }
 
-    async fn call<T: DeserializeOwned>(
+    pub(crate) async fn call<T: DeserializeOwned>(
         &self,
         tool: &'static str,
         arguments: Map<String, Value>,
@@ -280,7 +280,7 @@ impl Sidecar {
     }
 }
 
-fn path_text(path: &Path) -> Result<String, SidecarError> {
+pub(crate) fn path_text(path: &Path) -> Result<String, SidecarError> {
     path.to_str()
         .map(str::to_owned)
         .ok_or_else(|| SidecarError::Refused(format!("{}: unsupported file name", path.display())))

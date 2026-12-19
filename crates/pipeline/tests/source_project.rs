@@ -10,6 +10,7 @@ use paperz_core::library::{self, Library, MachineTranslation};
 use paperz_core::projects::{Engine, Projects};
 use paperz_core::schema::{Document, SourceKind};
 use paperz_core::translation::{TranslationMode, TranslationStatus};
+use paperz_pipeline::pdf::{Sidecar, SidecarError};
 use paperz_pipeline::source_project::{FromSourceError, project_from_source};
 use paperz_pipeline::tex::compile::CompileStatus;
 use paperz_pipeline::tex::{Distribution, TexInstall};
@@ -28,6 +29,10 @@ Third paragraph.\n\
 
 const CLEAN_LOG: &str = "This is fake TeX.\nOutput written on main.pdf (1 page).\n";
 const ERROR_LOG: &str = "./main.tex:7: Undefined control sequence.\nl.7 \\foo\n";
+
+async fn no_sidecar() -> Result<Sidecar, SidecarError> {
+    Err(SidecarError::NotSetUp)
+}
 
 fn ok<T, E: std::fmt::Display>(result: Result<T, E>) -> T {
     result.unwrap_or_else(|e| panic!("{e}"))
@@ -154,6 +159,7 @@ async fn writes_translations_into_the_papers_own_source() {
         DOC_ID,
         "",
         Duration::from_secs(30),
+        no_sidecar,
     )
     .await);
     let meta = &made.project;
@@ -205,6 +211,7 @@ async fn a_unit_that_breaks_the_build_is_left_in_english() {
         DOC_ID,
         "",
         Duration::from_secs(30),
+        no_sidecar,
     )
     .await);
     assert_eq!(made.culprits, [f.block_id("Second")]);
@@ -248,6 +255,7 @@ async fn a_drawing_label_that_breaks_the_build_is_left_in_english() {
         DOC_ID,
         "",
         Duration::from_secs(30),
+        no_sidecar,
     )
     .await);
     let figure = f.block_id("Model.");
@@ -274,6 +282,7 @@ async fn a_source_that_fails_without_translations_is_left_translated() {
         DOC_ID,
         "",
         Duration::from_secs(30),
+        no_sidecar,
     )
     .await);
     assert!(made.original_fails);
@@ -297,6 +306,7 @@ async fn a_source_with_lua_is_refused_and_no_project_is_made() {
         DOC_ID,
         "",
         Duration::from_secs(30),
+        no_sidecar,
     )
     .await;
     assert!(matches!(result, Err(FromSourceError::Refused(ref found)) if found.len() == 1));
@@ -316,6 +326,7 @@ async fn a_pdf_paper_has_no_source_to_translate() {
         DOC_ID,
         "",
         Duration::from_secs(30),
+        no_sidecar,
     )
     .await;
     assert!(matches!(result, Err(FromSourceError::NotLatex)));
@@ -340,6 +351,7 @@ async fn real_tex_compiles_translated_drawings() {
         DOC_ID,
         "",
         Duration::from_secs(600),
+        no_sidecar,
     )
     .await);
     let written = ok(f.projects.read_text(&made.project.id, "main.tex"));
@@ -354,4 +366,101 @@ async fn real_tex_compiles_translated_drawings() {
         assert!(written.contains(expected), "{expected:?} in\n{written}");
     }
     assert!(ok(f.projects.read_preview(&made.project.id)).is_some());
+}
+
+#[tokio::test]
+#[ignore = "needs uv (the Python sidecar) and TeX (XeLaTeX) on this machine"]
+async fn real_tex_sets_the_words_of_an_included_pdf_figure() {
+    use paperz_pipeline::figure_files::finish_import;
+    use paperz_pipeline::tex::discover::discover;
+
+    let root = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+    let start = || {
+        let mut command = tokio::process::Command::new("uv");
+        command
+            .args(["run", "--project"])
+            .arg(root.join("sidecars/pdf-parser"))
+            .arg("pdf-parser");
+        Sidecar::spawn(command)
+    };
+    let tex = discover().await.unwrap_or_else(|| panic!("no TeX found"));
+    let dir = ok(tempfile::tempdir());
+    let library = ok(Library::open(dir.path().join("library")).await);
+    let source = ok(library.paths().source_dir(DOC_ID));
+    ok(fs::create_dir_all(source.join("figs")));
+    ok(fs::copy(
+        root.join("tests/fixtures/pdf/synthetic-figure/figure.pdf"),
+        source.join("figs/plot.pdf"),
+    ));
+    ok(fs::write(
+        source.join("main.tex"),
+        "\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\n\
+\\section{Results}\nThe loss falls.\n\n\\begin{figure}[h]\n\\centering\n\
+\\includegraphics[width=0.8\\linewidth]{figs/plot}\n\\caption{Training loss.}\n\
+\\end{figure}\n\\end{document}\n",
+    ));
+    let meta = LatexMeta {
+        doc_id: DOC_ID.into(),
+        source_ref: "2401.00001".into(),
+    };
+    let doc = ok(parse_project(&DirSource::new(&source), "main.tex", meta)).document;
+    let doc = finish_import(&library, start, &source, doc).await;
+    ok(library.save_document(&doc).await);
+    let words = [
+        ("Training loss", "Hàm mất mát khi huấn luyện"),
+        ("Our method", "Phương pháp của chúng tôi"),
+        ("Baseline", "Mô hình cơ sở"),
+        ("Epoch", "Số vòng"),
+        ("Loss value", "Giá trị mất mát"),
+    ];
+    let labels: Vec<_> = doc
+        .sections
+        .iter()
+        .flat_map(|s| &s.blocks)
+        .flat_map(|b| b.labels())
+        .collect();
+    assert_eq!(labels.len(), words.len(), "{labels:?}");
+    for label in labels {
+        let text = words
+            .iter()
+            .find(|(en, _)| *en == label.text)
+            .map_or_else(|| panic!("{label:?}"), |(_, vi)| *vi);
+        let t = MachineTranslation {
+            doc_id: DOC_ID,
+            block_id: &label.id,
+            text,
+            model: "mock::m",
+            prompt_version: "1",
+            mode: TranslationMode::Draft,
+            status: TranslationStatus::Ok,
+        };
+        ok(library::save_machine_translation(library.store(), &t, false).await);
+    }
+    let projects = Projects::new(dir.path().join("projects"));
+    let made = ok(project_from_source(
+        &library,
+        &projects,
+        Some(&tex),
+        DOC_ID,
+        "",
+        Duration::from_secs(600),
+        start,
+    )
+    .await);
+    let written = ok(projects.read_text(&made.project.id, "main.tex"));
+    assert_eq!(made.compile, Some(CompileStatus::Success), "{written}");
+    assert!(
+        written.contains("\\pzfigure{width=0.8\\linewidth}"),
+        "{written}"
+    );
+    assert!(written.contains("{Số vòng}"), "{written}");
+    let preview = ok(projects.read_preview(&made.project.id));
+    assert!(preview.is_some());
+    // For a look by eye: `PAPERZ_TEST_OUT=<dir>` keeps the source and the PDF.
+    if let (Ok(out), Some(pdf)) = (std::env::var("PAPERZ_TEST_OUT"), preview) {
+        let out = PathBuf::from(out);
+        ok(fs::create_dir_all(&out));
+        ok(fs::write(out.join("main.tex"), &written));
+        ok(fs::write(out.join("preview.pdf"), pdf));
+    }
 }

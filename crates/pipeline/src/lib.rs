@@ -24,6 +24,7 @@ pub mod arxiv;
 pub mod config;
 pub mod connect;
 pub mod doi;
+pub mod figure_files;
 pub mod latest;
 pub mod pdf;
 pub mod pdf_project;

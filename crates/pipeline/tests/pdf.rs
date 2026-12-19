@@ -119,6 +119,27 @@ impl ServerHandler for Fake {
             }))
             .into());
         }
+        if request.name == "figure_labels" {
+            let arguments = Value::Object(request.arguments.unwrap_or_default());
+            let path = arguments["path"].as_str().unwrap_or_default();
+            if !Path::new(path).is_file() {
+                return Ok(CallToolResult::error(vec![ContentBlock::text("no such file")]).into());
+            }
+            return Ok(CallToolResult::structured(json!({
+                "width": 200.0, "height": 150.0,
+                "labels": [
+                    { "text": "Epoch", "box": { "page": 1, "x0": 90.0, "top": 135.0, "x1": 115.0,
+                      "bottom": 143.0 }, "size": 8.0,
+                      "drawn": { "rotation": 0, "align": "center", "before": 40.0, "after": 40.0,
+                                 "in_form": false } },
+                    { "text": "Loss value", "box": { "page": 1, "x0": 5.0, "top": 40.0, "x1": 13.0,
+                      "bottom": 85.0 }, "size": 8.0,
+                      "drawn": { "rotation": 90, "align": "center", "before": 10.0, "after": 10.0,
+                                 "in_form": true } }
+                ]
+            }))
+            .into());
+        }
         if request.name == "strip_text" {
             let arguments = Value::Object(request.arguments.unwrap_or_default());
             let from = arguments["path"].as_str().unwrap_or_default();
@@ -607,5 +628,190 @@ mod overlay_project {
         )
         .await;
         assert!(missing.is_err());
+    }
+}
+
+mod figure_files {
+    use paperz_core::latex::{DirSource, LatexMeta, parse_project};
+    use paperz_core::schema::{Block, LabelKind};
+    use paperz_pipeline::figure_files::finish_import;
+
+    use super::*;
+
+    const MAIN: &str = "\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\n\
+\\section{Results}\n\\begin{figure}\n\\begin{subfigure}{\\linewidth}\n\
+\\includegraphics{figs/plot}\n\
+\\begin{tikzpicture}\\node{Input layer};\\end{tikzpicture}\n\
+\\caption{A plot.}\n\\end{subfigure}\n\\end{figure}\n\
+\\begin{figure}\\includegraphics{photo.png}\\caption{A photo.}\\end{figure}\n\
+\\end{document}\n";
+
+    fn source(setup: &Setup, with_pdf: bool) -> (PathBuf, paperz_core::schema::Document) {
+        source_in(setup.dir.path().join("source"), with_pdf)
+    }
+
+    fn source_in(dir: PathBuf, with_pdf: bool) -> (PathBuf, paperz_core::schema::Document) {
+        std::fs::create_dir_all(dir.join("figs")).unwrap_or_else(|e| panic!("{e}"));
+        std::fs::write(dir.join("main.tex"), MAIN).unwrap_or_else(|e| panic!("{e}"));
+        std::fs::write(dir.join("photo.png"), b"png").unwrap_or_else(|e| panic!("{e}"));
+        if with_pdf {
+            std::fs::write(dir.join("figs/plot.pdf"), PDF).unwrap_or_else(|e| panic!("{e}"));
+        } else {
+            std::fs::write(dir.join("figs/plot.png"), b"png").unwrap_or_else(|e| panic!("{e}"));
+        }
+        let meta = LatexMeta {
+            doc_id: "sha256:abc".into(),
+            source_ref: "test".into(),
+        };
+        let doc = parse_project(&DirSource::new(&dir), "main.tex", meta)
+            .unwrap_or_else(|e| panic!("{e}"))
+            .document;
+        (dir, doc)
+    }
+
+    #[tokio::test]
+    async fn the_words_of_included_pdf_figures_become_vector_labels() {
+        let setup = Setup::new().await;
+        let (dir, doc) = source(&setup, true);
+        let fake = Fake::default();
+        let doc = finish_import(&setup.library, || fake.connect(), &dir, doc).await;
+        let figures: Vec<&Block> = doc
+            .sections
+            .iter()
+            .flat_map(|s| &s.blocks)
+            .filter(|b| matches!(b, Block::Figure { .. }))
+            .collect();
+        let plot = figures
+            .iter()
+            .find(|b| matches!(b, Block::Figure { asset: Some(a), .. } if a == "figs/plot.pdf"))
+            .unwrap_or_else(|| panic!("{figures:?}"));
+        let labels: Vec<(&str, &str, LabelKind)> = plot
+            .labels()
+            .iter()
+            .map(|l| (l.id.as_str(), l.text.as_str(), l.kind))
+            .collect();
+        let id = plot.id();
+        // After the TikZ label of the same figure.
+        assert_eq!(
+            labels,
+            vec![
+                (format!("{id}.l1").as_str(), "Input layer", LabelKind::Tikz),
+                (format!("{id}.l2").as_str(), "Epoch", LabelKind::Vector),
+                (format!("{id}.l3").as_str(), "Loss value", LabelKind::Vector),
+            ]
+        );
+        let layout = Layout::load(
+            &setup
+                .library
+                .paths()
+                .layout("sha256:abc")
+                .unwrap_or_else(|e| panic!("{e}")),
+        )
+        .unwrap_or_else(|e| panic!("{e}"))
+        .unwrap_or_else(|| panic!("no layout"));
+        let file = layout.figure(id).unwrap_or_else(|| panic!("{layout:?}"));
+        assert_eq!(
+            (file.asset.as_str(), file.width, file.height),
+            ("figs/plot.pdf", 200.0, 150.0)
+        );
+        let loss = layout
+            .unit(&format!("{id}.l3"))
+            .unwrap_or_else(|| panic!("{layout:?}"));
+        assert_eq!(
+            loss.drawn.as_ref().map(|d| (d.rotation, d.in_form)),
+            Some((90, true))
+        );
+        assert_eq!(loss.regions[0].page, 1);
+        assert!(layout.unit(&format!("{id}.l1")).is_none());
+    }
+
+    #[tokio::test]
+    async fn without_pdf_figures_the_parser_is_not_started() {
+        let setup = Setup::new().await;
+        let (dir, doc) = source(&setup, false);
+        let before = doc.clone();
+        let start = || -> std::future::Ready<Result<Sidecar, SidecarError>> {
+            panic!("the sidecar was started")
+        };
+        let doc = finish_import(&setup.library, start, &dir, doc).await;
+        assert_eq!(doc, before);
+    }
+
+    #[tokio::test]
+    async fn without_the_parser_the_paper_keeps_its_other_labels() {
+        let setup = Setup::new().await;
+        let (dir, doc) = source(&setup, true);
+        let before = doc.clone();
+        let start = || async { Err(SidecarError::NotSetUp) };
+        let doc = finish_import(&setup.library, start, &dir, doc).await;
+        assert_eq!(doc, before);
+    }
+
+    #[tokio::test]
+    async fn a_project_from_source_sets_label_translations_over_a_stripped_copy() {
+        use paperz_core::library::{self, MachineTranslation};
+        use paperz_core::projects::Projects;
+        use paperz_core::translation::{TranslationMode, TranslationStatus};
+        use paperz_pipeline::source_project::project_from_source;
+
+        let setup = Setup::new().await;
+        let source_dir = setup
+            .library
+            .paths()
+            .source_dir("sha256:abc")
+            .unwrap_or_else(|e| panic!("{e}"));
+        let (dir, doc) = source_in(source_dir, true);
+        let fake = Fake::default();
+        let doc = finish_import(&setup.library, || fake.connect(), &dir, doc).await;
+        setup
+            .library
+            .save_document(&doc)
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+        let vector: Vec<String> = doc
+            .sections
+            .iter()
+            .flat_map(|s| &s.blocks)
+            .flat_map(|b| b.labels())
+            .filter(|l| l.kind == LabelKind::Vector)
+            .map(|l| l.id.clone())
+            .collect();
+        assert_eq!(vector.len(), 2);
+        for (id, text) in vector.iter().zip(["Số vòng", "Giá trị mất mát"]) {
+            let t = MachineTranslation {
+                doc_id: "sha256:abc",
+                block_id: id,
+                text,
+                model: "mock::m",
+                prompt_version: "1",
+                mode: TranslationMode::Draft,
+                status: TranslationStatus::Ok,
+            };
+            library::save_machine_translation(setup.library.store(), &t, false)
+                .await
+                .unwrap_or_else(|e| panic!("{e}"));
+        }
+        let projects = Projects::new(setup.dir.path().join("projects"));
+        let made = project_from_source(
+            &setup.library,
+            &projects,
+            None,
+            "sha256:abc",
+            "",
+            Duration::from_secs(30),
+            || fake.connect(),
+        )
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+        let project = projects.dir(&made.project.id);
+        let main =
+            std::fs::read_to_string(project.join("main.tex")).unwrap_or_else(|e| panic!("{e}"));
+        assert!(
+            main.contains("\\pzfigure{}{pz-figures/figs-plot.pdf}{20000}"),
+            "{main}"
+        );
+        assert!(main.contains("{Số vòng}"), "{main}");
+        assert!(project.join("pz-figures/figs-plot.pdf").is_file());
+        assert_eq!(made.translated, 2);
     }
 }
