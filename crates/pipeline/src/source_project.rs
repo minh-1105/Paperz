@@ -288,7 +288,11 @@ impl Builder {
                 if let Some(dir) = to.parent() {
                     fs::create_dir_all(dir)?;
                 }
-                sidecar.strip_text(&from, &to, &figure.regions).await?;
+                if crate::figure_files::is_picture(&figure.asset) {
+                    sidecar.clean_image(&from, &to, &figure.regions).await?;
+                } else {
+                    sidecar.strip_text(&from, &to, &figure.regions).await?;
+                }
             }
         }
         Ok(out)

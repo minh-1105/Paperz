@@ -7,6 +7,10 @@
 //! translations over them, compiled with XeLaTeX and the bundled font. A paper imported
 //! before layouts were recorded has none: it must be imported again.
 //!
+//! A figure label read by OCR is painted over on a piece of the page instead
+//! (`pz-patches/`, written by the sidecar's `raster_patches`). That needs the parser's
+//! OCR: without it, such labels keep their original words.
+//!
 //! When TeX is installed the project is compiled right away. If it fails but the pages
 //! without any overlay compile, [`crate::tex::bisect`] finds the units to blame (at most
 //! five), which are then left as they were on the page.
@@ -18,12 +22,12 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use paperz_core::export::overlay::{ORIGINAL_PDF, Overlay, OverlayOptions, overlay};
+use paperz_core::export::overlay::{ORIGINAL_PDF, Overlay, OverlayOptions, PATCH_DIR, overlay};
 use paperz_core::layout::Layout;
 use paperz_core::library::{self, Library, LibraryError, StoredTranslation};
 use paperz_core::paths::InvalidDocId;
 use paperz_core::projects::{Engine, ProjectError, ProjectMeta, Projects};
-use paperz_core::schema::{Document, SourceKind};
+use paperz_core::schema::{Document, LabelKind, SourceKind};
 use schemars::JsonSchema;
 use serde::Serialize;
 
@@ -112,8 +116,21 @@ where
     MAIN.clone_into(&mut meta.main_file);
     meta.source_doc = Some(doc_id.to_owned());
     meta.untrusted = true;
+    // Without OCR, labels read from pictures cannot be painted over.
+    let unpatched = if sidecar.ocr() {
+        BTreeSet::new()
+    } else {
+        doc.sections
+            .iter()
+            .flat_map(|s| &s.blocks)
+            .flat_map(|b| b.labels())
+            .filter(|l| l.kind == LabelKind::Raster)
+            .map(|l| l.id.clone())
+            .collect()
+    };
     let builder = Builder {
         sidecar: &sidecar,
+        unpatched,
         source_pdf,
         project_dir: projects.dir(&meta.id),
         doc,
@@ -127,6 +144,8 @@ where
 
 struct Builder<'a> {
     sidecar: &'a Sidecar,
+    /// Labels read by OCR, when the parser cannot paint them over: they keep their words.
+    unpatched: BTreeSet<String>,
     source_pdf: PathBuf,
     project_dir: PathBuf,
     doc: Document,
@@ -181,7 +200,7 @@ impl Builder<'_> {
     fn write(&self, skip: &BTreeSet<String>) -> Result<Overlay, FromPdfError> {
         let options = OverlayOptions {
             font_preamble: FONTSPEC_PREAMBLE.to_owned(),
-            skip: skip.clone(),
+            skip: skip.union(&self.unpatched).cloned().collect(),
             ..OverlayOptions::default()
         };
         let out = overlay(&self.doc, &self.translations, &self.layout, &options);
@@ -189,8 +208,16 @@ impl Builder<'_> {
         Ok(out)
     }
 
-    /// Writes `original.pdf` without the text of the units `out` places.
+    /// Writes `original.pdf` without the text of the units `out` places, and the patches
+    /// under its labels read by OCR.
     async fn strip(&self, out: &Overlay) -> Result<(), FromPdfError> {
+        if !out.patches.is_empty() {
+            let dir = self.project_dir.join(PATCH_DIR);
+            fs::create_dir_all(&dir)?;
+            self.sidecar
+                .raster_patches(&self.source_pdf, &dir, &out.patches)
+                .await?;
+        }
         let target = self.project_dir.join(ORIGINAL_PDF);
         let stripped = self
             .sidecar

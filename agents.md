@@ -52,6 +52,7 @@ cargo run -p mcp-server -- show-config --data-dir <dir>  # models in use, and wh
 PAPERZ_TEST_MODEL=<provider>::<model> cargo test -p paperz-llm --test gateway -- --ignored  # manual check of a real LLM
 cargo test -p paperz-pipeline --test pdf -- --ignored  # import a PDF with the real Python sidecar (needs uv)
 cargo test -p paperz-pipeline --test tex_compile -- --ignored  # compile with the real TeX (MiKTeX or TeX Live, XeLaTeX + BibTeX)
+PAPERZ_PDF_PARSER=sidecars/pdf-parser/.venv/Scripts/pdf-parser.exe cargo test -p paperz-pipeline --test source_project -- --ignored  # in-place figures with the real parser and TeX; the picture test needs that parser synced with `--extra full`
 # set PAPERZ_TECTONIC=<tectonic program> (and optionally TECTONIC_CACHE_DIR) to also check Tectonic; its first run downloads TeX packages
 cargo run -p paperz-pipeline --example import_pdf -- <data-dir> <file.pdf>...  # manual check on real PDFs
 cargo run -p paperz-core --example import_arxiv -- <data-dir> <arxiv-id>...  # manual check on real papers (uses the network)
@@ -88,6 +89,7 @@ pnpm gen-types:check                   # fail if it is out of date (CI)
 ```bash
 cd sidecars/pdf-parser
 uv sync
+uv sync --extra full                   # with OCR (RapidOCR, OpenCV): words in pictures; tests/test_ocr.py runs only then
 uv run pytest
 uv run ruff check . && uv run ruff format .
 uv run pyright

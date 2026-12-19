@@ -108,6 +108,9 @@ struct Capabilities {
     parser: String,
     version: String,
     schema_version: u32,
+    /// Whether it reads words in pictures (the parser's `full` extra).
+    #[serde(default)]
+    ocr: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -153,6 +156,13 @@ pub struct Sidecar {
     progress: Mutex<mpsc::UnboundedReceiver<ProgressNotificationParam>>,
     parser: String,
     version: String,
+    ocr: bool,
+}
+
+/// What [`Sidecar::clean_image`] and [`Sidecar::raster_patches`] wrote.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct Written {
+    pub written: u32,
 }
 
 impl Sidecar {
@@ -188,6 +198,7 @@ impl Sidecar {
             progress: Mutex::new(receiver),
             parser: String::new(),
             version: String::new(),
+            ocr: false,
         };
         let found: Capabilities = sidecar.call("capabilities", Map::new(), |_| {}).await?;
         if found.schema_version != SCHEMA_VERSION {
@@ -197,7 +208,10 @@ impl Sidecar {
         }
         sidecar.parser = found.parser;
         // The cache key must change with everything that changes the output.
-        sidecar.version = format!("{}+schema{SCHEMA_VERSION}", found.version);
+        // Reading pictures adds labels.
+        let ocr = if found.ocr { "+ocr" } else { "" };
+        sidecar.version = format!("{}+schema{SCHEMA_VERSION}{ocr}", found.version);
+        sidecar.ocr = found.ocr;
         Ok(sidecar)
     }
 
@@ -234,6 +248,43 @@ impl Sidecar {
             ("regions".to_owned(), json!(regions)),
         ]);
         self.call("strip_text", arguments, |_| {}).await
+    }
+
+    /// Whether the parser reads words in pictures (OCR, its `full` extra).
+    pub fn ocr(&self) -> bool {
+        self.ocr
+    }
+
+    /// Writes a PNG copy of the picture at `path` to `out` with the words inside `regions`
+    /// painted over. Needs [`Self::ocr`].
+    pub async fn clean_image(
+        &self,
+        path: &Path,
+        out: &Path,
+        regions: &[Region],
+    ) -> Result<Written, SidecarError> {
+        let arguments = Map::from_iter([
+            ("path".to_owned(), json!(path_text(path)?)),
+            ("out_path".to_owned(), json!(path_text(out)?)),
+            ("regions".to_owned(), json!(regions)),
+        ]);
+        self.call("clean_image", arguments, |_| {}).await
+    }
+
+    /// Writes each patch of the PDF at `path` into `out_dir`, its label painted over.
+    /// Needs [`Self::ocr`].
+    pub async fn raster_patches(
+        &self,
+        path: &Path,
+        out_dir: &Path,
+        patches: &[paperz_core::export::overlay::Patch],
+    ) -> Result<Written, SidecarError> {
+        let arguments = Map::from_iter([
+            ("path".to_owned(), json!(path_text(path)?)),
+            ("out_dir".to_owned(), json!(path_text(out_dir)?)),
+            ("patches".to_owned(), json!(patches)),
+        ]);
+        self.call("raster_patches", arguments, |_| {}).await
     }
 
     pub(crate) async fn call<T: DeserializeOwned>(

@@ -34,6 +34,10 @@ struct Fake {
     parses: Arc<AtomicUsize>,
     /// The file the sidecar was asked to parse last.
     path: Arc<Mutex<PathBuf>>,
+    /// Reads words in pictures: PNG figures have labels, and the PDF's figure has one.
+    ocr: bool,
+    /// The files `figure_labels` was asked about.
+    read: Arc<Mutex<Vec<String>>>,
 }
 
 impl Default for Fake {
@@ -45,6 +49,8 @@ impl Default for Fake {
             doc_id: None,
             parses: Arc::default(),
             path: Arc::default(),
+            ocr: false,
+            read: Arc::default(),
         }
     }
 }
@@ -72,7 +78,7 @@ impl Fake {
             || format!("sha256:{}", hash_fields(&[&bytes])),
             str::to_owned,
         );
-        json!({
+        let mut answer = json!({
             "document": {
                 "schema_version": SCHEMA_VERSION,
                 "doc_id": doc_id,
@@ -96,7 +102,24 @@ impl Fake {
                 "units": [{ "id": "s1.b1", "regions": [{ "page": 1, "x0": 72.0, "top": 100.0,
                     "x1": 300.0, "bottom": 130.0, "size": 10.0, "lines": 3 }] }]
             }
-        })
+        });
+        if self.ocr {
+            answer["document"]["sections"][0]["blocks"][1]["labels"] = json!([{
+                "id": "s1.b2.l1", "text": "Epoch", "kind": "raster",
+                "bbox": { "page": 1, "x0": 200.0, "top": 400.0, "x1": 225.0, "bottom": 408.0 },
+                "size": 8.0, "rotation": 0.0, "align": "center"
+            }]);
+            answer["layout"]["units"]
+                .as_array_mut()
+                .unwrap_or_else(|| panic!("units"))
+                .push(
+                    json!({ "id": "s1.b2.l1", "regions": [{ "page": 1, "x0": 200.0,
+                    "top": 400.0, "x1": 225.0, "bottom": 408.0, "size": 8.0, "lines": 1 }],
+                    "drawn": { "rotation": 0, "align": "center", "before": 40.0,
+                               "after": 40.0, "in_form": false } }),
+                );
+        }
+        answer
     }
 }
 
@@ -116,6 +139,7 @@ impl ServerHandler for Fake {
                 "version": self.version,
                 "schema_version": self.schema_version,
                 "modes": ["basic"],
+                "ocr": self.ocr,
             }))
             .into());
         }
@@ -124,6 +148,22 @@ impl ServerHandler for Fake {
             let path = arguments["path"].as_str().unwrap_or_default();
             if !Path::new(path).is_file() {
                 return Ok(CallToolResult::error(vec![ContentBlock::text("no such file")]).into());
+            }
+            self.read
+                .lock()
+                .unwrap_or_else(|e| panic!("{e}"))
+                .push(path.to_owned());
+            if path.ends_with(".png") {
+                return Ok(CallToolResult::structured(json!({
+                    "kind": "raster", "width": 100.0, "height": 80.0,
+                    "labels": [
+                        { "text": "Cat", "box": { "page": 1, "x0": 40.0, "top": 60.0, "x1": 52.0,
+                          "bottom": 68.0 }, "size": 8.0,
+                          "drawn": { "rotation": 0, "align": "center", "before": 20.0,
+                                     "after": 20.0, "in_form": false } }
+                    ]
+                }))
+                .into());
             }
             return Ok(CallToolResult::structured(json!({
                 "width": 200.0, "height": 150.0,
@@ -139,6 +179,26 @@ impl ServerHandler for Fake {
                 ]
             }))
             .into());
+        }
+        if request.name == "raster_patches" || request.name == "clean_image" {
+            if !self.ocr {
+                return Ok(CallToolResult::error(vec![ContentBlock::text("no OCR")]).into());
+            }
+            let arguments = Value::Object(request.arguments.unwrap_or_default());
+            let written = if let Some(patches) = arguments["patches"].as_array() {
+                let dir = Path::new(arguments["out_dir"].as_str().unwrap_or_default());
+                for patch in patches {
+                    let name = patch["name"].as_str().unwrap_or_default();
+                    std::fs::write(dir.join(format!("{name}.png")), b"png")
+                        .unwrap_or_else(|e| panic!("{e}"));
+                }
+                patches.len()
+            } else {
+                let to = arguments["out_path"].as_str().unwrap_or_default();
+                std::fs::write(to, b"cleaned").unwrap_or_else(|e| panic!("{e}"));
+                1
+            };
+            return Ok(CallToolResult::structured(json!({ "written": written })).into());
         }
         if request.name == "strip_text" {
             let arguments = Value::Object(request.arguments.unwrap_or_default());
@@ -593,6 +653,56 @@ mod overlay_project {
         assert!(dir.join("fonts").is_dir());
     }
 
+    /// Imports the fake paper with a label read by OCR, translated, and makes its project
+    /// with `fake`.
+    /// Returns whether the label's patch was written, and `main.tex`.
+    async fn raster_project(fake: &Fake) -> (bool, String) {
+        let setup = Setup::new().await;
+        let reader = Fake {
+            ocr: true,
+            ..Fake::default()
+        };
+        let path = setup.file("a.pdf", PDF);
+        let doc = setup.import(&reader, &path).await;
+        let doc_id = doc.unwrap_or_else(|e| panic!("{e}")).document.doc_id;
+        translate(&setup, &doc_id, "s1.b2.l1", "Số vòng").await;
+        let projects = Projects::new(setup.library.paths().projects());
+        let made = project_from_pdf(
+            &setup.library,
+            &projects,
+            None,
+            || fake.connect(),
+            &doc_id,
+            "",
+            Duration::from_secs(60),
+        )
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+        let dir = projects.dir(&made.project.id);
+        let tex = std::fs::read_to_string(dir.join("main.tex")).unwrap_or_default();
+        (dir.join("pz-patches/s1-b2-l1.png").is_file(), tex)
+    }
+
+    #[tokio::test]
+    async fn labels_read_by_ocr_are_set_over_a_painted_patch() {
+        let fake = Fake {
+            ocr: true,
+            ..Fake::default()
+        };
+        let (patched, tex) = raster_project(&fake).await;
+        assert!(patched);
+        assert!(tex.contains("{pz-patches/s1-b2-l1.png}"), "{tex}");
+        assert!(tex.contains("Số vòng"), "{tex}");
+    }
+
+    #[tokio::test]
+    async fn without_ocr_labels_read_by_it_keep_their_words() {
+        let (patched, tex) = raster_project(&Fake::default()).await;
+        assert!(!patched);
+        assert!(!tex.contains("pz-patches"), "{tex}");
+        assert!(!tex.contains("Số vòng"), "{tex}");
+    }
+
     #[tokio::test]
     async fn papers_without_a_layout_or_not_from_a_pdf_are_refused() {
         let setup = Setup::new().await;
@@ -726,15 +836,58 @@ mod figure_files {
     }
 
     #[tokio::test]
-    async fn without_pdf_figures_the_parser_is_not_started() {
+    async fn without_figure_files_the_parser_is_not_started() {
         let setup = Setup::new().await;
-        let (dir, doc) = source(&setup, false);
+        let dir = setup.dir.path().join("plain");
+        std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
+        std::fs::write(
+            dir.join("main.tex"),
+            "\\documentclass{article}\n\\begin{document}\nText.\n\\end{document}\n",
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        let meta = LatexMeta {
+            doc_id: "sha256:abc".into(),
+            source_ref: "test".into(),
+        };
+        let doc = parse_project(&DirSource::new(&dir), "main.tex", meta)
+            .unwrap_or_else(|e| panic!("{e}"))
+            .document;
         let before = doc.clone();
         let start = || -> std::future::Ready<Result<Sidecar, SidecarError>> {
             panic!("the sidecar was started")
         };
         let doc = finish_import(&setup.library, start, &dir, doc).await;
         assert_eq!(doc, before);
+    }
+
+    #[tokio::test]
+    async fn pictures_are_read_only_with_ocr() {
+        let setup = Setup::new().await;
+        let (dir, doc) = source(&setup, false);
+        let before = doc.clone();
+        let fake = Fake::default();
+        let doc = finish_import(&setup.library, || fake.connect(), &dir, doc).await;
+        assert_eq!(doc, before);
+        assert!(fake.read.lock().map(|r| r.is_empty()).unwrap_or(false));
+
+        let fake = Fake {
+            ocr: true,
+            ..Fake::default()
+        };
+        let doc = finish_import(&setup.library, || fake.connect(), &dir, before).await;
+        let photo = doc
+            .sections
+            .iter()
+            .flat_map(|s| &s.blocks)
+            .find(|b| matches!(b, Block::Figure { asset: Some(a), .. } if a == "photo.png"))
+            .unwrap_or_else(|| panic!("no photo"));
+        let labels: Vec<(&str, LabelKind)> = photo
+            .labels()
+            .iter()
+            .map(|l| (l.text.as_str(), l.kind))
+            .collect();
+        assert_eq!(labels, [("Cat", LabelKind::Raster)]);
+        assert_eq!(fake.read.lock().map(|r| r.len()).unwrap_or(0), 2);
     }
 
     #[tokio::test]
@@ -748,7 +901,7 @@ mod figure_files {
     }
 
     #[tokio::test]
-    async fn a_project_from_source_sets_label_translations_over_a_stripped_copy() {
+    async fn a_project_from_source_sets_label_translations_over_copies_without_them() {
         use paperz_core::library::{self, MachineTranslation};
         use paperz_core::projects::Projects;
         use paperz_core::translation::{TranslationMode, TranslationStatus};
@@ -761,7 +914,10 @@ mod figure_files {
             .source_dir("sha256:abc")
             .unwrap_or_else(|e| panic!("{e}"));
         let (dir, doc) = source_in(source_dir, true);
-        let fake = Fake::default();
+        let fake = Fake {
+            ocr: true,
+            ..Fake::default()
+        };
         let doc = finish_import(&setup.library, || fake.connect(), &dir, doc).await;
         setup
             .library
@@ -773,11 +929,11 @@ mod figure_files {
             .iter()
             .flat_map(|s| &s.blocks)
             .flat_map(|b| b.labels())
-            .filter(|l| l.kind == LabelKind::Vector)
+            .filter(|l| l.kind != LabelKind::Tikz)
             .map(|l| l.id.clone())
             .collect();
-        assert_eq!(vector.len(), 2);
-        for (id, text) in vector.iter().zip(["Số vòng", "Giá trị mất mát"]) {
+        assert_eq!(vector.len(), 3);
+        for (id, text) in vector.iter().zip(["Số vòng", "Giá trị mất mát", "Con mèo"]) {
             let t = MachineTranslation {
                 doc_id: "sha256:abc",
                 block_id: id,
@@ -812,6 +968,15 @@ mod figure_files {
         );
         assert!(main.contains("{Số vòng}"), "{main}");
         assert!(project.join("pz-figures/figs-plot.pdf").is_file());
-        assert_eq!(made.translated, 2);
+        // The picture's word is painted over on a PNG copy.
+        assert!(main.contains("{pz-figures/photo.png}"), "{main}");
+        assert!(main.contains("{Con mèo}"), "{main}");
+        assert_eq!(
+            std::fs::read(project.join("pz-figures/photo.png"))
+                .ok()
+                .as_deref(),
+            Some(&b"cleaned"[..])
+        );
+        assert_eq!(made.translated, 3);
     }
 }

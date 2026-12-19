@@ -22,6 +22,11 @@ use paperz_pipeline::tex::discover::discover;
 
 async fn sidecar() -> Result<Sidecar, SidecarError> {
     let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sidecars/pdf-parser");
+    // PAPERZ_PDF_PARSER names another parser, such as one with the `full` extra (OCR):
+    // `uv run` would sync the basic one.
+    if let Some(program) = std::env::var_os("PAPERZ_PDF_PARSER") {
+        return Sidecar::spawn(tokio::process::Command::new(program)).await;
+    }
     let mut command = tokio::process::Command::new("uv");
     command
         .args(["run", "--project"])

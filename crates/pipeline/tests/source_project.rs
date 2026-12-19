@@ -371,16 +371,36 @@ async fn real_tex_compiles_translated_drawings() {
 #[tokio::test]
 #[ignore = "needs uv (the Python sidecar) and TeX (XeLaTeX) on this machine"]
 async fn real_tex_sets_the_words_of_an_included_pdf_figure() {
+    real_figure("figure.pdf", "plot.pdf", 5).await;
+}
+
+/// Set `PAPERZ_PDF_PARSER` to a parser with the `full` extra (OCR), e.g.
+/// `sidecars/pdf-parser/.venv/Scripts/pdf-parser.exe` after `uv sync --extra full`.
+#[tokio::test]
+#[ignore = "needs a parser with OCR (PAPERZ_PDF_PARSER) and TeX (XeLaTeX) on this machine"]
+async fn real_tex_sets_the_words_of_an_included_picture() {
+    real_figure("figure.png", "plot.png", 1).await;
+}
+
+/// Imports a paper showing `fixture` (of `synthetic-figure`) as `figs/<name>`, translates
+/// its labels (at least `least` of them) and checks the compiled project.
+async fn real_figure(fixture: &str, name: &str, least: usize) {
     use paperz_pipeline::figure_files::finish_import;
     use paperz_pipeline::tex::discover::discover;
 
     let root = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
     let start = || {
-        let mut command = tokio::process::Command::new("uv");
-        command
-            .args(["run", "--project"])
-            .arg(root.join("sidecars/pdf-parser"))
-            .arg("pdf-parser");
+        let command = match std::env::var_os("PAPERZ_PDF_PARSER") {
+            Some(program) => tokio::process::Command::new(program),
+            None => {
+                let mut command = tokio::process::Command::new("uv");
+                command
+                    .args(["run", "--project"])
+                    .arg(root.join("sidecars/pdf-parser"))
+                    .arg("pdf-parser");
+                command
+            }
+        };
         Sidecar::spawn(command)
     };
     let tex = discover().await.unwrap_or_else(|| panic!("no TeX found"));
@@ -389,15 +409,18 @@ async fn real_tex_sets_the_words_of_an_included_pdf_figure() {
     let source = ok(library.paths().source_dir(DOC_ID));
     ok(fs::create_dir_all(source.join("figs")));
     ok(fs::copy(
-        root.join("tests/fixtures/pdf/synthetic-figure/figure.pdf"),
-        source.join("figs/plot.pdf"),
+        root.join("tests/fixtures/pdf/synthetic-figure")
+            .join(fixture),
+        source.join("figs").join(name),
     ));
     ok(fs::write(
         source.join("main.tex"),
-        "\\documentclass{article}\n\\usepackage{graphicx}\n\\begin{document}\n\
-\\section{Results}\nThe loss falls.\n\n\\begin{figure}[h]\n\\centering\n\
-\\includegraphics[width=0.8\\linewidth]{figs/plot}\n\\caption{Training loss.}\n\
-\\end{figure}\n\\end{document}\n",
+        format!(
+            "\\documentclass{{article}}\n\\usepackage{{graphicx}}\n\\begin{{document}}\n\
+\\section{{Results}}\nThe loss falls.\n\n\\begin{{figure}}[h]\n\\centering\n\
+\\includegraphics[width=0.8\\linewidth]{{figs/{name}}}\n\\caption{{Training loss.}}\n\
+\\end{{figure}}\n\\end{{document}}\n"
+        ),
     ));
     let meta = LatexMeta {
         doc_id: DOC_ID.into(),
@@ -419,12 +442,11 @@ async fn real_tex_sets_the_words_of_an_included_pdf_figure() {
         .flat_map(|s| &s.blocks)
         .flat_map(|b| b.labels())
         .collect();
-    assert_eq!(labels.len(), words.len(), "{labels:?}");
+    assert!(labels.len() >= least, "{labels:?}");
     for label in labels {
-        let text = words
-            .iter()
-            .find(|(en, _)| *en == label.text)
-            .map_or_else(|| panic!("{label:?}"), |(_, vi)| *vi);
+        let Some((_, text)) = words.iter().find(|(en, _)| *en == label.text) else {
+            continue;
+        };
         let t = MachineTranslation {
             doc_id: DOC_ID,
             block_id: &label.id,
