@@ -1,6 +1,5 @@
 //! Manual check of `source_project` with the real TeX: gives every unit of an imported arXiv
-//! paper a stand-in translation (`Bản dịch: …`, placeholders kept, Vietnamese letters to
-//! exercise the font), then makes the in-place project and compiles it.
+//! paper a stand-in translation (its own text, placeholders kept), then makes the in-place project and compiles it.
 //!
 //! `cargo run -p paperz-pipeline --example source_project -- <data-dir> <doc-id> [--keep]`
 //!
@@ -66,7 +65,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .map(|l| (l.id.clone(), l.text.clone())),
             );
         for (id, text) in units {
-            let text = format!("Bản dịch: {text}");
             library::save_machine_translation(
                 library.store(),
                 &MachineTranslation {

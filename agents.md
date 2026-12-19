@@ -161,6 +161,10 @@ uv run pdf-parser                      # run the stdio MCP server
 
 ---
 
+## Subagents
+
+Coding agents may start subagents whenever the work calls for it, without asking first: broad searches across the repo, independent tasks run in parallel, a second look at a diff. Give each one the context it needs (the rules in this file apply to its work too), and check what it returns before relying on it.
+
 ## Adding an MCP tool (checklist)
 
 1. Write the logic in `crates/core`, or in `crates/pipeline` if it needs the LLM agents (not in `mcp-server`).

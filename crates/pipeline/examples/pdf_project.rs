@@ -1,6 +1,5 @@
 //! Manual check of `pdf_project` with the real sidecar and TeX: imports a PDF, gives every
-//! unit a stand-in translation (`Bản dịch: …`, placeholders kept, Vietnamese letters to
-//! exercise the font), then makes the overlay project and compiles it.
+//! unit a stand-in translation (its own text, placeholders kept), then makes the overlay project and compiles it.
 //!
 //! `cargo run -p paperz-pipeline --example pdf_project -- <data-dir> <file.pdf> [--keep]`
 //!
@@ -69,7 +68,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .map(|l| (l.id.clone(), l.text.clone())),
             );
         for (id, text) in units {
-            let text = format!("Bản dịch: {text}");
             library::save_machine_translation(
                 library.store(),
                 &MachineTranslation {
