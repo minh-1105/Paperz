@@ -15,7 +15,7 @@ from typing import Literal
 
 import pypdfium2 as pdfium
 
-from . import PARSER, schema
+from . import PARSER, raster, schema
 from .chars import BAD, Page, read_page
 from .figures import free_room, labels, pieces
 from .floats import Float, Footnote, Item, Metrics, markdown, take_floats
@@ -382,12 +382,18 @@ class _Parser:
             found = labels(pieces(page), region)
         finally:
             page.close()
+        kind: schema.LabelKind = "vector"
+        if found:
+            if self.scratch is None:
+                # A second copy: the free-room check takes the text off its page in memory.
+                self.scratch = pdfium.PdfDocument(self.data)
+            rooms = free_room(self.scratch, item.page, region, found)
+        else:
+            # No text in the figure: a picture, whose words only OCR can read.
+            found, rooms = raster.read_region(self.pdf, item.page, region)
+            kind = "raster"
         if not found:
             return []
-        if self.scratch is None:
-            # A second copy: the free-room check takes the text off its page in memory.
-            self.scratch = pdfium.PdfDocument(self.data)
-        rooms = free_room(self.scratch, item.page, region, found)
         out: list[schema.FigureLabel] = []
         for n, (label, (before, after)) in enumerate(zip(found, rooms, strict=True), 1):
             label_id = f"{figure_id}.l{n}"
@@ -396,7 +402,7 @@ class _Parser:
                 schema.FigureLabel(
                     id=label_id,
                     text=label.text,
-                    kind="vector",
+                    kind=kind,
                     box=schema.LabelBox(
                         page=item.page,
                         x0=round(box.x0, 2),

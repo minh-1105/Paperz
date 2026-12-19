@@ -9,7 +9,7 @@ from mcp import Client
 from mcp.client.stdio import StdioServerParameters, stdio_client
 from mcp.types import CallToolResult, TextContent
 
-from pdf_parser import PARSER_VERSION, schema
+from pdf_parser import PARSER_VERSION, ocr, schema
 from pdf_parser.server import server
 
 from .conftest import TWO_COLUMN
@@ -35,6 +35,7 @@ def test_capabilities_name_the_parser_and_its_modes() -> None:
         "version": PARSER_VERSION,
         "schema_version": schema.SCHEMA_VERSION,
         "modes": ["basic"],
+        "ocr": ocr.available(),
     }
 
 

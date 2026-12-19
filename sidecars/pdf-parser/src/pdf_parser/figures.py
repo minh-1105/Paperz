@@ -22,6 +22,7 @@ from typing import Literal
 
 import pypdfium2 as pdfium
 import pypdfium2.raw as raw
+from PIL import Image
 
 from .chars import MATH_FONT, Box, _clean
 
@@ -287,37 +288,46 @@ def free_room(
         removed = _hide_text(page)
         crop = (region.x0, height - region.bottom, width - region.x1, region.top)
         bitmap = page.render(scale=ROOM_SCALE, crop=crop)  # pyright: ignore[reportArgumentType]
-        image = bitmap.to_pil().convert("L")
+        image = bitmap.to_pil()
         for obj in removed:
             raw.FPDFPageObj_Destroy(obj)
     finally:
         page.close()
-    pixels = image.load()
+    return rooms_in(image, region, ROOM_SCALE, found)
+
+
+def rooms_in(
+    image: Image.Image, region: Box, scale: float, found: list[FoundLabel]
+) -> list[tuple[float, float]]:
+    """As `free_room`, measured on `image`: `region` without its labels' text, drawn at
+    `scale` pixels per unit of the labels' boxes."""
+    gray = image.convert("L")
+    pixels = gray.load()
     if pixels is None:
         return [(0.0, 0.0) for _ in found]
-    w, h = image.size
+    w, h = gray.size
 
     def ink(x: float, y0: float, y1: float) -> bool:
-        """Any ink in the column at page x between y0 and y1 (page points)."""
-        px = int((x - region.x0) * ROOM_SCALE)
+        """Any ink in the column at x between y0 and y1 (units of the boxes)."""
+        px = int((x - region.x0) * scale)
         if px < 0 or px >= w:
             return True
-        for py in range(int((y0 - region.top) * ROOM_SCALE), int((y1 - region.top) * ROOM_SCALE)):
+        for py in range(int((y0 - region.top) * scale), int((y1 - region.top) * scale)):
             if 0 <= py < h and pixels[px, py] < INK:  # type: ignore[operator]
                 return True
         return False
 
     def ink_row(y: float, x0: float, x1: float) -> bool:
-        py = int((y - region.top) * ROOM_SCALE)
+        py = int((y - region.top) * scale)
         if py < 0 or py >= h:
             return True
-        for px in range(int((x0 - region.x0) * ROOM_SCALE), int((x1 - region.x0) * ROOM_SCALE)):
+        for px in range(int((x0 - region.x0) * scale), int((x1 - region.x0) * scale)):
             if 0 <= px < w and pixels[px, py] < INK:  # type: ignore[operator]
                 return True
         return False
 
     out = []
-    step = 1.0 / ROOM_SCALE
+    step = 1.0 / scale
     for label in found:
         others = [o.box for o in found if o is not label]
         b = label.box

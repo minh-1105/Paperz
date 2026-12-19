@@ -1,0 +1,21 @@
+% A short synthetic paper whose only figure is a picture (PNG): its words can only be
+% read by OCR. CC0, written for PaperZ's tests.
+\documentclass{article}
+\usepackage{graphicx}
+\begin{document}
+\title{Pictures of Plots}
+\author{Ada Example}
+\date{}
+\maketitle
+\section{Introduction}
+Some figures are saved as pictures, so their words are pixels and not text. This paper
+has one such figure, a plot of the training loss.
+\section{Results}
+The loss falls with every epoch, faster for our method than for the baseline.
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.6\linewidth]{figure.png}
+\caption{Training loss of both methods.}
+\end{figure}
+The gap stays the same after the second epoch.
+\end{document}
