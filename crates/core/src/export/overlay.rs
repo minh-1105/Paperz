@@ -17,16 +17,22 @@
 //! the page, so a white box covers it first. A translation that would not fit, or a label
 //! too small to read, goes into a key under the figure's caption (`Chữ trong hình: Epoch:
 //! Số vòng`) and the figure keeps its original words.
+//!
+//! A label read by OCR from a picture has no text to take off: the parser paints it over on
+//! a piece of the page ([`Patch`], made by the caller with the sidecar's `raster_patches`),
+//! which is set over the page before the translation.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
+
+use serde::Serialize;
 
 use super::last_group;
 use super::latex::{escape, placeholder_latex};
 use crate::layout::{Drawn, DrawnAlign, Layout, Region, UnitLayout};
 use crate::library::StoredTranslation;
 use crate::placeholder;
-use crate::schema::{Document, Placeholder, PlaceholderKind};
+use crate::schema::{Document, LabelBox, LabelKind, Placeholder, PlaceholderKind};
 
 /// The stripped PDF, in the project.
 pub const ORIGINAL_PDF: &str = "original.pdf";
@@ -44,6 +50,10 @@ const CHAR_WIDTH: f64 = 0.5;
 /// How far a white cover reaches past the original label, in font sizes: a text object's
 /// bounds may stop short of its glyphs' tops.
 const COVER_PAD: f64 = 0.18;
+/// How far a patch under a label read by OCR reaches past the label, in font sizes.
+const PATCH_PAD: f64 = 0.3;
+/// The project folder of the patches.
+pub const PATCH_DIR: &str = "pz-patches";
 /// Introduces the key of a figure's labels under its caption.
 const KEY_TITLE: &str = "Chữ trong hình:";
 
@@ -78,6 +88,51 @@ pub struct Overlay {
     pub placed: Vec<String>,
     /// Where text must be taken off the original pages: the regions of `placed`.
     pub strip: Vec<Region>,
+    /// The pieces of pages under placed labels read by OCR, to paint over.
+    pub patches: Vec<Patch>,
+}
+
+/// A piece of a page around a label read by OCR, as the sidecar's `raster_patches` takes
+/// it: the label painted over, written as `<PATCH_DIR>/<name>.png`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Patch {
+    pub name: String,
+    pub page: u32,
+    pub x0: f64,
+    pub top: f64,
+    pub x1: f64,
+    pub bottom: f64,
+    /// The label's box.
+    pub label: LabelBox,
+    pub size: f64,
+}
+
+impl Patch {
+    fn around(id: &str, r: &Region) -> Self {
+        let pad = PATCH_PAD * r.size;
+        Self {
+            // One dot only, before the extension, for `\includegraphics`.
+            name: id.replace('.', "-"),
+            page: r.page,
+            x0: r.x0 - pad,
+            top: r.top - pad,
+            x1: r.x1 + pad,
+            bottom: r.bottom + pad,
+            label: LabelBox {
+                page: r.page,
+                x0: r.x0,
+                top: r.top,
+                x1: r.x1,
+                bottom: r.bottom,
+            },
+            size: r.size,
+        }
+    }
+
+    /// The patch's file, in the project.
+    pub fn path(&self) -> String {
+        format!("{PATCH_DIR}/{}.png", self.name)
+    }
 }
 
 /// One region's share of a unit, ready to set.
@@ -86,6 +141,8 @@ struct Piece {
     latex: String,
     /// Set for a figure label: drawn on one line, not in a paragraph box.
     label: Option<LabelPlace>,
+    /// Set for a label read by OCR: the painted-over picture set under it.
+    patch: Option<Patch>,
 }
 
 /// Where and how a figure label's translation is set.
@@ -108,6 +165,7 @@ pub fn overlay(
 ) -> Overlay {
     let mut placed = Vec::new();
     let mut strip = Vec::new();
+    let mut patches = Vec::new();
     let mut pages: BTreeMap<u32, Vec<Piece>> = BTreeMap::new();
     // The last piece of each placed caption, which a key may follow.
     let mut captions: BTreeMap<String, (u32, usize)> = BTreeMap::new();
@@ -127,7 +185,10 @@ pub fn overlay(
             }
             match label_piece(doc, unit, &stored.text, options.labels) {
                 Some(Label::Place(piece)) => {
-                    strip.push(piece.region.clone());
+                    match &piece.patch {
+                        Some(patch) => patches.push(patch.clone()),
+                        None => strip.push(piece.region.clone()),
+                    }
                     pages.entry(piece.region.page).or_default().push(piece);
                     placed.push(id);
                 }
@@ -160,6 +221,7 @@ pub fn overlay(
                 region: (*region).clone(),
                 latex,
                 label: None,
+                patch: None,
             });
             captions.insert(id.clone(), (region.page, page.len() - 1));
             strip.push((*region).clone());
@@ -188,6 +250,7 @@ pub fn overlay(
         main_tex: main_tex(layout, &pages, &options.font_preamble),
         placed,
         strip,
+        patches,
     }
 }
 
@@ -226,12 +289,15 @@ fn label_piece(doc: &Document, unit: &UnitLayout, text: &str, mode: LabelMode) -
         return None;
     }
     let latex = render(doc, text)?;
-    let original = render(doc, &original_label(doc, &unit.id)?)?;
+    let source = original_label(doc, &unit.id)?;
+    let original = render(doc, &source.text)?;
+    let patch = (source.kind == LabelKind::Raster).then(|| Patch::around(&unit.id, region));
     match label_place(region, drawn, text) {
         Some(place) if mode != LabelMode::KeyOnly => Some(Label::Place(Piece {
             region: region.clone(),
             latex,
             label: Some(place),
+            patch,
         })),
         _ => Some(Label::Key(original, latex.trim().to_owned())),
     }
@@ -264,14 +330,13 @@ pub(crate) fn label_place(region: &Region, drawn: &Drawn, text: &str) -> Option<
     })
 }
 
-/// The source text of label `id`.
-fn original_label(doc: &Document, id: &str) -> Option<String> {
+/// Label `id` of the Document.
+fn original_label<'a>(doc: &'a Document, id: &str) -> Option<&'a crate::schema::FigureLabel> {
     doc.sections
         .iter()
         .flat_map(|s| &s.blocks)
         .flat_map(|b| b.labels())
         .find(|l| l.id == id)
-        .map(|l| l.text.clone())
 }
 
 fn page_of<'a>(layout: &'a Layout, region: &Region) -> Option<&'a crate::layout::PageSize> {
@@ -427,7 +492,17 @@ fn main_tex(layout: &Layout, pages: &BTreeMap<u32, Vec<Piece>>, font_preamble: &
         out.push_str("\\renewcommand\\pzpage{%\n");
         // Covers first, so no label's cover hides another's translation.
         for piece in pieces {
-            if piece.label.as_ref().is_some_and(|l| l.cover) {
+            if let Some(patch) = &piece.patch {
+                let _ = writeln!(
+                    out,
+                    "  \\put({:.2},{:.2}){{\\includegraphics[width={:.2}bp,height={:.2}bp]{{{}}}}}%",
+                    patch.x0,
+                    page.height - patch.bottom,
+                    patch.x1 - patch.x0,
+                    patch.bottom - patch.top,
+                    patch.path(),
+                );
+            } else if piece.label.as_ref().is_some_and(|l| l.cover) {
                 out.push_str(&cover_tex(&piece.region, page.height, "bp"));
             }
         }
@@ -830,6 +905,31 @@ mod tests {
             "{tex}"
         );
         assert!(tex.contains("\\usepackage{xcolor}"));
+    }
+
+    #[test]
+    fn labels_read_from_a_picture_are_painted_over_not_stripped() {
+        let (mut d, l, t) = with_labels();
+        if let Block::Figure { labels, .. } = &mut d.sections[0].blocks[1] {
+            for label in labels.iter_mut() {
+                label.kind = LabelKind::Raster;
+            }
+        }
+        let out = overlay(&d, &t, &l, &OverlayOptions::default());
+        // Only the paragraphs are stripped; each placed label has a patch.
+        assert_eq!(out.strip.len(), 4);
+        let names: Vec<_> = out.patches.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["s1-b2-l1", "s1-b2-l2"]);
+        let p = &out.patches[0];
+        assert_eq!((p.x0, p.top, p.x1, p.bottom), (147.3, 277.3, 179.7, 290.7));
+        assert_eq!((p.label.x0, p.label.bottom), (150.0, 288.0));
+        let tex = &out.main_tex;
+        let patch = tex.find(
+            "\\put(147.30,501.30){\\includegraphics[width=32.40bp,height=13.40bp]{pz-patches/s1-b2-l1.png}}%",
+        );
+        let text = tex.find("Số vòng");
+        assert!(patch.is_some() && patch < text, "{tex}");
+        assert!(!tex.contains("\\textcolor{white}{\\rule{30.24bp}"), "{tex}");
     }
 
     #[test]

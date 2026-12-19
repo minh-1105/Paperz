@@ -1,4 +1,4 @@
-//! Included PDF figures with their words translated: `\includegraphics[…]{plot.pdf}` becomes
+//! Included PDF (or, with OCR, PNG and JPEG) figures with their words translated: `\includegraphics[…]{plot.pdf}` becomes
 //! a `picture` of a copy of the file without the translated words ([`stripped_path`], made
 //! by the PDF parser from [`FigureStrip`]), the same size as the original, with each
 //! translation set where its original was ([`crate::export::overlay::label_tex`]). The
@@ -52,13 +52,22 @@ pub struct FigureStrip {
 }
 
 /// Where the copy of `asset` without its translated words goes: one flat file name in
-/// [`FIGURE_DIR`], so no `\graphicspath` can find another file first.
+/// [`FIGURE_DIR`], so no `\graphicspath` can find another file first. A picture's copy
+/// (its words painted over) is a PNG; any other file's is a PDF.
 pub fn stripped_path(asset: &str) -> String {
-    let stem = if asset.to_ascii_lowercase().ends_with(".pdf") {
-        &asset[..asset.len() - 4]
-    } else {
-        asset
+    let (stem, extension) = match asset.rsplit_once('.') {
+        Some((stem, ext)) if !ext.contains('/') => (stem, ext.to_ascii_lowercase()),
+        _ => (asset, String::new()),
     };
+    let extension = match extension.as_str() {
+        "png" | "jpg" | "jpeg" => "png",
+        "pdf" => "pdf",
+        _ => return stripped_name(asset, "pdf"),
+    };
+    stripped_name(stem, extension)
+}
+
+fn stripped_name(stem: &str, extension: &str) -> String {
     let name: String = stem
         .chars()
         .map(|c| match c {
@@ -67,7 +76,7 @@ pub fn stripped_path(asset: &str) -> String {
             _ => '_',
         })
         .collect();
-    format!("{FIGURE_DIR}/{name}.pdf")
+    format!("{FIGURE_DIR}/{name}.{extension}")
 }
 
 /// Whether `\includegraphics` with these options shows the file's page 1 scaled the same
@@ -132,6 +141,8 @@ mod tests {
     fn stripped_copies_have_flat_safe_names() {
         assert_eq!(stripped_path("figs/loss.pdf"), "pz-figures/figs-loss.pdf");
         assert_eq!(stripped_path("a b/v1.2.PDF"), "pz-figures/a_b-v1_2.pdf");
+        assert_eq!(stripped_path("figs/scan.JPG"), "pz-figures/figs-scan.png");
+        assert_eq!(stripped_path("plot.png"), "pz-figures/plot.png");
     }
 
     #[test]

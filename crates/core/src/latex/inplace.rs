@@ -800,6 +800,11 @@ struct Writer<'a> {
     strips: Vec<FigureStrip>,
 }
 
+/// Whether a label of this kind was read from the figure's file (not from TikZ code).
+fn from_file(kind: LabelKind) -> bool {
+    matches!(kind, LabelKind::Vector | LabelKind::Raster)
+}
+
 /// The figure blocks of `doc` whose file's labels have a place in `layout`, by file.
 fn figure_blocks(doc: &Document, layout: &Layout) -> HashMap<String, Vec<String>> {
     let mut out: HashMap<String, Vec<String>> = HashMap::new();
@@ -810,7 +815,7 @@ fn figure_blocks(doc: &Document, layout: &Layout) -> HashMap<String, Vec<String>
             labels,
             ..
         } = block
-            && labels.iter().any(|l| l.kind == LabelKind::Vector)
+            && labels.iter().any(|l| from_file(l.kind))
             && layout.figure(id).is_some_and(|f| f.asset == *asset)
         {
             out.entry(asset.clone()).or_default().push(id.clone());
@@ -1031,7 +1036,7 @@ impl Writer<'_> {
             .unwrap_or_default();
         let line = line_of(raw, unit.start);
         let mut placed = Vec::new();
-        for label in labels.iter().filter(|l| l.kind == LabelKind::Vector) {
+        for label in labels.iter().filter(|l| from_file(l.kind)) {
             let layout = self.options.figures.unit(&label.id);
             let region = layout.and_then(|u| u.regions.first());
             let state = match (layout.and_then(|u| u.drawn.as_ref()), region) {
