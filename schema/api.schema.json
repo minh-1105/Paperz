@@ -617,6 +617,13 @@
             "$ref": "#/$defs/CheckIssue"
           },
           "description": "What [`checks::check`] found in the translation; empty without one."
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LabelView"
+          },
+          "description": "The translations of a figure's labels, in the order of `block.labels`; left out for\nother blocks."
         }
       },
       "required": [
@@ -921,6 +928,36 @@
         "right"
       ],
       "description": "Where a label's text sits in its box."
+    },
+    "LabelView": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "translation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StoredTranslation"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CheckIssue"
+          },
+          "description": "What [`checks::check`] found in the translation; empty without one."
+        }
+      },
+      "required": [
+        "id",
+        "checks"
+      ],
+      "description": "A figure label's current translation; its text is in the block's `labels`."
     },
     "Placeholder": {
       "type": "object",

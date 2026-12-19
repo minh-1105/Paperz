@@ -213,6 +213,11 @@ pub struct TranslationGuide {
     rules: String,
     /// The version of those rules.
     version: String,
+    /// The rules for figure labels (the words drawn inside a figure): translate all labels
+    /// of one figure together, with its caption in mind.
+    label_rules: String,
+    /// The version of the label rules.
+    label_version: String,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -320,18 +325,28 @@ fn client_tag(context: &RequestContext<RoleServer>) -> String {
 /// translates itself.
 fn translation_guide() -> Result<TranslationGuide, String> {
     let prompt = Prompt::builtin("translate").map_err(message)?;
-    let system = prompt.system();
-    let start = system.find("Rules:").unwrap_or(0);
-    let end = system.find("Answer with").unwrap_or(system.len());
-    let rules = system.get(start..end).unwrap_or(system).trim();
-    let rules = rules.replace(
+    let rules = prompt_rules(prompt.system()).replace(
         "Use the translation given in <glossary> for each listed term.",
         "Use the translation of each approved term from get_glossary.",
+    );
+    let figure = Prompt::builtin("translate_figure").map_err(message)?;
+    let label_rules = prompt_rules(figure.system()).replace(
+        "Use the translation given in <glossary> for each listed term,",
+        "Use the translation of each approved term from get_glossary,",
     );
     Ok(TranslationGuide {
         rules,
         version: prompt.version().to_owned(),
+        label_rules,
+        label_version: figure.version().to_owned(),
     })
+}
+
+/// The numbered rules of a prompt's system text, without its answer format.
+fn prompt_rules(system: &str) -> String {
+    let start = system.find("Rules:").unwrap_or(0);
+    let end = system.find("Answer with").unwrap_or(system.len());
+    system.get(start..end).unwrap_or(system).trim().to_owned()
 }
 
 /// The MCP server over one library.
@@ -398,7 +413,9 @@ impl<F: Fetch + 'static> PaperzServer<F> {
     }
 
     /// Get one section of a paper: each block's original text and, where there is one, its
-    /// Vietnamese translation.
+    /// Vietnamese translation. A figure's `block.labels` are the words drawn inside it (axis
+    /// titles, legend entries, boxes of a diagram), each with its own `id`; their
+    /// translations are in the block's `labels`, in the same order.
     #[tool(annotations(
         read_only_hint = true,
         destructive_hint = false,
@@ -537,7 +554,8 @@ impl<F: Fetch + 'static> PaperzServer<F> {
     }
 
     /// Get the rules for translating papers into Vietnamese: how to keep the `⟦…⟧` tokens,
-    /// use the glossary and write formal Vietnamese. Read them before save_translations.
+    /// use the glossary and write formal Vietnamese, and the rules for figure labels. Read
+    /// them before save_translations.
     #[tool(annotations(
         read_only_hint = true,
         destructive_hint = false,
@@ -547,8 +565,9 @@ impl<F: Fetch + 'static> PaperzServer<F> {
         translation_guide().map(Json)
     }
 
-    /// Store Vietnamese translations you wrote yourself for headings and blocks of one paper,
-    /// e.g. after reading them with get_section. Writes data: each translation is checked
+    /// Store Vietnamese translations you wrote yourself for headings, blocks and figure labels
+    /// (by label `id`, e.g. `s2.b4.l1`) of one paper, e.g. after reading them with
+    /// get_section. Writes data: each translation is checked
     /// and saved on its own. A translation whose `⟦…⟧` tokens differ from the original's is
     /// rejected with what is wrong; fix it and save it again. A human translation is never
     /// replaced; a machine translation only with `replace_machine`. Costs nothing in PaperZ.

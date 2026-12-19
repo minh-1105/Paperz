@@ -452,6 +452,11 @@ translation?: (StoredTranslation | null)
  * What [`checks::check`] found in the translation; empty without one.
  */
 checks: CheckIssue[]
+/**
+ * The translations of a figure's labels, in the order of `block.labels`; left out for
+ * other blocks.
+ */
+labels?: LabelView[]
 }
 /**
  * A piece of text drawn inside a figure (an axis label, a legend entry, a box of a
@@ -502,6 +507,20 @@ x0: number
 top: number
 x1: number
 bottom: number
+}
+/**
+ * A figure label's current translation; its text is in the block's `labels`.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "LabelView".
+ */
+export interface LabelView {
+id: string
+translation?: (StoredTranslation | null)
+/**
+ * What [`checks::check`] found in the translation; empty without one.
+ */
+checks: CheckIssue[]
 }
 /**
  * Original content hidden behind a `⟦<KIND><n>⟧` placeholder.

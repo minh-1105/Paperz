@@ -513,3 +513,82 @@ async fn save_translations_refuses_unknown_papers_and_empty_lists() {
     )
     .await;
 }
+
+const DRAWN: &str = "\\documentclass{article}\\title{Drawn}\n\\begin{document}\n\\section{Model}\n\
+See the model.\n\n\\begin{figure}\\begin{tikzpicture}\\node {Encoder}; \\node {hidden $h$};\
+\\end{tikzpicture}\\caption{The model.}\\end{figure}\n\\end{document}\n";
+
+/// A paper with a TikZ figure of two labels, saved straight into the library.
+async fn drawn_paper(f: &Fixture) -> String {
+    let meta = paperz_core::latex::LatexMeta {
+        doc_id: "sha256:drawn".into(),
+        source_ref: "drawn".into(),
+    };
+    let doc = paperz_core::latex::parse_str(DRAWN, meta)
+        .unwrap_or_else(|e| panic!("{e}"))
+        .document;
+    f.library
+        .save_document(&doc)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    doc.doc_id
+}
+
+#[tokio::test]
+async fn figure_labels_are_read_and_saved_by_their_id() {
+    let f = fixture().await;
+    let doc_id = drawn_paper(&f).await;
+    let section = f
+        .call("get_section", json!({"doc_id": doc_id, "section_id": "s1"}))
+        .await;
+    let figure = &section["blocks"][1];
+    assert_eq!(figure["block"]["labels"][0]["id"], "s1.b2.l1");
+    assert_eq!(figure["block"]["labels"][0]["text"], "Encoder");
+    assert_eq!(figure["block"]["labels"][1]["text"], "hidden ⟦M1⟧");
+    assert_eq!(figure["labels"][0]["id"], "s1.b2.l1");
+    assert!(figure["labels"][0]["translation"].is_null());
+    // The label's placeholder is there to restore its token.
+    assert_eq!(section["placeholders"]["M1"]["value"], "h");
+
+    let out = f
+        .call(
+            "save_translations",
+            json!({"doc_id": doc_id, "translations": [
+                {"block_id": "s1.b2.l1", "text": "Bộ mã hoá"},
+                {"block_id": "s1.b2.l2", "text": "ẩn"},
+                {"block_id": "s1.b2.l9", "text": "Không có"},
+            ]}),
+        )
+        .await;
+    assert_eq!(out["saved"], 1);
+    assert_eq!(out["results"][0]["result"]["outcome"], "saved");
+    assert_eq!(out["results"][1]["result"]["outcome"], "rejected");
+    assert_eq!(out["results"][2]["result"]["outcome"], "error");
+
+    let section = f
+        .call("get_section", json!({"doc_id": doc_id, "section_id": "s1"}))
+        .await;
+    let labels = &section["blocks"][1]["labels"];
+    assert_eq!(labels[0]["translation"]["text"], "Bộ mã hoá");
+    assert_eq!(labels[0]["translation"]["origin"], "machine");
+    assert!(labels[1]["translation"].is_null());
+    // Other blocks have no label views.
+    assert!(section["blocks"][0].get("labels").is_none());
+}
+
+#[tokio::test]
+async fn the_translation_guide_has_rules_for_figure_labels() {
+    let f = fixture().await;
+    let guide = f.call("get_translation_guide", json!({})).await;
+    let rules = guide["label_rules"].as_str().unwrap_or_default();
+    assert!(rules.starts_with("Rules:"), "{rules}");
+    assert!(rules.contains("Labels are terse"), "{rules}");
+    assert!(rules.contains("get_glossary"), "{rules}");
+    assert!(!rules.contains("<glossary>"), "{rules}");
+    assert!(!rules.contains("JSON"), "{rules}");
+    assert!(
+        guide["label_version"]
+            .as_str()
+            .is_some_and(|v| !v.is_empty())
+    );
+}

@@ -285,9 +285,27 @@ impl Library {
                     (Some(source), Some(t)) => checks::check(source, &t.text, false, &terms),
                     _ => Vec::new(),
                 };
+                // Labels are short, like headings, so they are checked as headings are.
+                let labels = block
+                    .labels()
+                    .iter()
+                    .map(|label| {
+                        let translation = translations.remove(&label.id);
+                        let checks = translation
+                            .as_ref()
+                            .map(|t| checks::check(&label.text, &t.text, true, &terms))
+                            .unwrap_or_default();
+                        LabelView {
+                            id: label.id.clone(),
+                            translation,
+                            checks,
+                        }
+                    })
+                    .collect();
                 BlockView {
                     translation,
                     checks,
+                    labels,
                     block,
                 }
             })
@@ -344,10 +362,15 @@ fn used_placeholders(
             _ => None,
         };
         [b.block.translatable_text(), table]
+            .into_iter()
+            .chain(b.block.labels().iter().map(|l| Some(l.text.as_str())))
     });
     let translations = blocks
         .iter()
-        .map(|b| b.translation.as_ref())
+        .flat_map(|b| {
+            std::iter::once(b.translation.as_ref())
+                .chain(b.labels.iter().map(|l| l.translation.as_ref()))
+        })
         .chain([heading_translation])
         .map(|t| t.map(|t| t.text.as_str()));
     sources
@@ -415,6 +438,19 @@ pub struct SectionView {
 #[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
 pub struct BlockView {
     pub block: Block,
+    pub translation: Option<StoredTranslation>,
+    /// What [`checks::check`] found in the translation; empty without one.
+    pub checks: Vec<CheckIssue>,
+    /// The translations of a figure's labels, in the order of `block.labels`; left out for
+    /// other blocks.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub labels: Vec<LabelView>,
+}
+
+/// A figure label's current translation; its text is in the block's `labels`.
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+pub struct LabelView {
+    pub id: String,
     pub translation: Option<StoredTranslation>,
     /// What [`checks::check`] found in the translation; empty without one.
     pub checks: Vec<CheckIssue>,

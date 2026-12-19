@@ -370,13 +370,13 @@ Lets external agents use the user's paper library.
 |---|---|---|
 | `list_papers` | List papers in the library | No |
 | `get_paper` | Metadata + table of contents | No |
-| `get_section` | Content of a section: original, translations, the placeholders used in it and how each reads as plain text (citations numbered by the reference list) | No |
+| `get_section` | Content of a section: original, translations, the placeholders used in it and how each reads as plain text (citations numbered by the reference list). A figure's labels are in `block.labels` (ID and text); their translations and checks in the block view's `labels`, same order (left out for other blocks) | No |
 | `search_papers` | Search titles, original text and translations (all words must match; `core::search`) | No |
 | `import_doi` | Import a journal paper by DOI or PMCID: from PubMed Central (JATS XML, with figures), or through arXiv when OpenAlex knows a copy there; fails with a link to an open copy when neither has the full text | Yes |
 | `import_arxiv` | Import a paper by arXiv ID, from LaTeX or else from the PDF (`from_pdf`; needs `--pdf-parser`); reports translations moved or set aside by a re-import | Yes |
-| `translate_section` | Translate a section (`mode`: draft/careful) with the LLM the user configured; may cost money. Skips translated blocks unless `retranslate`; never replaces a human translation | Yes |
-| `get_translation_guide` | The rules of the `translate` prompt (placeholders, glossary, Vietnamese style) without its answer format, for an agent that translates with its own model | No |
-| `save_translations` | Store translations the agent wrote itself (up to 200 headings or blocks of one paper). Each gets `core::placeholder::check` and is saved on its own as `origin = machine`, `model = mcp:<client name>`, no prompt version or mode (`core::edits::save_agent_translation`); one with broken placeholders is rejected with the issues. Never replaces a human translation, a machine one only with `replace_machine`; equation and code blocks are refused | Yes |
+| `translate_section` | Translate a section (`mode`: draft/careful) with the LLM the user configured; may cost money. Skips translated blocks unless `retranslate`; never replaces a human translation. Figure labels follow their figure (Figure agent), reported by label ID | Yes |
+| `get_translation_guide` | The rules of the `translate` prompt (placeholders, glossary, Vietnamese style) without its answer format, for an agent that translates with its own model; `label_rules` are those of `translate_figure`, for figure labels | No |
+| `save_translations` | Store translations the agent wrote itself (up to 200 headings, blocks or figure labels of one paper, labels by their ID `<figure_id>.l<n>`). Each gets `core::placeholder::check` and is saved on its own as `origin = machine`, `model = mcp:<client name>`, no prompt version or mode (`core::edits::save_agent_translation`); one with broken placeholders is rejected with the issues. Never replaces a human translation, a machine one only with `replace_machine`; equation and code blocks are refused | Yes |
 | `get_glossary` | Get the glossary | No |
 | `propose_terms` | Propose terms, pending user approval in the app | Yes (pending status) |
 | `export_paper` | Export as Markdown into the paper's library directory; never replaces a changed file. Returns the path | Yes |
