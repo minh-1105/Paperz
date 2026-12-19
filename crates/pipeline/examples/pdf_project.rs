@@ -55,7 +55,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .chain(section.blocks.iter().filter_map(|b| {
                 b.translatable_text()
                     .map(|t| (b.id().to_owned(), t.to_owned()))
-            }));
+            }))
+            .chain(
+                section
+                    .blocks
+                    .iter()
+                    .flat_map(|b| b.labels())
+                    .map(|l| (l.id.clone(), l.text.clone())),
+            );
         for (id, text) in units {
             let text = format!("Bản dịch: {text}");
             library::save_machine_translation(

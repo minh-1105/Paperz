@@ -40,7 +40,8 @@ impl Region {
     }
 }
 
-/// The regions of one unit: a block ID, or a section's heading ID (`s3.h`).
+/// The regions of one unit: a block ID, a section's heading ID (`s3.h`) or a figure
+/// label's ID (`s3.b4.l1`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UnitLayout {
     pub id: String,
@@ -48,6 +49,37 @@ pub struct UnitLayout {
     /// A caption's own label (`Figure 2:`), which is not part of its text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    /// Only for a figure label: how it is drawn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drawn: Option<Drawn>,
+}
+
+/// How a figure label is drawn, for writing its translation in its place.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Drawn {
+    /// Counter-clockwise degrees: 0, 90, 180 or 270.
+    #[serde(default)]
+    pub rotation: u32,
+    #[serde(default)]
+    pub align: DrawnAlign,
+    /// Free room (points) before the label along its line: no ink, no other label.
+    #[serde(default)]
+    pub before: f64,
+    /// Free room (points) after it.
+    #[serde(default)]
+    pub after: f64,
+    /// The text is inside an included figure (a form XObject), which the sidecar's
+    /// `strip_text` leaves alone: the translation must cover it.
+    #[serde(default)]
+    pub in_form: bool,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DrawnAlign {
+    Left,
+    #[default]
+    Center,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]

@@ -10,13 +10,20 @@
 //! bibliography to resolve `\cite` against. A unit set over several regions (a paragraph
 //! running into the next column or page) is split between them by the room each has, after
 //! dropping its formatting marks, which could not be split.
+//!
+//! A figure's labels (an axis title, a legend entry) are set on one line where the original
+//! was, with its rotation, shrinking to at most [`LABEL_MIN_SCALE`] and growing into the free
+//! room the parser measured beside it. Text inside an included figure cannot be taken off
+//! the page, so a white box covers it first. A translation that would not fit, or a label
+//! too small to read, goes into a key under the figure's caption (`Chữ trong hình: Epoch:
+//! Số vòng`) and the figure keeps its original words.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use super::last_group;
 use super::latex::{escape, placeholder_latex};
-use crate::layout::{Layout, Region};
+use crate::layout::{DrawnAlign, Layout, Region, UnitLayout};
 use crate::library::StoredTranslation;
 use crate::placeholder;
 use crate::schema::{Document, Placeholder, PlaceholderKind};
@@ -26,6 +33,31 @@ pub const ORIGINAL_PDF: &str = "original.pdf";
 
 /// The font may shrink to this share of the original size before the text overflows.
 const MIN_SCALE: f64 = 0.45;
+/// A figure label may shrink to this share of its size, but not below [`LABEL_MIN_SIZE`].
+const LABEL_MIN_SCALE: f64 = 0.7;
+const LABEL_MIN_SIZE: f64 = 5.0;
+/// Labels smaller than this (points) go into the key.
+const LABEL_KEY_SIZE: f64 = 4.0;
+/// The average width of a Vietnamese character, in font sizes, for guessing whether a
+/// label fits.
+const CHAR_WIDTH: f64 = 0.5;
+/// How far a white cover reaches past the original label, in font sizes: a text object's
+/// bounds may stop short of its glyphs' tops.
+const COVER_PAD: f64 = 0.18;
+/// Introduces the key of a figure's labels under its caption.
+const KEY_TITLE: &str = "Chữ trong hình:";
+
+/// What to do with the translations of figure labels.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum LabelMode {
+    /// In the figure where they fit, in the key under the caption where they do not.
+    #[default]
+    Place,
+    /// All in the key; the figure keeps its original words.
+    KeyOnly,
+    /// Not at all.
+    Keep,
+}
 
 /// Options for [`overlay`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -35,6 +67,7 @@ pub struct OverlayOptions {
     /// Units to leave as they are on the page, e.g. because their translation broke the
     /// compile.
     pub skip: BTreeSet<String>,
+    pub labels: LabelMode,
 }
 
 /// The generated project text.
@@ -51,6 +84,19 @@ pub struct Overlay {
 struct Piece {
     region: Region,
     latex: String,
+    /// Set for a figure label: drawn on one line, not in a paragraph box.
+    label: Option<LabelPlace>,
+}
+
+/// Where and how a figure label's translation is set.
+struct LabelPlace {
+    rotation: u32,
+    align: DrawnAlign,
+    /// The longest the line may be (points).
+    room: f64,
+    /// The smallest font size (points).
+    min_size: f64,
+    cover: bool,
 }
 
 /// Renders the overlay of `doc`'s translations over its pages.
@@ -63,13 +109,37 @@ pub fn overlay(
     let mut placed = Vec::new();
     let mut strip = Vec::new();
     let mut pages: BTreeMap<u32, Vec<Piece>> = BTreeMap::new();
-    for id in unit_ids(doc) {
+    // The last piece of each placed caption, which a key may follow.
+    let mut captions: BTreeMap<String, (u32, usize)> = BTreeMap::new();
+    let mut keys: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
+    let ids = unit_ids(doc);
+    for (id, figure) in &ids {
+        let id = id.clone();
         if options.skip.contains(&id) {
             continue;
         }
         let (Some(unit), Some(stored)) = (layout.unit(&id), translations.get(&id)) else {
             continue;
         };
+        if let Some(figure) = figure {
+            if options.labels == LabelMode::Keep {
+                continue;
+            }
+            match label_piece(doc, unit, &stored.text, options.labels) {
+                Some(Label::Place(piece)) => {
+                    strip.push(piece.region.clone());
+                    pages.entry(piece.region.page).or_default().push(piece);
+                    placed.push(id);
+                }
+                Some(Label::Key(original, translation)) => {
+                    keys.entry(figure.clone())
+                        .or_default()
+                        .push((id, format!("{original}: {translation}")));
+                }
+                None => {}
+            }
+            continue;
+        }
         let regions: Vec<&Region> = unit
             .regions
             .iter()
@@ -85,14 +155,35 @@ pub fn overlay(
             *first = with_label(label, first);
         }
         for (region, latex) in regions.iter().zip(chunks) {
-            pages.entry(region.page).or_default().push(Piece {
+            let page = pages.entry(region.page).or_default();
+            page.push(Piece {
                 region: (*region).clone(),
                 latex,
+                label: None,
             });
+            captions.insert(id.clone(), (region.page, page.len() - 1));
             strip.push((*region).clone());
         }
         placed.push(id);
     }
+    // Keys follow their figure's caption; without a placed caption the labels stay.
+    for (figure, entries) in keys {
+        let Some(piece) = captions
+            .get(&figure)
+            .and_then(|(page, index)| pages.get_mut(page)?.get_mut(*index))
+        else {
+            continue;
+        };
+        let (label_ids, texts): (Vec<String>, Vec<String>) = entries.into_iter().unzip();
+        let _ = write!(piece.latex, "\\par {KEY_TITLE} {}.", texts.join("; "));
+        placed.extend(label_ids);
+    }
+    let order: BTreeMap<&str, usize> = ids
+        .iter()
+        .enumerate()
+        .map(|(i, (id, _))| (id.as_str(), i))
+        .collect();
+    placed.sort_by_key(|id| order.get(id.as_str()).copied().unwrap_or(usize::MAX));
     Overlay {
         main_tex: main_tex(layout, &pages, &options.font_preamble),
         placed,
@@ -100,20 +191,81 @@ pub fn overlay(
     }
 }
 
-/// Every translatable unit, in document order: each heading, then its blocks.
-fn unit_ids(doc: &Document) -> Vec<String> {
+/// Every translatable unit, in document order: each heading, then its blocks, a figure's
+/// labels after it (with the figure's ID).
+fn unit_ids(doc: &Document) -> Vec<(String, Option<String>)> {
     let mut ids = Vec::new();
     for section in &doc.sections {
         if section.translatable_heading().is_some() {
-            ids.push(section.heading_id());
+            ids.push((section.heading_id(), None));
         }
         for block in &section.blocks {
             if block.translatable_text().is_some() {
-                ids.push(block.id().to_owned());
+                ids.push((block.id().to_owned(), None));
+            }
+            for label in block.labels() {
+                ids.push((label.id.clone(), Some(block.id().to_owned())));
             }
         }
     }
     ids
+}
+
+enum Label {
+    Place(Piece),
+    /// The original and the translation, as LaTeX, for the key.
+    Key(String, String),
+}
+
+/// A figure label's translation set in the figure, or for the key if it would not fit;
+/// `None` if it does not restore or the label has no layout.
+fn label_piece(doc: &Document, unit: &UnitLayout, text: &str, mode: LabelMode) -> Option<Label> {
+    let drawn = unit.drawn.as_ref()?;
+    let region = unit.regions.first()?;
+    if text.trim().is_empty() || region.size <= 0.0 {
+        return None;
+    }
+    let latex = render(doc, text)?;
+    let original = render(doc, &original_label(doc, &unit.id)?)?;
+    let along = if drawn.rotation % 180 == 90 {
+        region.height()
+    } else {
+        region.width()
+    };
+    let room = match drawn.align {
+        DrawnAlign::Left => along + drawn.after.max(0.0),
+        DrawnAlign::Center => along + 2.0 * drawn.before.min(drawn.after).max(0.0),
+    };
+    let min_size = (region.size * LABEL_MIN_SCALE)
+        .max(LABEL_MIN_SIZE)
+        .min(region.size);
+    #[allow(clippy::cast_precision_loss)] // Label lengths are far below 2^52.
+    let chars = placeholder::without_format(text).trim().chars().count() as f64;
+    let fits = region.size >= LABEL_KEY_SIZE && chars * CHAR_WIDTH * min_size <= room;
+    if mode == LabelMode::KeyOnly || !fits {
+        return Some(Label::Key(original, latex.trim().to_owned()));
+    }
+    Some(Label::Place(Piece {
+        region: region.clone(),
+        latex,
+        label: Some(LabelPlace {
+            rotation: drawn.rotation % 360,
+            align: drawn.align,
+            room,
+            min_size,
+            cover: drawn.in_form,
+        }),
+    }))
+}
+
+/// The source text of label `id`.
+fn original_label(doc: &Document, id: &str) -> Option<String> {
+    doc.sections
+        .iter()
+        .flat_map(|s| &s.blocks)
+        .flat_map(|b| b.labels())
+        .find(|l| l.id == id)
+        .map(|l| l.text.clone())
 }
 
 fn page_of<'a>(layout: &'a Layout, region: &Region) -> Option<&'a crate::layout::PageSize> {
@@ -217,7 +369,9 @@ const PREAMBLE_HEAD: &str = "% PaperZ: the translation set into the pages of the
 \\documentclass{article}\n\
 \\usepackage{pdfpages}\n\
 \\usepackage{amsmath,amssymb}\n\
-\\usepackage{url}\n";
+\\usepackage{url}\n\
+\\usepackage{graphicx}\n\
+\\usepackage{xcolor}\n";
 
 const PREAMBLE_TAIL: &str = "\\setlength{\\unitlength}{1bp}\n\
 \\newsavebox\\pzbox\n\
@@ -235,6 +389,16 @@ const PREAMBLE_TAIL: &str = "\\setlength{\\unitlength}{1bp}\n\
     \\ifdim\\dimexpr\\ht\\pzbox+\\dp\\pzbox\\relax>\\dimexpr #2bp+0.25\\pzsize\\relax\n\
       \\ifdim\\pzsize>\\pzmin \\pzshrinktrue\\fi\n\
     \\fi\n\
+  \\ifpzshrink \\pzsize=0.94\\pzsize \\repeat\n\
+  \\usebox\\pzbox}\n\
+% \\pzlabel{width}{font size}{smallest size}{text}: a figure label on one line, shrunk until\n\
+% it fits the width or reaches the smallest size.\n\
+\\newcommand\\pzlabel[4]{%\n\
+  \\pzsize=#2bp\\relax\n\
+  \\loop\n\
+    \\sbox\\pzbox{\\fontsize{\\the\\pzsize}{\\the\\dimexpr 1.18\\pzsize\\relax}\\selectfont #4}%\n\
+    \\pzshrinkfalse\n\
+    \\ifdim\\wd\\pzbox>#1bp \\ifdim\\pzsize>#3bp \\pzshrinktrue\\fi\\fi\n\
   \\ifpzshrink \\pzsize=0.94\\pzsize \\repeat\n\
   \\usebox\\pzbox}\n\
 \\newcommand\\pzpage{}\n";
@@ -255,8 +419,27 @@ fn main_tex(layout: &Layout, pages: &BTreeMap<u32, Vec<Piece>>, font_preamble: &
         };
         // The text goes in a macro, not in the option list, so its commas and `=` are safe.
         out.push_str("\\renewcommand\\pzpage{%\n");
+        // Covers first, so no label's cover hides another's translation.
+        for piece in pieces {
+            if piece.label.as_ref().is_some_and(|l| l.cover) {
+                let r = &piece.region;
+                let pad = COVER_PAD * r.size;
+                let _ = writeln!(
+                    out,
+                    "  \\put({:.2},{:.2}){{\\textcolor{{white}}{{\\rule{{{:.2}bp}}{{{:.2}bp}}}}}}%",
+                    r.x0 - pad,
+                    page.height - r.bottom - pad,
+                    r.width() + 2.0 * pad,
+                    r.height() + 2.0 * pad,
+                );
+            }
+        }
         for piece in pieces {
             let r = &piece.region;
+            if let Some(label) = &piece.label {
+                out.push_str(&label_tex(r, page.height, label, &piece.latex));
+                continue;
+            }
             let text = if r.bold {
                 format!("\\bfseries {}", piece.latex)
             } else {
@@ -284,10 +467,39 @@ fn main_tex(layout: &Layout, pages: &BTreeMap<u32, Vec<Piece>>, font_preamble: &
     out
 }
 
+/// A `\put` that sets a figure label: centred on the original (or starting where it
+/// started, if left-aligned), turned as it was.
+fn label_tex(r: &Region, page_height: f64, label: &LabelPlace, latex: &str) -> String {
+    let cx = (r.x0 + r.x1) / 2.0;
+    let cy = page_height - (r.top + r.bottom) / 2.0;
+    let text = format!(
+        "\\pzlabel{{{:.2}}}{{{:.2}}}{{{:.2}}}{{{}}}",
+        label.room,
+        r.size,
+        label.min_size,
+        latex.trim()
+    );
+    // The point the text hangs from, and which side of it the text goes.
+    let (x, y, side) = match (label.align, label.rotation) {
+        (DrawnAlign::Center, _) => (cx, cy, ""),
+        (DrawnAlign::Left, 90) => (cx, page_height - r.bottom, "[l]"),
+        (DrawnAlign::Left, 180) => (r.x1, cy, "[l]"),
+        (DrawnAlign::Left, 270) => (cx, page_height - r.top, "[l]"),
+        (DrawnAlign::Left, _) => (r.x0, cy, "[l]"),
+    };
+    let boxed = format!("\\makebox(0,0){side}{{{text}}}");
+    let turned = if label.rotation == 0 {
+        boxed
+    } else {
+        format!("\\rotatebox{{{}}}{{{boxed}}}", label.rotation)
+    };
+    format!("  \\put({x:.2},{y:.2}){{{turned}}}%\n")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::layout::{PageSize, UnitLayout};
+    use crate::layout::{Drawn, PageSize};
     use crate::schema::{Block, Section, Source, SourceKind};
     use crate::translation::{TranslationMode, TranslationOrigin, TranslationStatus};
 
@@ -389,21 +601,25 @@ mod tests {
                     id: "s1.h".to_owned(),
                     regions: vec![heading],
                     label: None,
+                    drawn: None,
                 },
                 UnitLayout {
                     id: "s1.b1".to_owned(),
                     regions: vec![region(1, 72.0, 100.0, 4), region(1, 320.0, 72.0, 4)],
                     label: None,
+                    drawn: None,
                 },
                 UnitLayout {
                     id: "s1.b2".to_owned(),
                     regions: vec![region(2, 72.0, 300.0, 1)],
                     label: Some("Figure 1:".to_owned()),
+                    drawn: None,
                 },
                 UnitLayout {
                     id: "s1.b3".to_owned(),
                     regions: vec![region(2, 72.0, 400.0, 2)],
                     label: None,
+                    drawn: None,
                 },
             ],
         }
@@ -477,6 +693,193 @@ mod tests {
         assert!(
             out.main_tex
                 .contains("\\includepdf[pages=2,fitpaper]{original.pdf}")
+        );
+    }
+
+    fn label(id: &str, text: &str) -> crate::schema::FigureLabel {
+        crate::schema::FigureLabel {
+            id: id.to_owned(),
+            text: text.to_owned(),
+            kind: crate::schema::LabelKind::Vector,
+            bbox: None,
+            size: None,
+            rotation: None,
+            align: None,
+        }
+    }
+
+    fn label_unit(id: &str, x0: f64, top: f64, width: f64, drawn: Drawn) -> UnitLayout {
+        let (w, h) = if drawn.rotation % 180 == 90 {
+            (8.0, width)
+        } else {
+            (width, 8.0)
+        };
+        UnitLayout {
+            id: id.to_owned(),
+            regions: vec![Region {
+                page: 2,
+                x0,
+                top,
+                x1: x0 + w,
+                bottom: top + h,
+                size: 9.0,
+                indent: 0.0,
+                lines: 1,
+                bold: false,
+            }],
+            label: None,
+            drawn: Some(drawn),
+        }
+    }
+
+    fn drawn(rotation: u32, before: f64, after: f64) -> Drawn {
+        Drawn {
+            rotation,
+            align: DrawnAlign::Center,
+            before,
+            after,
+            in_form: true,
+        }
+    }
+
+    /// The plot of `doc()` with an x label, a y label and a legend entry with no room.
+    fn with_labels() -> (Document, Layout, BTreeMap<String, StoredTranslation>) {
+        let mut d = doc();
+        if let Block::Figure { labels, .. } = &mut d.sections[0].blocks[1] {
+            *labels = vec![
+                label("s1.b2.l1", "Epoch"),
+                label("s1.b2.l2", "Loss value"),
+                label("s1.b2.l3", "Our method"),
+            ];
+        }
+        let mut l = layout();
+        l.units.push(label_unit(
+            "s1.b2.l1",
+            150.0,
+            280.0,
+            27.0,
+            drawn(0, 60.0, 60.0),
+        ));
+        l.units.push(label_unit(
+            "s1.b2.l2",
+            60.0,
+            200.0,
+            44.0,
+            drawn(90, 40.0, 40.0),
+        ));
+        let mut legend = drawn(0, 0.0, 1.5);
+        legend.align = DrawnAlign::Left;
+        l.units
+            .push(label_unit("s1.b2.l3", 200.0, 150.0, 50.0, legend));
+        let mut t = translations();
+        t.insert("s1.b2.l1".to_owned(), stored("Số vòng huấn luyện"));
+        t.insert("s1.b2.l2".to_owned(), stored("Giá trị mất mát"));
+        t.insert("s1.b2.l3".to_owned(), stored("Phương pháp của chúng tôi"));
+        (d, l, t)
+    }
+
+    #[test]
+    fn figure_labels_are_set_in_the_figure_where_they_fit() {
+        let (d, l, t) = with_labels();
+        let out = overlay(&d, &t, &l, &OverlayOptions::default());
+        assert_eq!(
+            out.placed,
+            ["s1.h", "s1.b1", "s1.b2", "s1.b2.l1", "s1.b2.l2", "s1.b2.l3"]
+        );
+        let tex = &out.main_tex;
+        // Centred on the original x label, with the room beside it.
+        assert!(
+            tex.contains("\\put(163.50,508.00){\\makebox(0,0){\\pzlabel{147.00}{9.00}{6.30}{Số vòng huấn luyện}}}"),
+            "{tex}"
+        );
+        assert!(
+            tex.contains(
+                "{\\rotatebox{90}{\\makebox(0,0){\\pzlabel{124.00}{9.00}{6.30}{Giá trị mất mát}}}}"
+            ),
+            "{tex}"
+        );
+        // The text is inside an included figure: a white box covers it first.
+        let cover = tex.find("\\textcolor{white}{\\rule{30.24bp}{11.24bp}}");
+        let text = tex.find("Số vòng");
+        assert!(cover.is_some() && cover < text, "{tex}");
+        // Placed labels are stripped too; the keyed one keeps its original words.
+        assert_eq!(out.strip.len(), 4 + 2);
+        // The legend entry has no room: it goes into the key under the caption.
+        assert!(
+            tex.contains(
+                "Hình 1: Một biểu đồ.\\par Chữ trong hình: Our method: Phương pháp của chúng tôi."
+            ),
+            "{tex}"
+        );
+        assert!(tex.contains("\\usepackage{xcolor}"));
+    }
+
+    #[test]
+    fn small_labels_go_into_the_key() {
+        let (d, mut l, t) = with_labels();
+        for unit in l.units.iter_mut().filter(|u| u.drawn.is_some()) {
+            unit.regions[0].size = 3.5;
+        }
+        let out = overlay(&d, &t, &l, &OverlayOptions::default());
+        assert!(!out.main_tex.contains("{\\pzlabel{"), "{}", out.main_tex);
+        assert!(out.main_tex.contains(
+            "Chữ trong hình: Epoch: Số vòng huấn luyện; Loss value: Giá trị mất mát; Our method:"
+        ));
+        assert_eq!(out.strip.len(), 4);
+    }
+
+    #[test]
+    fn label_modes() {
+        let (d, l, t) = with_labels();
+        let key_only = OverlayOptions {
+            labels: LabelMode::KeyOnly,
+            ..OverlayOptions::default()
+        };
+        let out = overlay(&d, &t, &l, &key_only);
+        assert!(!out.main_tex.contains("{\\pzlabel{"));
+        assert!(out.main_tex.contains("Chữ trong hình: Epoch:"));
+        assert_eq!(out.placed.len(), 6);
+        let keep = OverlayOptions {
+            labels: LabelMode::Keep,
+            ..OverlayOptions::default()
+        };
+        let out = overlay(&d, &t, &l, &keep);
+        assert_eq!(out.placed, ["s1.h", "s1.b1", "s1.b2"]);
+        assert!(!out.main_tex.contains("Chữ trong hình"));
+    }
+
+    #[test]
+    fn without_a_placed_caption_keyed_labels_stay() {
+        let (d, l, mut t) = with_labels();
+        t.remove("s1.b2");
+        let out = overlay(&d, &t, &l, &OverlayOptions::default());
+        assert_eq!(out.placed, ["s1.h", "s1.b1", "s1.b2.l1", "s1.b2.l2"]);
+        assert!(!out.main_tex.contains("Chữ trong hình"));
+    }
+
+    #[test]
+    fn a_label_whose_placeholders_break_is_not_placed() {
+        let (d, l, mut t) = with_labels();
+        t.insert("s1.b2.l1".to_owned(), stored("Mất ⟦M9⟧"));
+        let out = overlay(&d, &t, &l, &OverlayOptions::default());
+        assert!(!out.placed.contains(&"s1.b2.l1".to_owned()));
+        assert!(!out.main_tex.contains("Mất"));
+    }
+
+    #[test]
+    fn left_aligned_and_turned_labels_hang_from_their_start() {
+        let place = LabelPlace {
+            rotation: 90,
+            align: DrawnAlign::Left,
+            room: 50.0,
+            min_size: 6.3,
+            cover: false,
+        };
+        let r = region(1, 100.0, 200.0, 1);
+        let tex = label_tex(&r, 792.0, &place, "Chữ");
+        assert_eq!(
+            tex,
+            "  \\put(200.00,580.00){\\rotatebox{90}{\\makebox(0,0)[l]{\\pzlabel{50.00}{10.00}{6.30}{Chữ}}}}%\n"
         );
     }
 

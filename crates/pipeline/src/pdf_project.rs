@@ -182,6 +182,7 @@ impl Builder<'_> {
         let options = OverlayOptions {
             font_preamble: FONTSPEC_PREAMBLE.to_owned(),
             skip: skip.clone(),
+            ..OverlayOptions::default()
         };
         let out = overlay(&self.doc, &self.translations, &self.layout, &options);
         fs::write(self.project_dir.join(MAIN), &out.main_tex)?;
