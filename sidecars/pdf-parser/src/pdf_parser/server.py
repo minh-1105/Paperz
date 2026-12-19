@@ -15,7 +15,8 @@ from pydantic import Field
 
 from . import PARSER, PARSER_VERSION, schema
 from .document import Parsed, ParseWarning, PdfError, parse
-from .overlay import Layout, Region, StripResult, strip
+from .figures import read_figure
+from .overlay import Drawn, Layout, Region, StripResult, strip
 
 log = logging.getLogger(__name__)
 
@@ -24,6 +25,21 @@ class ParseResult(schema.Model):
     document: schema.Document
     warnings: list[ParseWarning]
     layout: Layout
+
+
+class FileLabel(schema.Model):
+    text: str
+    box: schema.LabelBox
+    """On page 1 of the figure file, in points from its top left."""
+    size: float
+    drawn: Drawn
+
+
+class FigureLabels(schema.Model):
+    width: float
+    """The figure's page size in points."""
+    height: float
+    labels: list[FileLabel]
 
 
 class Capabilities(schema.Model):
@@ -112,6 +128,51 @@ async def strip_text(
         raise ToolError(f"cannot read or write the PDF: {e.strerror}") from e
     log.info("removed %d text objects from %d pages", result.removed, result.pages)
     return result
+
+
+@server.tool()
+async def figure_labels(
+    path: Annotated[str, Field(description="Absolute path of the figure's PDF file.")],
+) -> FigureLabels:
+    """The words drawn in a figure kept in a PDF file of its own (an included figure of a
+    LaTeX paper): each label's text, box, font size, rotation, alignment and the free room
+    beside it, on the file's first page. Numbers, ticks, math and code-like names are left out.
+    """
+    source = _absolute("path", path)
+
+    def run() -> FigureLabels:
+        found = read_figure(source)
+        out = []
+        for label, (before, after) in zip(found.labels, found.rooms, strict=True):
+            box = label.box
+            out.append(
+                FileLabel(
+                    text=label.text,
+                    box=schema.LabelBox(
+                        page=1,
+                        x0=round(box.x0, 2),
+                        top=round(box.top, 2),
+                        x1=round(box.x1, 2),
+                        bottom=round(box.bottom, 2),
+                    ),
+                    size=label.size,
+                    drawn=Drawn(
+                        rotation=label.rotation,
+                        align=label.align,
+                        before=before,
+                        after=after,
+                        in_form=label.in_form,
+                    ),
+                )
+            )
+        return FigureLabels(width=found.width, height=found.height, labels=out)
+
+    try:
+        return await anyio.to_thread.run_sync(run)
+    except pdfium.PdfiumError as e:
+        raise ToolError(f"{source.name} is not a readable PDF") from e
+    except OSError as e:
+        raise ToolError(f"cannot read the PDF: {e.strerror}") from e
 
 
 def _absolute(name: str, value: str) -> Path:

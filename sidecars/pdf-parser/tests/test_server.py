@@ -61,6 +61,31 @@ def test_strip_text_writes_a_copy_without_the_text(tmp_path: Path) -> None:
     assert out.is_file()
 
 
+def test_figure_labels_reads_a_figure_file() -> None:
+    figure = TWO_COLUMN.parents[1] / "synthetic-figure/figure.pdf"
+    result = call("figure_labels", {"path": str(figure)})
+    assert not result.is_error, result
+    found = result.structured_content
+    assert found is not None
+    assert found["width"] > 100 and found["height"] > 100
+    texts = [label["text"] for label in found["labels"]]
+    assert texts == ["Training loss", "Our method", "Baseline", "Epoch", "Loss value"]
+    loss = found["labels"][4]
+    assert loss["box"]["page"] == 1
+    assert loss["drawn"]["rotation"] == 90
+    # A figure file's text is on its page, not in a form.
+    assert not any(label["drawn"]["in_form"] for label in found["labels"])
+    epoch = found["labels"][3]
+    assert 0 <= epoch["box"]["x0"] < epoch["box"]["x1"] <= found["width"]
+    assert epoch["drawn"]["before"] > 30
+
+
+def test_figure_labels_of_an_unreadable_file_is_a_tool_error(tmp_path: Path) -> None:
+    broken = tmp_path / "broken.pdf"
+    broken.write_bytes(b"no pdf")
+    assert "not a readable PDF" in error(call("figure_labels", {"path": str(broken)}))
+
+
 def test_progress_is_sent_for_each_page() -> None:
     seen: list[tuple[float, float | None]] = []
 

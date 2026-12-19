@@ -17,6 +17,7 @@ import ctypes
 import math
 import re
 from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import Literal
 
 import pypdfium2 as pdfium
@@ -379,3 +380,43 @@ def _hide_text(page: pdfium.PdfPage) -> list[PageObject]:
 
     walk([obj.raw for obj in page.get_objects(max_depth=1)], None, 0)
     return removed
+
+
+@dataclass(frozen=True, slots=True)
+class FigureFile:
+    """The labels of a figure kept in a PDF file of its own (an included figure of a LaTeX
+    paper), in the coordinates of its first page."""
+
+    width: float
+    height: float
+    labels: list[FoundLabel]
+    rooms: list[tuple[float, float]]
+    """The free room before and after each label, as `free_room` gives it."""
+
+
+def read_figure(path: Path) -> FigureFile:
+    """The labels of the first page of the figure PDF at `path`.
+
+    Raises `pdfium.PdfiumError` if it is not a readable PDF."""
+    data = path.read_bytes()
+    pdf = pdfium.PdfDocument(data)
+    try:
+        page = pdf[0]
+        try:
+            width = page.get_width()
+            height = page.get_height()
+            region = Box(0, 0, width, height)
+            found = labels(pieces(page), region)
+        finally:
+            page.close()
+    finally:
+        pdf.close()
+    if not found:
+        return FigureFile(round(width, 2), round(height, 2), [], [])
+    # A second copy: the free-room check takes the text off its page in memory.
+    scratch = pdfium.PdfDocument(data)
+    try:
+        rooms = free_room(scratch, 1, region, found)
+    finally:
+        scratch.close()
+    return FigureFile(round(width, 2), round(height, 2), found, rooms)
