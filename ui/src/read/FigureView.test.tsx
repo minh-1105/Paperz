@@ -64,7 +64,7 @@ describe("FigureView", () => {
     URL.revokeObjectURL = vi.fn();
     withLoader(() => Promise.resolve(new Uint8Array([1])), "fig/a.png");
     const img = await screen.findByRole("img", { name: "fig/a.png" });
-    expect(img.getAttribute("src")).toBe("blob:fig");
+    await vi.waitFor(() => expect(img.getAttribute("src")).toBe("blob:fig"));
   });
 
   it("draws the first page of a PDF figure", async () => {

@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use paperz_core::projects::{Engine, Projects};
-use paperz_pipeline::projects::{compile_project, project_file, sync_to_pdf, sync_to_source};
+use paperz_pipeline::projects::{compile_project, sync_to_pdf, sync_to_source};
 use paperz_pipeline::tex::synctex::{PdfSpot, parse_edit, parse_view};
 
 fn ok<T, E: std::fmt::Display>(result: Result<T, E>) -> T {
@@ -43,6 +43,8 @@ fn edit_output_is_read() {
 #[cfg(windows)]
 #[test]
 fn windows_paths_match_without_case() {
+    use paperz_pipeline::projects::project_file;
+
     let dir = std::path::Path::new("C:\\Data\\projects\\p");
     assert_eq!(
         project_file("c:\\data\\Projects\\p\\sec\\a.tex", dir).as_deref(),
