@@ -33,6 +33,16 @@ pub(super) const FIGURE_PREAMBLE: &str = "% PaperZ: words of included figures, s
     \\ifdim\\wd\\pzflbox>#1\\unitlength \\ifdim\\pzfsize>#3\\unitlength \\pzfshrinktrue\\fi\\fi\n\
   \\ifpzfshrink \\pzfsize=0.94\\pzfsize \\repeat\n\
   \\usebox\\pzflbox}\n\
+% \\pzflabels{width}{font size}{smallest size}{height}{alignment}{text}: a label on several lines.\n\
+\\newcommand\\pzflabels[6]{%\n\
+  \\pzfsize=#2\\unitlength\\relax\n\
+  \\loop\n\
+    \\sbox\\pzflbox{\\parbox[c]{#1\\unitlength}{\\fontsize{\\the\\pzfsize}{\\the\\dimexpr 1.18\\pzfsize\\relax}\\selectfont\n\
+      #5\\parindent=0pt\\parskip=0pt #6\\par}}%\n\
+    \\pzfshrinkfalse\n\
+    \\ifdim\\dimexpr\\ht\\pzflbox+\\dp\\pzflbox\\relax>#4\\unitlength \\ifdim\\pzfsize>#3\\unitlength \\pzfshrinktrue\\fi\\fi\n\
+  \\ifpzfshrink \\pzfsize=0.94\\pzfsize \\repeat\n\
+  \\usebox\\pzflbox}\n\
 % \\pzfigure{options}{file}{width x 100}{width}{height}{labels}: the figure as\n\
 % \\includegraphics shows it, with the labels on top, in the file's points scaled alike.\n\
 \\newcommand\\pzfigure[6]{\\begingroup\n\

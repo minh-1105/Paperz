@@ -432,6 +432,12 @@ impl<'a> Inline<'a> {
         if let Some(end) = self.accent(s, name, after) {
             return end;
         }
+        if matches!(name, "hskip" | "vskip" | "kern" | "hglue" | "vglue") {
+            if name != "kern" {
+                self.out.push(' ');
+            }
+            return skip_glue(s, after);
+        }
         match name {
             "" | "!" | "-" | "/" | "@" => after,
             "(" => self.delimited_math(s, i, after, "\\)"),
@@ -829,4 +835,49 @@ fn format_style(name: &str) -> Option<&'static str> {
         "underline" | "uline" => Some(style::UNDERLINE),
         _ => None,
     }
+}
+/// The end of the length after `\hskip` and the like, which has no braces:
+/// `0.9em plus 0.3em minus 0.3em`, `-2pt`, `.5\linewidth`. `from` if there is none.
+fn skip_glue(s: &str, from: usize) -> usize {
+    let Some(mut end) = skip_length(s, from) else {
+        return from;
+    };
+    for word in ["plus", "minus"] {
+        let at = skip_blanks(s, end);
+        if s[at..].starts_with(word)
+            && let Some(next) = skip_length(s, at + word.len())
+        {
+            end = next;
+        }
+    }
+    end
+}
+
+/// The end of one length (a number and a unit, or a length command) at `from`.
+fn skip_length(s: &str, from: usize) -> Option<usize> {
+    let start = skip_blanks(s, from);
+    let signed = start + s[start..].len() - s[start..].trim_start_matches(['-', '+']).len();
+    let number = signed
+        + s[signed..]
+            .find(|c: char| !(c.is_ascii_digit() || c == '.' || c == ','))
+            .unwrap_or(s.len() - signed);
+    let unit = skip_blanks(s, number);
+    if s[unit..].starts_with('\\') {
+        let (name, end) = command_name(s, unit + 1);
+        return (!name.is_empty()).then_some(end);
+    }
+    if number == signed {
+        return None;
+    }
+    [
+        "filll", "fill", "fil", "em", "ex", "pt", "pc", "in", "bp", "cm", "mm", "dd", "cc", "sp",
+        "mu",
+    ]
+    .into_iter()
+    .find(|u| s[unit..].starts_with(u))
+    .map(|u| unit + u.len())
+}
+
+fn skip_blanks(s: &str, from: usize) -> usize {
+    s.len() - s[from..].trim_start_matches([' ', '\t']).len()
 }

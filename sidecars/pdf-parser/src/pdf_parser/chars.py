@@ -7,6 +7,7 @@ import ctypes
 import math
 import re
 from dataclasses import dataclass
+from typing import Any
 
 import pypdfium2 as pdfium
 import pypdfium2.raw as raw
@@ -126,12 +127,25 @@ def read_page(page: pdfium.PdfPage, number: int) -> Page:
     # Falls back to the media box, and that to ANSI A.
     left, low, right, high = page.get_cropbox() or page.get_mediabox() or (0, 0, 612, 792)
     result = Page(number, right - left, high - low, [], [], [])
-    _read_chars(page, left, high, result)
+    _read_chars(page, left, high, result, _hidden(page))
     _read_objects(page, left, high, result)
     return result
 
 
-def _read_chars(page: pdfium.PdfPage, left: float, high: float, result: Page) -> None:
+def _hidden(page: pdfium.PdfPage) -> set[int]:
+    """The addresses of the text objects that are clipped away."""
+    from .figures import text_objects  # `figures` builds on this module.
+
+    return {_address(obj) for obj, _, hidden in text_objects(page) if hidden}
+
+
+def _address(obj: Any) -> int:
+    return ctypes.cast(obj, ctypes.c_void_p).value or 0
+
+
+def _read_chars(
+    page: pdfium.PdfPage, left: float, high: float, result: Page, hidden: set[int]
+) -> None:
     textpage = page.get_textpage()
     fonts = ctypes.create_string_buffer(256)
     flags = ctypes.c_int()
@@ -143,6 +157,8 @@ def _read_chars(page: pdfium.PdfPage, left: float, high: float, result: Page) ->
         if code in (9, 10, 13, 32, 0xA0):
             if chars and chars[-1] is not SPACE:
                 chars.append(SPACE)
+            continue
+        if hidden and _address(raw.FPDFText_GetTextObject(textpage, i)) in hidden:
             continue
         raw.FPDFText_GetMatrix(textpage, i, matrix)
         # Rotated text: axis labels, the arXiv stamp.

@@ -33,6 +33,8 @@ class FileLabel(schema.Model):
     box: schema.LabelBox
     """On page 1 of the figure file, in points from its top left."""
     size: float
+    lines: int = Field(default=1, ge=1)
+    """How many lines the label is written on."""
     drawn: Drawn
 
 
@@ -185,12 +187,12 @@ async def figure_labels(
                         bottom=round(box.bottom, 2),
                     ),
                     size=label.size,
+                    lines=label.lines,
                     drawn=Drawn(
                         rotation=label.rotation,
                         align=label.align,
                         before=before,
                         after=after,
-                        in_form=label.in_form,
                     ),
                 )
             )

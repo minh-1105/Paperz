@@ -71,8 +71,8 @@ pub struct Drawn {
     /// Free room (points) after it.
     #[serde(default)]
     pub after: f64,
-    /// The text is inside an included figure (a form XObject), which the sidecar's
-    /// `strip_text` leaves alone: the translation must cover it.
+    /// The text stays under the translation, which must cover it. Only in layouts of parser
+    /// versions before 9, whose `strip_text` left the text of included figures alone.
     #[serde(default)]
     pub in_form: bool,
 }

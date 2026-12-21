@@ -201,6 +201,13 @@ LATEX_ESCAPES = {
 def latex(chars: list[tuple[Char, Line]]) -> str:
     """LaTeX for an inline formula: its symbols, with scripts. KaTeX reads Unicode symbols."""
     out: list[str] = []
+    # The scripts since the last base: TeX takes one of each kind.
+    scripts: dict[str, str] = {}
+
+    def flush() -> None:
+        out.extend(f"{sign}{{{body}}}" for sign, body in scripts.items())
+        scripts.clear()
+
     for script, items in groupby(chars, key=lambda item: _level(item)):
         group = [c for c, _ in items]
         body = ""
@@ -208,9 +215,12 @@ def latex(chars: list[tuple[Char, Line]]) -> str:
             text = "".join(LATEX_ESCAPES.get(c.text, c.text) for c in letters)
             body += f"\\mathrm{{{text}}}" if roman and len(text.strip()) > 1 else text
         if script:
-            out.append(f"{'^' if script > 0 else '_'}{{{body.strip()}}}")
-        else:
+            sign = "^" if script > 0 else "_"
+            scripts[sign] = scripts.get(sign, "") + body.strip()
+        elif body.strip() or not scripts:
+            flush()
             out.append(body)
+    flush()
     return re.sub(r"\s+", " ", "".join(out)).strip()
 
 

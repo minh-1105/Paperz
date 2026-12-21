@@ -140,7 +140,10 @@ fn build_sidecar() -> anyhow::Result<()> {
     let dist = work.join("dist");
     let status = Command::new("uv")
         .current_dir(&sidecar)
-        .args(["run", "--group", "package", "pyinstaller"])
+        // An environment of its own: PyInstaller would also take the `full` extra from a
+        // developer's `.venv`, without the model files it needs.
+        .env("UV_PROJECT_ENVIRONMENT", work.join("venv"))
+        .args(["run", "--exact", "--group", "package", "pyinstaller"])
         .args([
             "--noconfirm",
             "--clean",

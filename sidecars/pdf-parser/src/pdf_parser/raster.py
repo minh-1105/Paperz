@@ -13,7 +13,7 @@ from PIL import Image
 
 from . import ocr
 from .chars import Box
-from .figures import FigureFile, FoundLabel, rooms_in
+from .figures import FigureFile, FoundLabel, rooms_in, wrapped
 
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg"}
 # Render scale for reading a figure region of a PDF page (about 216 dpi).
@@ -53,6 +53,7 @@ def read_image(path: Path) -> FigureFile:
         return FigureFile(width, height, [], [])
     cleaned = ocr.clean(image, [(f.box, f.size) for f in found])
     region = Box(0, 0, image.width, image.height)
+    found = wrapped(found, cleaned, region, 1.0)
     rooms = rooms_in(cleaned, region, 1.0, found)
     scaled = [_scaled(f, unit, 0, 0) for f in found]
     rooms = [(round(b * unit, 2), round(a * unit, 2)) for b, a in rooms]
@@ -72,6 +73,7 @@ def read_region(
         return [], []
     cleaned = ocr.clean(image, [(f.box, f.size) for f in found])
     local = Box(0, 0, image.width, image.height)
+    found = wrapped(found, cleaned, local, 1.0)
     rooms = rooms_in(cleaned, local, 1.0, found)
     unit = 1.0 / PAGE_SCALE
     labels = [_scaled(f, unit, region.x0, region.top) for f in found]
@@ -91,7 +93,8 @@ def _scaled(label: FoundLabel, unit: float, dx: float, dy: float) -> FoundLabel:
         size=round(label.size * unit, 2),
         rotation=label.rotation,
         align=label.align,
-        in_form=False,
+        base=round((dx if label.rotation in (90, 270) else dy) + label.base * unit, 2),
+        lines=label.lines,
     )
 
 

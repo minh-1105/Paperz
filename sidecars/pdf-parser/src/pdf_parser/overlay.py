@@ -8,6 +8,9 @@ Coordinates are in points with the origin at the top left of the visible page, a
 `chars.py`.
 """
 
+import logging
+from dataclasses import dataclass
+from io import BytesIO
 from pathlib import Path
 from statistics import median
 from typing import Literal
@@ -15,12 +18,28 @@ from typing import Literal
 import pypdfium2 as pdfium
 import pypdfium2.raw as raw
 from pydantic import Field
+from pypdf import PdfReader, PdfWriter
 
 from . import schema
+from .chars import Box
+from .figures import (
+    MAX_FORM_DEPTH,
+    Matrix,
+    PageObject,
+    bounds_of,
+    compose,
+    form_objects,
+    matrix_of,
+)
 from .layout import Line
+from .unshow import Drawing, shown, unshow
+
+logger = logging.getLogger(__name__)
 
 # How far, in font sizes, a text object's centre may lie outside a region and still be in it.
 MARGIN = 0.3
+# How far (points) a white box goes past the text it covers: smooth edges reach outside it.
+COVER_EDGE = 0.5
 
 
 class Region(schema.Model):
@@ -48,9 +67,6 @@ class Drawn(schema.Model):
     before: float = Field(default=0, ge=0)
     """Free room (points) before the label along its line: no ink, no other label."""
     after: float = Field(default=0, ge=0)
-    in_form: bool = False
-    """The text is inside an included figure (a form XObject), which `strip` leaves alone:
-    the translation must cover it."""
 
 
 class UnitLayout(schema.Model):
@@ -111,44 +127,136 @@ class StripResult(schema.Model):
     """Pages that changed."""
 
 
+@dataclass(slots=True)
+class _Page:
+    """What to take off a page."""
+
+    drawing: Drawing
+    covers: list[Box]
+    """The boxes of what is inside forms, to cover if it cannot be taken off. In PDF
+    coordinates: `top` is the lower edge."""
+
+
 def strip(source: Path, target: Path, boxes: list[Region]) -> StripResult:
-    """Writes `source` to `target` without the text objects inside `boxes`.
+    """Writes `source` to `target` without the text objects inside `boxes`, those of included
+    figures (form XObjects) too.
 
     A text object counts as inside when its centre is, give or take `MARGIN` font sizes.
-    Text in form XObjects is left alone.
     """
-    pdf = pdfium.PdfDocument(source.read_bytes())
-    removed = 0
-    changed = 0
+    by_page: dict[int, list[Region]] = {}
+    for box in boxes:
+        by_page.setdefault(box.page, []).append(box)
+    data = source.read_bytes()
+    pdf = pdfium.PdfDocument(data)
+    chosen: dict[int, _Page] = {}
     try:
-        by_page: dict[int, list[Region]] = {}
-        for box in boxes:
-            by_page.setdefault(box.page, []).append(box)
         for number, page_boxes in sorted(by_page.items()):
-            if number > len(pdf):
-                continue
-            page = pdf[number - 1]
-            left, _, _, high = page.get_cropbox() or page.get_mediabox() or (0, 0, 612, 792)
-            objects = list(page.get_objects(filter=[raw.FPDF_PAGEOBJ_TEXT], max_depth=1))
-            count = 0
-            for obj in objects:
-                x0, y0, x1, y1 = obj.get_bounds()
-                x = (x0 + x1) / 2 - left
-                y = high - (y0 + y1) / 2
-                if any(_inside(x, y, box) for box in page_boxes):
-                    page.remove_obj(obj)
-                    obj.close()
-                    count += 1
-            if count:
-                page.gen_content()
-                changed += 1
-                removed += count
-            page.close()
-        target.parent.mkdir(parents=True, exist_ok=True)
-        pdf.save(target)
+            if number <= len(pdf):
+                found = _choose(pdf, number, page_boxes)
+                if found.drawing.count():
+                    chosen[number] = found
+        written, left_over = _unshow(pdf, data, chosen) if chosen else (data, {})
     finally:
         pdf.close()
-    return StripResult(removed=removed, pages=changed)
+    if left_over:
+        written = _regenerate(written, left_over)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(written)
+    removed = sum(found.drawing.count() for found in chosen.values())
+    return StripResult(removed=removed, pages=len(chosen))
+
+
+def _choose(pdf: pdfium.PdfDocument, number: int, boxes: list[Region]) -> _Page:
+    """What page `number` draws, with the text inside `boxes` marked."""
+    page = pdf[number - 1]
+    left, _, _, high = page.get_cropbox() or page.get_mediabox() or (0, 0, 612, 792)
+    covers: list[Box] = []
+
+    def walk(objects: list[PageObject], outer: Matrix | None, depth: int) -> Drawing:
+        drawing = Drawing()
+        for obj in objects:
+            kind = raw.FPDFPageObj_GetType(obj)
+            if kind == raw.FPDF_PAGEOBJ_FORM:
+                inner = matrix_of(obj) if outer is None else compose(matrix_of(obj), outer)
+                drawing.forms.append(
+                    walk(form_objects(obj), inner, depth + 1)
+                    if depth < MAX_FORM_DEPTH
+                    else Drawing()
+                )
+            elif kind == raw.FPDF_PAGEOBJ_TEXT:
+                bounds = bounds_of(obj, outer)
+                if bounds is not None:
+                    x = (bounds.x0 + bounds.x1) / 2 - left
+                    y = high - (bounds.top + bounds.bottom) / 2
+                    if any(_inside(x, y, box) for box in boxes):
+                        drawing.remove.add(len(drawing.texts))
+                        if outer is not None:
+                            covers.append(bounds)
+                drawing.texts.append(shown(obj))
+        return drawing
+
+    try:
+        return _Page(walk([o.raw for o in page.get_objects(max_depth=1)], None, 0), covers)
+    finally:
+        page.close()
+
+
+def _unshow(
+    pdf: pdfium.PdfDocument, data: bytes, chosen: dict[int, _Page]
+) -> tuple[bytes, dict[int, _Page]]:
+    """`data` without the chosen text, and what is left on the pages that could not be
+    edited."""
+    try:
+        reader = PdfReader(BytesIO(data))
+        if reader.is_encrypted:
+            plain = BytesIO()
+            pdf.save(plain, flags=raw.FPDF_REMOVE_SECURITY)
+            reader = PdfReader(plain)
+        writer = PdfWriter(clone_from=reader)
+        left_over = {
+            number: found
+            for number, found in chosen.items()
+            if not unshow(writer, number, found.drawing)
+        }
+        out = BytesIO()
+        writer.write(out)
+        if left_over:
+            logger.warning("the content of pages %s is not as expected", sorted(left_over))
+        return out.getvalue(), left_over
+    except Exception:  # pypdf raises many kinds of errors on a damaged file
+        logger.warning("the page content could not be edited; writing it again", exc_info=True)
+        return data, chosen
+
+
+def _regenerate(data: bytes, chosen: dict[int, _Page]) -> bytes:
+    """`data` without the chosen text objects, the content of their pages written by PDFium,
+    which can lose other things (see `unshow`). It cannot change a form: what is inside one
+    is covered in white."""
+    pdf = pdfium.PdfDocument(data)
+    try:
+        for number, found in chosen.items():
+            page = pdf[number - 1]
+            objects = list(page.get_objects(filter=[raw.FPDF_PAGEOBJ_TEXT], max_depth=1))
+            for i in found.drawing.remove:
+                page.remove_obj(objects[i])
+                objects[i].close()
+            for box in found.covers:
+                cover = raw.FPDFPageObj_CreateNewRect(
+                    box.x0 - COVER_EDGE,
+                    box.top - COVER_EDGE,
+                    box.width + 2 * COVER_EDGE,
+                    box.height + 2 * COVER_EDGE,
+                )
+                raw.FPDFPageObj_SetFillColor(cover, 255, 255, 255, 255)
+                raw.FPDFPath_SetDrawMode(cover, raw.FPDF_FILLMODE_WINDING, False)
+                raw.FPDFPage_InsertObject(page, cover)
+            page.gen_content()
+            page.close()
+        out = BytesIO()
+        pdf.save(out)
+        return out.getvalue()
+    finally:
+        pdf.close()
 
 
 def _inside(x: float, y: float, box: Region) -> bool:

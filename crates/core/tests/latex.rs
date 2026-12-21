@@ -264,6 +264,17 @@ fn footnotes_become_following_paragraphs() {
 }
 
 #[test]
+fn skips_are_dropped_with_their_length() {
+    let doc = parse(
+        "\\newcommand{\\parhead}[1]{\\noindent {\\bfseries #1.}\\hskip 0.9em plus 0.3em minus 0.3em}\n\
+         \\parhead{Models} Text here.\n\n\
+         A\\hskip-2pt B\\kern .5\\linewidth C\\hskip 1cm plus 1fil D \\hskip plus E.",
+    )
+    .document;
+    assert_eq!(paragraphs(&doc), ["Models. Text here.", "A B C D plus E."]);
+}
+
+#[test]
 fn labels_are_dropped() {
     let doc = parse("\\section{Intro}\\label{sec:intro}\nText\\label{x}.").document;
     assert_eq!(paragraphs(&doc), ["Text."]);

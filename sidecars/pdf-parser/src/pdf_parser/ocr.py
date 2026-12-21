@@ -4,8 +4,8 @@ OpenCV), whose models ship inside the package, so nothing is downloaded.
 `read` finds the labels of a picture: text read upright, and text turned a quarter
 counter-clockwise (an axis title read bottom to top) from a second pass on the picture
 turned the other way. Only English words above `MIN_SCORE` are kept, by the same is-words
-rule as vector labels. `clean` paints the boxes over with the picture's surroundings
-(OpenCV `inpaint`), so a translation can be set there.
+rule as vector labels. `clean` paints them over with the background, so a translation can be
+set there.
 
 Boxes are in the picture's pixels, origin at the top left.
 """
@@ -17,14 +17,24 @@ from typing import Any
 from PIL import Image
 
 from .chars import Box
-from .figures import FoundLabel, _aligned, is_words
+from .figures import FoundLabel, Piece, labels
 
 # Below this recognition score a reading is not trusted.
 MIN_SCORE = 0.8
 # A text box's height over its font size (ascenders and descenders).
 LINE_HEIGHT = 1.1
+# How far below the baseline it ends, in font sizes.
+DESCENT = 0.2
 # How far the painted-over area reaches past a box, in font sizes.
 CLEAN_PAD = 0.2
+# Colours this close (0–255, every channel) are the same.
+SAME = 10
+# At least this share of a label's box is its background when that is one colour.
+PLAIN_SHARE = 0.45
+# How far around the painted-over area drawings are followed, in font sizes.
+WINDOW = 1.0
+# A drawn piece with this share inside is a letter.
+LETTER_SHARE = 0.7
 # A reading this much taller than wide is upright text read across, which is noise.
 TALL = 1.2
 
@@ -54,10 +64,21 @@ def _engine() -> Any:
     return RapidOCR()
 
 
+def on_paper(image: Image.Image) -> Image.Image:
+    """`image` in RGB as a page shows it: what is transparent is white. (Converting alone
+    would show the colour stored there, which is mostly black.)"""
+    if not image.has_transparency_data:
+        return image.convert("RGB")
+    layer = image.convert("RGBA")
+    paper = Image.new("RGBA", layer.size, "white")
+    paper.alpha_composite(layer)
+    return paper.convert("RGB")
+
+
 def _bgr(image: Image.Image) -> Any:
     import numpy as np  # pyright: ignore[reportMissingImports]
 
-    return np.ascontiguousarray(np.asarray(image.convert("RGB"))[:, :, ::-1])
+    return np.ascontiguousarray(np.asarray(on_paper(image))[:, :, ::-1])
 
 
 def _readings(array: Any) -> list[tuple[list[list[float]], str, float]]:
@@ -93,24 +114,16 @@ def readings(image: Image.Image) -> list[Reading]:
 
 
 def read(image: Image.Image) -> list[FoundLabel]:
-    """The labels of `image` that are English words, in reading order."""
-    found: list[FoundLabel] = []
+    """The labels of `image` that are English words, one for each line, in reading order."""
+    pieces: list[Piece] = []
     for r in readings(image):
-        if not _english(r.text) or not is_words(r.text):
+        if not _english(r.text):
             continue
-        across = r.box.height if r.rotation == 0 else r.box.width
-        found.append(
-            FoundLabel(
-                text=r.text,
-                box=r.box,
-                size=round(across / LINE_HEIGHT, 2),
-                rotation=r.rotation,
-                align="center",
-                in_form=False,
-            )
-        )
-    found.sort(key=lambda f: (f.rotation, round(f.box.bottom), f.box.x0))
-    return _aligned(found)
+        b = r.box
+        size = (b.height if r.rotation == 0 else b.width) / LINE_HEIGHT
+        base = (b.bottom if r.rotation == 0 else b.x1) - DESCENT * size
+        pieces.append(Piece(r.text, b, size, r.rotation, math=False, base=base))
+    return labels(pieces, Box(0, 0, image.width, image.height), whole=True)
 
 
 def _english(text: str) -> bool:
@@ -119,20 +132,68 @@ def _english(text: str) -> bool:
 
 
 def clean(image: Image.Image, boxes: list[tuple[Box, float]]) -> Image.Image:
-    """`image` with each box (and `CLEAN_PAD` font sizes around it) painted over with what
-    surrounds it. Each box comes with its font size, in pixels."""
+    """`image` without the text in each box. Each box comes with its font size, in pixels.
+
+    On a plain background only the letters are painted over, with that background, so a
+    border or an arrow that comes close stays. On a photo or a gradient the whole box is
+    (and `CLEAN_PAD` font sizes around it), from what surrounds it."""
     import cv2  # pyright: ignore[reportMissingImports]
     import numpy as np  # pyright: ignore[reportMissingImports]
 
     array = _bgr(image)
     height, width = array.shape[:2]
     mask = np.zeros((height, width), dtype=np.uint8)
+
+    def around(box: Box, pad: float) -> tuple[slice, slice]:
+        return (
+            slice(max(int(box.top - pad), 0), min(int(box.bottom + pad) + 1, height)),
+            slice(max(int(box.x0 - pad), 0), min(int(box.x1 + pad) + 1, width)),
+        )
+
     for box, size in boxes:
-        pad = CLEAN_PAD * size
-        x0 = max(int(box.x0 - pad), 0)
-        y0 = max(int(box.top - pad), 0)
-        x1 = min(int(box.x1 + pad) + 1, width)
-        y1 = min(int(box.bottom + pad) + 1, height)
-        mask[y0:y1, x0:x1] = 255
-    painted = cv2.inpaint(array, mask, 3, cv2.INPAINT_TELEA)
-    return Image.fromarray(np.ascontiguousarray(painted[:, :, ::-1]))
+        padded = around(box, CLEAN_PAD * size)
+        plain = _background(array[around(box, 0)])
+        if plain is None:
+            mask[padded] = 255
+            continue
+        # What is drawn on the background in a wider window, piece by piece: a letter is
+        # mostly inside the box, a border or an arrow mostly outside.
+        rows, columns = around(box, (CLEAN_PAD + WINDOW) * size)
+        window = array[rows, columns]
+        drawn = (_distance(window, plain) > SAME).astype(np.uint8)
+        count, pieces = cv2.connectedComponents(drawn, connectivity=8)
+        inside = np.zeros(drawn.shape, dtype=bool)
+        inside[
+            padded[0].start - rows.start : padded[0].stop - rows.start,
+            padded[1].start - columns.start : padded[1].stop - columns.start,
+        ] = True
+        whole = np.bincount(pieces.ravel(), minlength=count)
+        within = np.bincount(pieces[inside], minlength=count)
+        letters = within >= LETTER_SHARE * np.maximum(whole, 1)
+        letters[0] = False
+        window[letters[pieces]] = plain
+    if mask.any():
+        array = cv2.inpaint(array, mask, 3, cv2.INPAINT_TELEA)
+    return Image.fromarray(np.ascontiguousarray(array[:, :, ::-1]))
+
+
+def _distance(array: Any, colour: Any) -> Any:
+    """How far each pixel is from `colour`, by its most different channel."""
+    import numpy as np  # pyright: ignore[reportMissingImports]
+
+    return np.abs(array.astype(np.int16) - colour.astype(np.int16)).max(axis=2)
+
+
+def _background(area: Any) -> Any | None:
+    """The one colour behind the text of `area`, or `None` if there is not one."""
+    import numpy as np  # pyright: ignore[reportMissingImports]
+
+    if area.size == 0:
+        return None
+    pixels = area.reshape(-1, 3)
+    colours, counts = np.unique(pixels // 8, axis=0, return_counts=True)
+    common = (colours[counts.argmax()] * 8 + 4).astype(np.uint8)
+    near = pixels[_distance(area, common).ravel() <= 2 * SAME]
+    if len(near) < PLAIN_SHARE * len(pixels):
+        return None
+    return np.median(near, axis=0).astype(np.uint8)

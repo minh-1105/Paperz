@@ -31,7 +31,7 @@ const PICTURE_BOXES: &[&str] = &["makebox", "framebox", "dashbox"];
 const NOT_WORDS: &[&str] = &[
     "ms", "ns", "us", "µs", "sec", "min", "hr", "hz", "khz", "mhz", "ghz", "kg", "mg", "km", "cm",
     "mm", "nm", "db", "dpi", "px", "pt", "kb", "mb", "gb", "tb", "fps", "rpm", "log", "ln", "exp",
-    "sin", "cos", "tan", "max", "arg", "lr",
+    "sin", "cos", "tan", "max", "arg", "lr", "conv", "fc",
 ];
 
 /// Byte ranges of the label texts in `s`, the body of a drawing environment `env`
@@ -101,7 +101,9 @@ pub(crate) fn fixed_spans(s: &str) -> Vec<(usize, usize)> {
 
 /// True if a converted label (placeholders as `⟦…⟧`) holds at least one word: two or
 /// more letters, not all capitals (an acronym), no capital after the first letter (a
-/// name such as `ReLU` or `ResNet`), and not a unit or function name.
+/// name such as `ReLU` or `ResNet`), not a unit or function name, and not part of
+/// something with a digit (`gpt-3.5-turbo`) or of code. The PDF parser's `is_words` is the
+/// same rule.
 pub(crate) fn is_words(text: &str) -> bool {
     let mut plain = String::with_capacity(text.len());
     let mut depth = 0usize;
@@ -114,8 +116,33 @@ pub(crate) fn is_words(text: &str) -> bool {
         }
     }
     plain
-        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
-        .any(is_word)
+        .split_whitespace()
+        .filter(|chunk| !chunk.contains(char::is_numeric) && !is_code(chunk))
+        .any(|chunk| {
+            chunk
+                .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                .any(is_word)
+        })
+}
+
+/// Whether `chunk` (without spaces) holds what only code and web addresses do: a tag,
+/// `name=`, a call, `://`, a dot inside a name.
+fn is_code(chunk: &str) -> bool {
+    let chars: Vec<char> = chunk.chars().collect();
+    let word = |i: usize| {
+        chars
+            .get(i)
+            .is_some_and(|c| c.is_alphanumeric() || *c == '_')
+    };
+    let letter = |i: usize| chars.get(i).is_some_and(|c| c.is_alphabetic());
+    chunk.contains('=')
+        || chunk.contains("://")
+        || chars.iter().enumerate().any(|(i, c)| match c {
+            '<' => word(i + 1) || (chars.get(i + 1) == Some(&'/') && word(i + 2)),
+            '(' => i > 0 && word(i - 1) && chars.get(i + 1) == Some(&')'),
+            '.' => i > 0 && word(i - 1) && letter(i + 1) && letter(i + 2),
+            _ => false,
+        })
 }
 
 fn is_word(token: &str) -> bool {
@@ -564,7 +591,13 @@ mod tests {
 
     #[test]
     fn words_are_told_from_symbols_units_and_names() {
-        for text in ["Encoder", "Loss (ms)", "hidden ⟦m1⟧ state", "Độ chính xác"] {
+        for text in [
+            "Encoder",
+            "Loss (max.)",
+            "p < alpha",
+            "hidden ⟦m1⟧ state",
+            "Độ chính xác",
+        ] {
             assert!(is_words(text), "{text}");
         }
         for text in [
@@ -577,6 +610,13 @@ mod tests {
             "ResNet-50",
             "BERT",
             "conv3x3",
+            "3x3 conv, 64",
+            "<pad>",
+            "</div>",
+            "href=",
+            "webarena.gitlab.com",
+            "gpt-3.5-turbo",
+            "f()",
             "10 ms",
             "",
         ] {

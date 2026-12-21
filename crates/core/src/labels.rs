@@ -11,7 +11,6 @@ use crate::export::overlay::label_place;
 use crate::layout::Layout;
 use crate::library::StoredTranslation;
 use crate::schema::{Block, FigureLabel, LabelKind, Section};
-use crate::translation::TranslationOrigin;
 
 /// Introduces the key of a figure's labels after its caption.
 pub(crate) const KEY_TITLE: &str = "Chữ trong hình:";
@@ -42,10 +41,11 @@ pub enum LabelPlacement {
     Kept,
 }
 
-/// Whether the user chose to keep a label's original words: their own "translation" is the
-/// source text ([`crate::edits::set_label_kept`]).
+/// Whether a label keeps its original words: its translation is the source text, because
+/// the user chose so ([`crate::edits::set_label_kept`]) or because the words are the same in
+/// Vietnamese (a name, a code).
 pub fn is_kept(source: &str, translation: &StoredTranslation) -> bool {
-    translation.origin == TranslationOrigin::Human && translation.text.trim() == source.trim()
+    translation.text.trim() == source.trim()
 }
 
 /// For every figure block with labels, the block whose caption holds their key: its own,
@@ -103,7 +103,7 @@ pub fn placement(
 mod tests {
     use super::*;
     use crate::layout::{Drawn, Region, UnitLayout};
-    use crate::translation::TranslationStatus;
+    use crate::translation::{TranslationOrigin, TranslationStatus};
 
     fn translation(text: &str, origin: TranslationOrigin) -> StoredTranslation {
         StoredTranslation {
@@ -177,6 +177,9 @@ mod tests {
         assert_eq!(at(&long, Some(&layout), true), LabelPlacement::Key);
         assert_eq!(at(&long, Some(&layout), false), LabelPlacement::Kept);
         assert_eq!(at(&short, None, true), LabelPlacement::Kept);
+        // The same words in Vietnamese: the figure has them already.
+        let same = translation("Epoch", TranslationOrigin::Machine);
+        assert_eq!(at(&same, Some(&layout), true), LabelPlacement::Kept);
         // A drawing's words are rewritten in its code, whatever their length.
         let drawn = label("s1.b1.l1", LabelKind::Tikz);
         assert_eq!(
@@ -186,12 +189,12 @@ mod tests {
     }
 
     #[test]
-    fn only_your_own_copy_of_the_source_keeps_a_label() {
+    fn a_copy_of_the_source_keeps_a_label() {
         let l = label("s1.b1.l1", LabelKind::Tikz);
         let human = translation("Epoch", TranslationOrigin::Human);
         let machine = translation("Epoch", TranslationOrigin::Machine);
         assert_eq!(placement(&l, &human, None, true), LabelPlacement::Kept);
-        assert_eq!(placement(&l, &machine, None, true), LabelPlacement::Figure);
+        assert_eq!(placement(&l, &machine, None, true), LabelPlacement::Kept);
     }
 
     #[test]

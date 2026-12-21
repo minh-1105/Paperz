@@ -75,7 +75,6 @@ def test_figure_labels_reads_a_figure_file() -> None:
     assert loss["box"]["page"] == 1
     assert loss["drawn"]["rotation"] == 90
     # A figure file's text is on its page, not in a form.
-    assert not any(label["drawn"]["in_form"] for label in found["labels"])
     epoch = found["labels"][3]
     assert 0 <= epoch["box"]["x0"] < epoch["box"]["x1"] <= found["width"]
     assert epoch["drawn"]["before"] > 30

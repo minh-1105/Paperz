@@ -57,9 +57,10 @@ PAPERZ_PDF_PARSER=sidecars/pdf-parser/.venv/Scripts/pdf-parser.exe cargo test -p
 cargo run -p paperz-pipeline --example import_pdf -- <data-dir> <file.pdf>...  # manual check on real PDFs
 cargo run -p paperz-core --example import_arxiv -- <data-dir> <arxiv-id>...  # manual check on real papers (uses the network)
 cargo run -p paperz-pipeline --example import_doi -- <data-dir> <doi-or-pmcid>...  # manual check of DOI/PMCID import (uses the network)
+cargo run -p paperz-pipeline --example import_arxiv -- <data-dir> <arxiv-id>...  # the same as the app does it, with figure labels; PAPERZ_PDF_PARSER as above (uses the network)
 cargo run -p paperz-core --example in_place -- <source-dir> [main.tex] [out-dir]  # how many units of a real source the in-place writer matches
-cargo run -p paperz-pipeline --example source_project -- <scratch-data-dir> <doc-id> [--keep]  # in-place project with stand-in translations, compiled with the real TeX (writes translations: scratch library only); --keep uses the stored ones instead, --labels=key_only|keep is the figure label setting
-cargo run -p paperz-pipeline --example pdf_project -- <scratch-data-dir> <file.pdf> [--keep]  # PDF overlay project with stand-in translations, real sidecar (uv) and TeX (writes translations: scratch library only); --keep uses the stored ones instead, --labels=key_only|keep is the figure label setting
+cargo run -p paperz-pipeline --example source_project -- <scratch-data-dir> <doc-id> [--keep]  # in-place project with stand-in translations, compiled with the real TeX (writes translations: scratch library only); --keep uses the stored ones instead, --words=<file.json> gives some units their translation, as an { English: Vietnamese } object, --labels=key_only|keep is the figure label setting
+cargo run -p paperz-pipeline --example pdf_project -- <scratch-data-dir> <file.pdf> [--keep]  # PDF overlay project with stand-in translations, real sidecar (uv) and TeX (writes translations: scratch library only); --keep uses the stored ones instead, --words=<file.json> gives some units their translation, as an { English: Vietnamese } object, --labels=key_only|keep is the figure label setting
 ```
 
 ### App

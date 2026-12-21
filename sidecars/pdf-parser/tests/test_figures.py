@@ -61,7 +61,6 @@ def test_labels_are_in_the_layout_with_their_free_room(parsed: Parsed) -> None:
     assert epoch.drawn is not None
     # The x label has the width of the plot to grow into.
     assert epoch.drawn.before > 30 and epoch.drawn.after > 30
-    assert epoch.drawn.in_form  # The plot is an included PDF.
     assert units[labels[4].id].drawn.rotation == 90  # type: ignore[union-attr]
     # The legend entry starts right after its marker.
     assert units[labels[1].id].drawn.before < 5  # type: ignore[union-attr]

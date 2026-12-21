@@ -3,9 +3,10 @@
 They are read from the text objects of the page, including those inside form XObjects (an
 included figure keeps its text there), with the position, size and rotation each has on the
 page. Pieces on one line are joined, and only labels that are words are kept: numbers, ticks,
-math, units and code-like names stay in the figure as they are.
+math, units, code and web addresses stay in the figure as they are. `wrapped` then joins the
+lines of a label written on several.
 
-`free_room` says how far each label may grow along its line without touching ink or another
+`with_room` says how far each label may grow along its line without touching ink or another
 label: the figure is rendered without its text (PDFium renders the objects in memory, so the
 text is only taken off the copy in memory) and the free run beside each label is measured.
 
@@ -16,6 +17,7 @@ Coordinates are in points with the origin at the top left of the visible page, a
 import ctypes
 import math
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Literal
@@ -30,19 +32,31 @@ from .chars import MATH_FONT, Box, _clean
 MAX_FORM_DEPTH = 4
 # Pieces on one line closer than this many font sizes are one label.
 JOIN_GAP = 0.6
+# A gap wider than this between two of them is a space (some programs draw letter by letter).
+SPACE_GAP = 0.22
+# Lines of one label are at most this many font sizes apart, baseline to baseline.
+LINE_STEP = 1.45
+# A left-aligned line this long (in font sizes) may go on in the next one.
+LONG_LINE = 8.0
+# How far left of a legend entry its mark is looked for, in font sizes.
+MARK_REACH = 2.5
 # Labels with a translation shorter than this are not worth placing (points).
 MIN_SIZE = 3.0
-# A pixel darker than this (0–255, any channel) is ink.
-INK = 235
+# A pixel whose brightness (0–255) is this far from the background's is ink.
+INK = 20
 # Render scale for the free-space check.
 ROOM_SCALE = 2.0
+# How much of a label's height at its top and bottom is not looked beside, in font sizes.
+ROOM_EDGE = 0.15
 
 NOT_WORDS = {
     "ms", "ns", "us", "µs", "sec", "min", "hr", "hz", "khz", "mhz", "ghz", "kg", "mg", "km",
     "cm", "mm", "nm", "db", "dpi", "px", "pt", "kb", "mb", "gb", "tb", "fps", "rpm", "log",
-    "ln", "exp", "sin", "cos", "tan", "max", "arg", "lr",
+    "ln", "exp", "sin", "cos", "tan", "max", "arg", "lr", "conv", "fc",
 }  # fmt: skip
 TOKEN = re.compile(r"[\w]+", re.UNICODE)
+# What only code and web addresses hold: a tag, `name=`, a call, `://`, a dot inside a name.
+CODE = re.compile(r"</?\w|=|\w\(\)|://|\w\.[^\W\d_]{2}", re.UNICODE)
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,8 +69,8 @@ class Piece:
     rotation: int
     """Counter-clockwise, rounded to 0, 90, 180 or 270; other angles are `-1`."""
     math: bool
-    in_form: bool
-    """Inside a form XObject (an included figure), where it cannot be taken off the page."""
+    base: float
+    """Where the baseline is across the line: its y, or its x for turned text."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,20 +80,24 @@ class FoundLabel:
     size: float
     rotation: int
     align: Literal["left", "center"]
-    in_form: bool
+    base: float
+    """As `Piece.base`; of the last line."""
+    lines: int = 1
 
 
 def pieces(page: pdfium.PdfPage) -> list[Piece]:
-    """Every text object of `page`, forms included, in content order."""
+    """Every text object of `page` that shows, forms included, in content order."""
     left, _, _, high = page.get_cropbox() or page.get_mediabox() or (0, 0, 612, 792)
     textpage = page.get_textpage()
-    out: list[Piece] = []
     try:
-        top_level = [obj.raw for obj in page.get_objects(max_depth=1)]
-        _walk(top_level, (1, 0, 0, 1, 0, 0), textpage, left, high, out, 0)
+        found = [
+            _piece(obj, outer, textpage, left, high)
+            for obj, outer, hidden in text_objects(page)
+            if not hidden
+        ]
+        return [piece for piece in found if piece is not None]
     finally:
         textpage.close()
-    return out
 
 
 Matrix = tuple[float, float, float, float, float, float]
@@ -87,63 +105,103 @@ Matrix = tuple[float, float, float, float, float, float]
 PageObject = object
 
 
-def _walk(
-    objects: list[PageObject],
-    outer: Matrix,
-    textpage: pdfium.PdfTextPage,
-    left: float,
-    high: float,
-    out: list[Piece],
-    depth: int,
-) -> None:
-    for obj in objects:
-        kind = raw.FPDFPageObj_GetType(obj)
-        if kind == raw.FPDF_PAGEOBJ_FORM and depth < MAX_FORM_DEPTH:
-            inner = _compose(_matrix(obj), outer)
-            count = raw.FPDFFormObj_CountObjects(obj)
-            children = [raw.FPDFFormObj_GetObject(obj, i) for i in range(count)]
-            _walk(children, inner, textpage, left, high, out, depth + 1)
-        elif kind == raw.FPDF_PAGEOBJ_TEXT:
-            piece = _piece(obj, outer, textpage, left, high, depth > 0)
-            if piece is not None:
-                out.append(piece)
+def text_objects(page: pdfium.PdfPage) -> Iterator[tuple[PageObject, Matrix | None, bool]]:
+    """Every text object of `page` in content order: the object, the place of the form it is
+    in (`None` on the page itself), and whether it is clipped away: a plot cropped on its
+    page still has the text of what was cropped."""
+
+    def walk(
+        objects: list[PageObject], outer: Matrix | None, clip: Box | None, depth: int
+    ) -> Iterator[tuple[PageObject, Matrix | None, bool]]:
+        for obj in objects:
+            kind = raw.FPDFPageObj_GetType(obj)
+            if kind == raw.FPDF_PAGEOBJ_FORM and depth < MAX_FORM_DEPTH:
+                inner = matrix_of(obj) if outer is None else compose(matrix_of(obj), outer)
+                yield from walk(form_objects(obj), inner, _clipped(obj, outer, clip), depth + 1)
+            elif kind == raw.FPDF_PAGEOBJ_TEXT:
+                area = _clipped(obj, outer, clip)
+                bounds = bounds_of(obj, outer)
+                hidden = (
+                    area is not None and bounds is not None and not area.holds_center_of(bounds)
+                )
+                yield obj, outer, hidden
+
+    yield from walk([obj.raw for obj in page.get_objects(max_depth=1)], None, None, 0)
 
 
-def _piece(
-    obj: PageObject,
-    outer: Matrix,
-    textpage: pdfium.PdfTextPage,
-    left: float,
-    high: float,
-    in_form: bool,
-) -> Piece | None:
-    text = _text(obj, textpage)
-    if not text.strip():
-        return None
+def form_objects(form: PageObject) -> list[PageObject]:
+    """The objects of a form object."""
+    return [raw.FPDFFormObj_GetObject(form, i) for i in range(raw.FPDFFormObj_CountObjects(form))]
+
+
+def _clipped(obj: PageObject, outer: Matrix | None, clip: Box | None) -> Box | None:
+    """`clip` narrowed to the bounds of the clip paths of `obj`, in PDF page coordinates
+    (`top` is the lower edge); `None` for no limit."""
+    path = raw.FPDFPageObj_GetClipPath(obj)
+    if not path:
+        return clip
+    x, y = ctypes.c_float(), ctypes.c_float()
+    for i in range(max(raw.FPDFClipPath_CountPaths(path), 0)):
+        points = []
+        for k in range(max(raw.FPDFClipPath_CountPathSegments(path, i), 0)):
+            segment = raw.FPDFClipPath_GetPathSegment(path, i, k)
+            if raw.FPDFPathSegment_GetPoint(segment, x, y):
+                points.append((x.value, y.value))
+        if not points:
+            continue
+        area = _around(points, outer)
+        clip = (
+            area
+            if clip is None
+            else Box(
+                max(clip.x0, area.x0),
+                max(clip.top, area.top),
+                min(clip.x1, area.x1),
+                min(clip.bottom, area.bottom),
+            )
+        )
+    return clip
+
+
+def _around(points: list[tuple[float, float]], outer: Matrix | None) -> Box:
+    if outer is not None:
+        points = [apply(outer, x, y) for x, y in points]
+    xs = [x for x, _ in points]
+    ys = [y for _, y in points]
+    return Box(min(xs), min(ys), max(xs), max(ys))
+
+
+def bounds_of(obj: PageObject, outer: Matrix | None) -> Box | None:
+    """The bounds of `obj`, in a form placed by `outer`, in PDF page coordinates (`top` is
+    the lower edge)."""
     x0, y0, x1, y1 = (ctypes.c_float() for _ in range(4))
     if not raw.FPDFPageObj_GetBounds(obj, x0, y0, x1, y1):
         return None
     # The bounds of an object in a form are in the form's space.
-    corners = [
-        (x0.value, y0.value),
-        (x1.value, y0.value),
-        (x0.value, y1.value),
-        (x1.value, y1.value),
-    ]
-    if in_form:
-        corners = [_apply(outer, x, y) for x, y in corners]
-    xs = [x for x, _ in corners]
-    ys = [y for _, y in corners]
-    box = Box(min(xs) - left, high - max(ys), max(xs) - left, high - min(ys))
-    full = _compose(_matrix(obj), outer) if in_form else _matrix(obj)
-    a, b, c, d, _, _ = full
+    corners = [(x.value, y.value) for x in (x0, x1) for y in (y0, y1)]
+    return _around(corners, outer)
+
+
+def _piece(
+    obj: PageObject, outer: Matrix | None, textpage: pdfium.PdfTextPage, left: float, high: float
+) -> Piece | None:
+    text = _text(obj, textpage)
+    if not text.strip():
+        return None
+    bounds = bounds_of(obj, outer)
+    if bounds is None:
+        return None
+    box = Box(bounds.x0 - left, high - bounds.bottom, bounds.x1 - left, high - bounds.top)
+    full = matrix_of(obj) if outer is None else compose(matrix_of(obj), outer)
+    a, b, c, d, e, f = full
     size = ctypes.c_float()
     raw.FPDFTextObj_GetFontSize(obj, size)
     scale = math.hypot(c, d) or 1.0
     angle = math.degrees(math.atan2(b, a)) % 360
     rounded = round(angle / 90) * 90 % 360
     rotation = rounded if abs(angle - rounded) < 2 or abs(angle - rounded - 360) < 2 else -1
-    return Piece(text, box, size.value * scale, rotation, _is_math(obj), in_form)
+    base = e - left if rotation in (90, 270) else high - f
+    return Piece(text, box, size.value * scale, rotation, _is_math(obj), base)
 
 
 def _text(obj: PageObject, textpage: pdfium.PdfTextPage) -> str:
@@ -168,14 +226,14 @@ def _is_math(obj: PageObject) -> bool:
     return MATH_FONT.search(base.split("+")[-1]) is not None
 
 
-def _matrix(obj: PageObject) -> Matrix:
+def matrix_of(obj: PageObject) -> Matrix:
     m = raw.FS_MATRIX()
     if not raw.FPDFPageObj_GetMatrix(obj, m):
         return (1, 0, 0, 1, 0, 0)
     return (m.a, m.b, m.c, m.d, m.e, m.f)
 
 
-def _compose(first: Matrix, then: Matrix) -> Matrix:
+def compose(first: Matrix, then: Matrix) -> Matrix:
     """`first` applied, then `then` (PDF row-vector order)."""
     a1, b1, c1, d1, e1, f1 = first
     a2, b2, c2, d2, e2, f2 = then
@@ -189,28 +247,21 @@ def _compose(first: Matrix, then: Matrix) -> Matrix:
     )
 
 
-def _apply(m: Matrix, x: float, y: float) -> tuple[float, float]:
+def apply(m: Matrix, x: float, y: float) -> tuple[float, float]:
     a, b, c, d, e, f = m
     return a * x + c * y + e, b * x + d * y + f
 
 
-def labels(found: list[Piece], region: Box) -> list[FoundLabel]:
-    """The labels inside `region`: pieces on one line joined, only words kept, in reading
-    order (top to bottom, then left to right)."""
-    inside = [p for p in found if region.holds_center_of(p.box) and p.rotation >= 0]
-    lines: list[list[Piece]] = []
-    for piece in sorted(inside, key=_reading_key):
-        last = lines[-1][-1] if lines else None
-        if last is not None and _same_line(last, piece):
-            lines[-1].append(piece)
-        else:
-            lines.append([piece])
+def labels(found: list[Piece], region: Box, *, whole: bool = False) -> list[FoundLabel]:
+    """The labels inside `region`, one for each line: pieces on one line joined, only words
+    kept, in reading order (top to bottom, then left to right). With `whole`, each piece is a line
+    already."""
     out: list[FoundLabel] = []
-    for line in lines:
+    for line in _lines(
+        [p for p in found if region.holds_center_of(p.box) and p.rotation >= 0], whole
+    ):
         words = [p for p in line if not p.math]
-        text = " ".join(p.text.strip() for p in line)
-        text = re.sub(r"\s+", " ", text).strip()
-        if not words or not is_words(" ".join(p.text for p in words)):
+        if not words or not is_words(_joined(words, scripts=False)):
             continue
         box = line[0].box
         for p in line[1:]:
@@ -218,28 +269,134 @@ def labels(found: list[Piece], region: Box) -> list[FoundLabel]:
         size = max(p.size for p in line)
         if size < MIN_SIZE:
             continue
-        in_form = any(p.in_form for p in line)
-        out.append(FoundLabel(text, box, round(size, 2), line[0].rotation, "center", in_form))
+        out.append(
+            FoundLabel(
+                text=_joined(line),
+                box=box,
+                size=round(size, 2),
+                rotation=line[0].rotation,
+                align="center",
+                base=line[0].base,
+            )
+        )
     return _aligned(out)
 
 
-def _reading_key(p: Piece) -> tuple[int, float, float]:
-    if p.rotation in (90, 270):
-        return (p.rotation, round(p.box.x0), p.box.bottom if p.rotation == 90 else p.box.top)
-    return (p.rotation, round(p.box.bottom), p.box.x0)
+def _lines(found: list[Piece], whole: bool) -> list[list[Piece]]:
+    """`found` as lines: pieces on one baseline, close to each other (never joined when
+    each is `whole`)."""
+    rows: list[list[Piece]] = []
+    for piece in sorted(found, key=lambda p: (p.rotation, p.base)):
+        first = rows[-1][0] if rows else None
+        if (
+            first is not None
+            and first.rotation == piece.rotation
+            and abs(first.base - piece.base) < 0.25 * max(first.size, piece.size)
+        ):
+            rows[-1].append(piece)
+        else:
+            rows.append([piece])
+    lines: list[list[Piece]] = []
+    for row in rows:
+        row.sort(key=lambda p: _span(p)[0])
+        line = [row[0]]
+        for piece in row[1:]:
+            if not whole and _joins(line[-1], piece):
+                line.append(piece)
+            else:
+                lines.append(line)
+                line = [piece]
+        lines.append(line)
+    return lines
 
 
-def _same_line(a: Piece, b: Piece) -> bool:
-    if a.rotation != b.rotation:
-        return False
+def _joins(a: Piece, b: Piece) -> bool:
     size = max(a.size, b.size)
-    if a.rotation in (0, 180):
-        same = abs(a.box.bottom - b.box.bottom) < 0.3 * size
-        gap = b.box.x0 - a.box.x1
-    else:
-        same = abs(a.box.x0 - b.box.x0) < 0.3 * size
-        gap = (a.box.top - b.box.bottom) if a.rotation == 90 else (b.box.top - a.box.bottom)
-    return same and -0.2 * size <= gap <= JOIN_GAP * size
+    # A large quotation mark beside a text is a drawing.
+    if min(a.size, b.size) < 0.8 * size and (_is_quote(a.text) or _is_quote(b.text)):
+        return False
+    return -0.2 * size <= _gap(a, b) <= JOIN_GAP * size
+
+
+def _is_quote(text: str) -> bool:
+    return not text.strip(" \"'“”‘’")
+
+
+def _span(p: Piece) -> tuple[float, float]:
+    """Where `p` starts and ends along its line, growing in reading direction."""
+    match p.rotation:
+        case 90:
+            return -p.box.bottom, -p.box.top
+        case 180:
+            return -p.box.x1, -p.box.x0
+        case 270:
+            return p.box.top, p.box.bottom
+        case _:
+            return p.box.x0, p.box.x1
+
+
+def _gap(a: Piece, b: Piece) -> float:
+    return _span(b)[0] - _span(a)[1]
+
+
+def _joined(line: list[Piece], *, scripts: bool = True) -> str:
+    """The text of `line`. Without `scripts`, an index is set apart (`W q`): with its letter
+    it would look like a word."""
+    text = line[0].text
+    for a, b in zip(line, line[1:], strict=False):
+        index = min(a.size, b.size) < 0.85 * max(a.size, b.size)
+        if _gap(a, b) > SPACE_GAP * max(a.size, b.size) or (index and not scripts):
+            text += " "
+        text += b.text
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def wrapped(
+    found: list[FoundLabel], image: Image.Image, region: Box, scale: float
+) -> list[FoundLabel]:
+    """`found` with the lines of each label written on several joined into one.
+
+    `image` is `region` without its labels' text, at `scale` pixels per unit of the boxes:
+    lines with a border drawn between them are labels of their own."""
+    view = _View(image, region, scale)
+    out: list[FoundLabel] = []
+    for label in found:
+        for i, above in enumerate(out):
+            if (
+                _goes_on(above, label)
+                and not view.line_between(above.box, label.box)
+                and not view.marked(above, label)
+            ):
+                out[i] = replace(
+                    above,
+                    text=f"{above.text} {label.text}",
+                    box=above.box.union(label.box),
+                    size=max(above.size, label.size),
+                    base=label.base,
+                    lines=above.lines + 1,
+                )
+                break
+        else:
+            out.append(label)
+    return _aligned(out)
+
+
+def _goes_on(above: FoundLabel, below: FoundLabel) -> bool:
+    """Whether `below` looks like the next line of `above`."""
+    size = max(above.size, below.size)
+    step = below.base - above.base
+    if (
+        above.rotation != 0
+        or below.rotation != 0
+        or min(above.size, below.size) < 0.8 * size
+        or not 0.8 * size < step <= LINE_STEP * size
+        or above.text == below.text
+    ):
+        return False
+    a, b = above.box, below.box
+    centered = abs(a.x0 + a.x1 - b.x0 - b.x1) < 0.6 * size
+    left = _start_together(above, below)
+    return centered or left and a.width > LONG_LINE * size and below.text[0].islower()
 
 
 def _aligned(found: list[FoundLabel]) -> list[FoundLabel]:
@@ -259,28 +416,33 @@ def _aligned(found: list[FoundLabel]) -> list[FoundLabel]:
 
 def is_words(text: str) -> bool:
     """True if `text` holds at least one word: two or more letters, not all capitals, no
-    capital after the first letter (`ReLU`, `ResNet`), not a unit or function name. The same
-    rule as `is_words` in the app's LaTeX importer."""
-    for token in TOKEN.findall(text):
-        if (
-            len(token) >= 2
-            and token.isalpha()
-            and not token.isupper()
-            and not any(c.isupper() for c in token[1:])
-            and token.lower() not in NOT_WORDS
-        ):
-            return True
+    capital after the first letter (`ReLU`, `ResNet`), not a unit or function name, not part
+    of something with a digit (`gpt-3.5-turbo`) or of code. The same rule as `is_words` in
+    the app's LaTeX importer."""
+    for chunk in text.split():
+        if any(c.isnumeric() for c in chunk) or CODE.search(chunk):
+            continue
+        for token in TOKEN.findall(chunk):
+            if (
+                len(token) >= 2
+                and token.isalpha()
+                and not token.isupper()
+                and not any(c.isupper() for c in token[1:])
+                and token.lower() not in NOT_WORDS
+            ):
+                return True
     return False
 
 
-def free_room(
+def with_room(
     scratch: pdfium.PdfDocument, number: int, region: Box, found: list[FoundLabel]
-) -> list[tuple[float, float]]:
-    """For each label, the free room (points) before and after it along its line, within
-    `region`, without ink (the figure rendered without text) or another label.
+) -> tuple[list[FoundLabel], list[tuple[float, float]]]:
+    """The labels `found` on page `number` (from 1), those on several lines joined
+    (`wrapped`), and for each the free room (points) before and after it along its line,
+    within `region`, without ink (the figure rendered without text) or another label.
 
-    `scratch` is a copy of the document only for this: its page `number` (from 1) loses its
-    text in memory and is not saved."""
+    `scratch` is a copy of the document only for this: the page loses its text in memory and
+    is not saved."""
     page = scratch[number - 1]
     try:
         width = page.get_width()
@@ -293,48 +455,123 @@ def free_room(
             raw.FPDFPageObj_Destroy(obj)
     finally:
         page.close()
-    return rooms_in(image, region, ROOM_SCALE, found)
+    joined = wrapped(found, image, region, ROOM_SCALE)
+    return joined, rooms_in(image, region, ROOM_SCALE, joined)
+
+
+def _start_together(a: FoundLabel, b: FoundLabel) -> bool:
+    return abs(a.box.x0 - b.box.x0) < 0.3 * max(a.size, b.size)
+
+
+class _View:
+    """`region` drawn at `scale` pixels per unit, without its labels' text."""
+
+    def __init__(self, image: Image.Image, region: Box, scale: float) -> None:
+        self.gray = image.convert("L")
+        self.region = region
+        self.scale = scale
+        self.width, self.height = self.gray.size
+
+    def _x(self, x: float) -> int:
+        return int((x - self.region.x0) * self.scale)
+
+    def _y(self, y: float) -> int:
+        return int((y - self.region.top) * self.scale)
+
+    def _crop(self, x0: float, y0: float, x1: float, y1: float) -> Image.Image | None:
+        left, top = max(self._x(x0), 0), max(self._y(y0), 0)
+        right, bottom = min(self._x(x1), self.width), min(self._y(y1), self.height)
+        if left >= right or top >= bottom:
+            return None
+        return self.gray.crop((left, top, right, bottom))
+
+    def background(self, box: Box) -> int:
+        """The brightness behind the label at `box`: what most of it is (white, the fill of
+        the box it stands in)."""
+        crop = self._crop(box.x0, box.top, box.x1, box.bottom)
+        if crop is None:
+            return 255
+        counts = crop.histogram()
+        return max(range(256), key=counts.__getitem__)
+
+    def ink(self, x0: float, y0: float, x1: float, y1: float, background: int) -> float:
+        """The share of the area that is not `background`."""
+        crop = self._crop(x0, y0, x1, y1)
+        if crop is None:
+            return 0.0
+        counts = crop.histogram()
+        near = sum(counts[max(background - INK, 0) : background + INK + 1])
+        return 1 - near / sum(counts)
+
+    def line_between(self, above: Box, below: Box) -> bool:
+        """Whether something is drawn all along between two lines of text."""
+        x0, x1 = max(above.x0, below.x0), min(above.x1, below.x1)
+        background = self.background(above)
+        # From inside the lines, whose own text is not on the picture.
+        y = (above.top + above.bottom) / 2
+        end = (below.top + below.bottom) / 2
+        step = 1 / self.scale
+        while y < end:
+            if self.ink(x0, y, x1, y + step, background) > 0.8:
+                return True
+            y += step
+        return False
+
+    def marked(self, above: FoundLabel, below: FoundLabel) -> bool:
+        """Whether each of two lines has a mark on its left, one below the other, as the
+        entries of a legend do. What is also drawn between the two (a border) is no mark,
+        nor is what is on both sides (the drawing the label stands on)."""
+        reach = MARK_REACH * above.size
+        left = min(above.box.x0, below.box.x0)
+        right = max(above.box.x1, below.box.x1)
+        return self._mark_in(left - reach, left, above, below) and not self._mark_in(
+            right, right + reach, above, below
+        )
+
+    def _mark_in(self, x0: float, x1: float, above: FoundLabel, below: FoundLabel) -> bool:
+        size = above.size
+        background = self.background(above.box)
+        step = 1 / self.scale
+
+        def drawn(x: float, y0: float, y1: float) -> bool:
+            return self.ink(x, y0, x + step, y1, background) > 0
+
+        x = x0
+        while x < x1 - step:
+            if (
+                drawn(x, above.base - 0.6 * size, above.base)
+                and drawn(x, below.base - 0.6 * size, below.base)
+                and not drawn(x, above.base + 0.1 * size, below.base - 0.8 * size)
+            ):
+                return True
+            x += step
+        return False
 
 
 def rooms_in(
     image: Image.Image, region: Box, scale: float, found: list[FoundLabel]
 ) -> list[tuple[float, float]]:
-    """As `free_room`, measured on `image`: `region` without its labels' text, drawn at
-    `scale` pixels per unit of the labels' boxes."""
-    gray = image.convert("L")
-    pixels = gray.load()
-    if pixels is None:
-        return [(0.0, 0.0) for _ in found]
-    w, h = gray.size
-
-    def ink(x: float, y0: float, y1: float) -> bool:
-        """Any ink in the column at x between y0 and y1 (units of the boxes)."""
-        px = int((x - region.x0) * scale)
-        if px < 0 or px >= w:
-            return True
-        for py in range(int((y0 - region.top) * scale), int((y1 - region.top) * scale)):
-            if 0 <= py < h and pixels[px, py] < INK:  # type: ignore[operator]
-                return True
-        return False
-
-    def ink_row(y: float, x0: float, x1: float) -> bool:
-        py = int((y - region.top) * scale)
-        if py < 0 or py >= h:
-            return True
-        for px in range(int((x0 - region.x0) * scale), int((x1 - region.x0) * scale)):
-            if 0 <= px < w and pixels[px, py] < INK:  # type: ignore[operator]
-                return True
-        return False
-
+    """The free room of each label as `with_room` gives it, measured on `image`: `region`
+    without its labels' text, drawn at `scale` pixels per unit of the labels' boxes."""
+    view = _View(image, region, scale)
     out = []
     step = 1.0 / scale
     for label in found:
         others = [o.box for o in found if o is not label]
         b = label.box
+        behind = view.background(b)
+        # Not the whole height: a box read by OCR may reach a border above or below.
+        edge = min(ROOM_EDGE * label.size, 0.3 * min(b.width, b.height))
         if label.rotation in (0, 180):
 
-            def blocked_x(x: float, b: Box = b, others: list[Box] = others) -> bool:
-                return ink(x, b.top, b.bottom) or any(
+            def blocked_x(
+                x: float,
+                b: Box = b,
+                others: list[Box] = others,
+                behind: int = behind,
+                edge: float = edge,
+            ) -> bool:
+                return view.ink(x, b.top + edge, x + step, b.bottom - edge, behind) > 0 or any(
                     o.x0 <= x <= o.x1 and o.top < b.bottom and b.top < o.bottom for o in others
                 )
 
@@ -342,8 +579,14 @@ def rooms_in(
             after = _run(b.x1, step, region.x1, blocked_x)
         else:
 
-            def blocked_y(y: float, b: Box = b, others: list[Box] = others) -> bool:
-                return ink_row(y, b.x0, b.x1) or any(
+            def blocked_y(
+                y: float,
+                b: Box = b,
+                others: list[Box] = others,
+                behind: int = behind,
+                edge: float = edge,
+            ) -> bool:
+                return view.ink(b.x0 + edge, y, b.x1 - edge, y + step, behind) > 0 or any(
                     o.top <= y <= o.bottom and o.x0 < b.x1 and b.x0 < o.x1 for o in others
                 )
 
@@ -377,8 +620,7 @@ def _hide_text(page: pdfium.PdfPage) -> list[PageObject]:
         for obj in objects:
             kind = raw.FPDFPageObj_GetType(obj)
             if kind == raw.FPDF_PAGEOBJ_FORM and depth < MAX_FORM_DEPTH:
-                count = raw.FPDFFormObj_CountObjects(obj)
-                walk([raw.FPDFFormObj_GetObject(obj, i) for i in range(count)], obj, depth + 1)
+                walk(form_objects(obj), obj, depth + 1)
             elif kind == raw.FPDF_PAGEOBJ_TEXT:
                 ok = (
                     raw.FPDFFormObj_RemoveObject(form, obj)
@@ -401,7 +643,7 @@ class FigureFile:
     height: float
     labels: list[FoundLabel]
     rooms: list[tuple[float, float]]
-    """The free room before and after each label, as `free_room` gives it."""
+    """The free room before and after each label, as `with_room` gives it."""
 
 
 def read_figure(path: Path) -> FigureFile:
@@ -426,7 +668,7 @@ def read_figure(path: Path) -> FigureFile:
     # A second copy: the free-room check takes the text off its page in memory.
     scratch = pdfium.PdfDocument(data)
     try:
-        rooms = free_room(scratch, 1, region, found)
+        found, rooms = with_room(scratch, 1, region, found)
     finally:
         scratch.close()
     return FigureFile(round(width, 2), round(height, 2), found, rooms)

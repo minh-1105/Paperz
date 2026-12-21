@@ -36,7 +36,14 @@ pub struct FileLabel {
     #[serde(rename = "box")]
     pub bbox: LabelBox,
     pub size: f64,
+    /// How many lines it is written on.
+    #[serde(default = "one")]
+    pub lines: u32,
     pub drawn: paperz_core::layout::Drawn,
+}
+
+fn one() -> u32 {
+    1
 }
 
 fn vector() -> LabelKind {
@@ -130,7 +137,7 @@ pub async fn add_labels(sidecar: &Sidecar, source_dir: &Path, doc: &mut Document
                     bottom: b.bottom,
                     size: label.size,
                     indent: 0.0,
-                    lines: 1,
+                    lines: label.lines.max(1),
                     bold: false,
                 }],
                 label: None,

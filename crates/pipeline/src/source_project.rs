@@ -83,7 +83,7 @@ const NAMES: &str = "\\AtBeginDocument{%\n\
 /// Patches for what the translation changes beyond names, applied when the document
 /// starts; each does nothing where its target is missing:
 /// - a class that prints the word `Abstract` (or `ABSTRACT`) itself, not `\abstractname`,
-///   gets `\abstractname`;
+///   gets `\abstractname`; the same for `Figure` and `Table` before a caption's number;
 /// - every `wrapfigure` and `wraptable` may move on (as with `R` for `r`): a translation is
 ///   longer, and one placed exactly where the original just fitted can run into the
 ///   footnotes at the bottom of the page.
@@ -93,6 +93,12 @@ const PATCHES: &str = "\\usepackage{etoolbox}\n\
 \\ifdefined\\abstract\n\
 \\patchcmd{\\abstract}{Abstract}{\\abstractname}{}{}%\n\
 \\patchcmd{\\abstract}{ABSTRACT}{\\MakeUppercase{\\abstractname}}{}{}%\n\
+\\fi\n\
+\\ifdefined\\fnum@figure\n\
+\\patchcmd{\\fnum@figure}{Figure}{\\figurename{}}{}{}%\n\
+\\fi\n\
+\\ifdefined\\fnum@table\n\
+\\patchcmd{\\fnum@table}{Table}{\\tablename{}}{}{}%\n\
 \\fi\n\
 \\ifdefined\\WF@wr\n\
 \\patchcmd{\\WF@wr}{\\global\\WF@floatfalse}{\\global\\WF@floattrue}{}{}%\n\

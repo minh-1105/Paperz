@@ -17,7 +17,7 @@ import pypdfium2 as pdfium
 
 from . import PARSER, raster, schema
 from .chars import BAD, Page, read_page
-from .figures import free_room, labels, pieces
+from .figures import labels, pieces, with_room
 from .floats import Float, Footnote, Item, Metrics, markdown, take_floats
 from .headings import CAPTION, KNOWN, NUMBERED, REFERENCES, heading, number_of
 from .inline import Inline, Vocabulary
@@ -387,7 +387,7 @@ class _Parser:
             if self.scratch is None:
                 # A second copy: the free-room check takes the text off its page in memory.
                 self.scratch = pdfium.PdfDocument(self.data)
-            rooms = free_room(self.scratch, item.page, region, found)
+            found, rooms = with_room(self.scratch, item.page, region, found)
         else:
             # No text in the figure: a picture, whose words only OCR can read.
             found, rooms = raster.read_region(self.pdf, item.page, region)
@@ -422,14 +422,13 @@ class _Parser:
                 x1=round(box.x1, 2),
                 bottom=round(box.bottom, 2),
                 size=label.size,
-                lines=1,
+                lines=label.lines,
             )
             drawn = Drawn(
                 rotation=label.rotation,
                 align=label.align,
                 before=before,
                 after=after,
-                in_form=label.in_form,
             )
             self.units.append(UnitLayout(id=label_id, regions=[region_of], drawn=drawn))
         return out

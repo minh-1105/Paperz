@@ -135,4 +135,4 @@ cargo tauri build --config src-tauri/tauri.bundle.json
 
 Licensed under either of MIT or Apache-2.0, at your option.
 
-Bundled third-party components keep their own licenses, among them Noto Serif, Inter and DM Sans (SIL Open Font License 1.1), Tectonic (MIT) and pypdfium2/PDFium (Apache-2.0 / BSD).
+Bundled third-party components keep their own licenses, among them Noto Serif, Inter and DM Sans (SIL Open Font License 1.1), Tectonic (MIT), pypdfium2/PDFium (Apache-2.0 / BSD) and pypdf (BSD).

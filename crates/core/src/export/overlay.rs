@@ -48,6 +48,11 @@ const LABEL_KEY_SIZE: f64 = 4.0;
 /// The average width of a Vietnamese character, in font sizes, for guessing whether a
 /// label fits.
 const CHAR_WIDTH: f64 = 0.5;
+/// How full the lines of a label on several lines are taken to be.
+const LINE_FILL: f64 = 0.85;
+/// How much taller than the original's ink a label on several lines may be, in font sizes:
+/// its accents and descenders.
+const LINES_ROOM: f64 = 0.45;
 /// How far a white cover reaches past the original label, in font sizes: a text object's
 /// bounds may stop short of its glyphs' tops.
 const COVER_PAD: f64 = 0.18;
@@ -129,7 +134,7 @@ impl Patch {
 struct Piece {
     region: Region,
     latex: String,
-    /// Set for a figure label: drawn on one line, not in a paragraph box.
+    /// Set for a figure label: drawn centred on its original, not in a paragraph box.
     label: Option<LabelPlace>,
     /// Set for a label read by OCR: the painted-over picture set under it.
     patch: Option<Patch>,
@@ -139,8 +144,10 @@ struct Piece {
 pub(crate) struct LabelPlace {
     pub(crate) rotation: u32,
     pub(crate) align: DrawnAlign,
-    /// The longest the line may be (points).
+    /// The longest a line may be (points).
     pub(crate) room: f64,
+    /// For a label written on several lines, the height they may take (points).
+    pub(crate) height: Option<f64>,
     /// The smallest font size (points).
     pub(crate) min_size: f64,
     pub(crate) cover: bool,
@@ -229,7 +236,10 @@ pub fn overlay(
         else {
             continue;
         };
-        let (label_ids, texts): (Vec<String>, Vec<String>) = entries.into_iter().unzip();
+        let (label_ids, mut texts): (Vec<String>, Vec<String>) = entries.into_iter().unzip();
+        // The same words twice in a figure need one entry.
+        let mut seen = BTreeSet::new();
+        texts.retain(|t| seen.insert(t.clone()));
         piece.region = key_room(layout, &figure, &piece.region);
         let _ = write!(piece.latex, "\\par {KEY_TITLE} {}.", texts.join("; "));
         placed.extend(label_ids);
@@ -354,13 +364,26 @@ pub(crate) fn label_place(region: &Region, drawn: &Drawn, text: &str) -> Option<
     let min_size = (region.size * LABEL_MIN_SCALE)
         .max(LABEL_MIN_SIZE)
         .min(region.size);
-    #[allow(clippy::cast_precision_loss)] // Label lengths are far below 2^52.
-    let chars = placeholder::without_format(text).trim().chars().count() as f64;
-    let fits = region.size >= LABEL_KEY_SIZE && chars * CHAR_WIDTH * min_size <= room;
+    let plain = placeholder::without_format(text);
+    let width = |text: &str| {
+        #[allow(clippy::cast_precision_loss)] // Label lengths are far below 2^52.
+        let chars = text.trim().chars().count() as f64;
+        chars * CHAR_WIDTH * min_size
+    };
+    let several = region.lines > 1;
+    let longest = if several {
+        // The words break where they do, so no line is quite full.
+        let words = plain.split_whitespace().map(width).fold(0.0, f64::max);
+        words.max(width(&plain) / (f64::from(region.lines) * LINE_FILL))
+    } else {
+        width(&plain)
+    };
+    let fits = region.size >= LABEL_KEY_SIZE && longest <= room;
     fits.then_some(LabelPlace {
         rotation: drawn.rotation % 360,
         align: drawn.align,
         room,
+        height: several.then(|| region.height() + LINES_ROOM * region.size),
         min_size,
         cover: drawn.in_form,
     })
@@ -508,6 +531,16 @@ const PREAMBLE_TAIL: &str = "\\setlength{\\unitlength}{1bp}\n\
     \\ifdim\\wd\\pzbox>#1bp \\ifdim\\pzsize>#3bp \\pzshrinktrue\\fi\\fi\n\
   \\ifpzshrink \\pzsize=0.94\\pzsize \\repeat\n\
   \\usebox\\pzbox}\n\
+% \\pzlabels{width}{font size}{smallest size}{height}{alignment}{text}: a label on several lines.\n\
+\\newcommand\\pzlabels[6]{%\n\
+  \\pzsize=#2bp\\relax\n\
+  \\loop\n\
+    \\sbox\\pzbox{\\parbox[c]{#1bp}{\\fontsize{\\the\\pzsize}{\\the\\dimexpr 1.18\\pzsize\\relax}\\selectfont\n\
+      #5\\parindent=0pt\\parskip=0pt #6\\par}}%\n\
+    \\pzshrinkfalse\n\
+    \\ifdim\\dimexpr\\ht\\pzbox+\\dp\\pzbox\\relax>#4bp \\ifdim\\pzsize>#3bp \\pzshrinktrue\\fi\\fi\n\
+  \\ifpzshrink \\pzsize=0.94\\pzsize \\repeat\n\
+  \\usebox\\pzbox}\n\
 \\newcommand\\pzpage{}\n";
 
 fn main_tex(layout: &Layout, pages: &BTreeMap<u32, Vec<Piece>>, font_preamble: &str) -> String {
@@ -525,7 +558,8 @@ fn main_tex(layout: &Layout, pages: &BTreeMap<u32, Vec<Piece>>, font_preamble: &
             continue;
         };
         // The text goes in a macro, not in the option list, so its commas and `=` are safe.
-        out.push_str("\\renewcommand\\pzpage{%\n");
+        // pdfpages sets its own unit for the picture, so the preamble's does not hold there.
+        out.push_str("\\renewcommand\\pzpage{\\unitlength=1bp\\relax\n");
         // Covers first, so no label's cover hides another's translation.
         for piece in pieces {
             if let Some(patch) = &piece.patch {
@@ -589,7 +623,8 @@ pub(crate) fn cover_tex(r: &Region, page_height: f64, unit: &str) -> String {
 }
 
 /// A `\put` that sets a figure label with `command` (`\pzlabel`, taking the room, the
-/// size and the smallest size): centred on the original (or starting where it started, if
+/// size and the smallest size; `\pzlabels` for one on several lines, which also takes the
+/// height and the alignment): centred on the original (or starting where it started, if
 /// left-aligned), turned as it was.
 pub(crate) fn label_tex(
     r: &Region,
@@ -600,13 +635,21 @@ pub(crate) fn label_tex(
 ) -> String {
     let cx = (r.x0 + r.x1) / 2.0;
     let cy = page_height - (r.top + r.bottom) / 2.0;
-    let text = format!(
-        "{command}{{{:.2}}}{{{:.2}}}{{{:.2}}}{{{}}}",
+    let mut text = format!(
+        "{command}{}{{{:.2}}}{{{:.2}}}{{{:.2}}}",
+        if label.height.is_some() { "s" } else { "" },
         label.room,
         r.size,
         label.min_size,
-        latex.trim()
     );
+    if let Some(height) = label.height {
+        let align = match label.align {
+            DrawnAlign::Left => "\\raggedright",
+            DrawnAlign::Center => "\\centering",
+        };
+        let _ = write!(text, "{{{height:.2}}}{{{align}}}");
+    }
+    let _ = write!(text, "{{{}}}", latex.trim());
     // The point the text hangs from, and which side of it the text goes.
     let (x, y, side) = match (label.align, label.rotation) {
         (DrawnAlign::Center, _) => (cx, cy, ""),
@@ -787,6 +830,7 @@ mod tests {
         assert!(!tex.contains("Not translated"));
         assert_eq!(tex.matches("\\includepdf").count(), 2);
         assert!(tex.contains("picturecommand=\\pzpage]{original.pdf}"));
+        assert!(tex.contains("\\renewcommand\\pzpage{\\unitlength=1bp\\relax\n"));
     }
 
     #[test]
@@ -1078,6 +1122,7 @@ mod tests {
             rotation: 90,
             align: DrawnAlign::Left,
             room: 50.0,
+            height: None,
             min_size: 6.3,
             cover: false,
         };
@@ -1087,6 +1132,36 @@ mod tests {
             tex,
             "  \\put(200.00,580.00){\\rotatebox{90}{\\makebox(0,0)[l]{\\pzlabel{50.00}{10.00}{6.30}{Chữ}}}}%\n"
         );
+    }
+
+    #[test]
+    fn a_label_on_several_lines_is_set_on_several() {
+        let drawn = Drawn {
+            rotation: 0,
+            align: DrawnAlign::Center,
+            before: 0.0,
+            after: 0.0,
+            in_form: false,
+        };
+        // 40 points wide: 5.7 characters a line at the smallest size of 7 points.
+        let mut r = region(1, 100.0, 200.0, 2);
+        r.x1 = 140.0;
+        let text = "Chú ý đa đầu";
+        let place = label_place(&r, &drawn, text);
+        let tex = place.map(|p| label_tex(&r, 792.0, &p, text, "\\pzlabel"));
+        assert_eq!(
+            tex.as_deref(),
+            Some(
+                "  \\put(120.00,580.00){\\makebox(0,0){\\pzlabels{40.00}{10.00}{7.00}{28.50}{\\centering}{Chú ý đa đầu}}}%\n"
+            )
+        );
+        // Neither on one line, nor with a word too long for the box.
+        assert!(label_place(&with_lines(&r, 1), &drawn, text).is_none());
+        assert!(label_place(&r, &drawn, "Embeddingsssss a").is_none());
+    }
+
+    fn with_lines(r: &Region, lines: u32) -> Region {
+        Region { lines, ..r.clone() }
     }
 
     #[test]
