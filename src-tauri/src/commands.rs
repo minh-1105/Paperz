@@ -501,7 +501,7 @@ pub async fn delete_term(state: State<'_, AppState>, id: i64) -> Result<(), Stri
         .map_err(glossary_error)
 }
 
-/// Asks the Terminology agent (draft model) for terms in one section and stores them as
+/// Asks the Terminology agent for terms in one section and stores them as
 /// `pending`. Sends `[done, total]` parts over `on_progress`. Takes no writing lock: it only
 /// adds pending glossary rows. Missing settings reject with the codes of `translate_section`.
 #[tauri::command]

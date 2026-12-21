@@ -130,6 +130,21 @@ pub async fn llm_settings(
     })
 }
 
+/// The model to use for `mode`: the one chosen for it, or the one chosen for the other mode.
+/// The app asks for one model only, so a library may have either.
+async fn model_or_other(store: &Store, mode: TranslationMode) -> Result<ModelRef, ConfigError> {
+    let other = match mode {
+        TranslationMode::Draft => TranslationMode::Careful,
+        TranslationMode::Careful => TranslationMode::Draft,
+    };
+    if let Some(chosen) = model(store, mode).await? {
+        return Ok(chosen);
+    }
+    model(store, other)
+        .await?
+        .ok_or(ConfigError::ModelNotSet(mode))
+}
+
 /// The model the user set for `mode`, and its provider with the user's key.
 async fn provider_for(
     library: &Library,
@@ -137,9 +152,7 @@ async fn provider_for(
     mode: TranslationMode,
 ) -> Result<(ModelRef, GenaiProvider), ConfigError> {
     let store = library.store();
-    let model = model(store, mode)
-        .await?
-        .ok_or(ConfigError::ModelNotSet(mode))?;
+    let model = model_or_other(store, mode).await?;
     let kind = model.provider();
     let provider = if kind == ProviderKind::Ollama {
         GenaiProvider::new(kind, None, Some(&ollama_url(store).await?))?
@@ -154,12 +167,12 @@ async fn provider_for(
     Ok((model, provider))
 }
 
-/// The Terminology agent, with the (cheaper) model the user set for drafts.
+/// The Terminology agent, with the model the app translates with.
 pub async fn terminology_for(
     library: &Library,
     keys: &Arc<dyn KeyStore>,
 ) -> Result<Terminology<GenaiProvider>, ConfigError> {
-    let (model, provider) = provider_for(library, keys, TranslationMode::Draft).await?;
+    let (model, provider) = provider_for(library, keys, TranslationMode::Careful).await?;
     Ok(Terminology::new(
         provider,
         TerminologyConfig::new(model.name()),

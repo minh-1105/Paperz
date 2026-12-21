@@ -38,7 +38,7 @@ These are installed per project by the package managers, not globally:
 
 | Tool | Used for |
 |---|---|
-| Ollama | Running local LLMs for `draft` mode and manual testing without an API key |
+| Ollama | Running local LLMs for translating and manual testing without an API key |
 
 ## Not needed as separate installs
 

@@ -131,6 +131,21 @@ async fn each_mode_uses_its_own_model() {
 }
 
 #[tokio::test]
+async fn a_mode_without_a_model_uses_the_other_ones() {
+    for (chosen, other) in [(Draft, Careful), (Careful, Draft)] {
+        let (_dir, library) = open().await;
+        let keys: Arc<dyn KeyStore> = Arc::new(MemoryKeys::default());
+        config::set_model(library.store(), chosen, &model("ollama::tiny"))
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+        let pipeline = config::pipeline_for(&library, &keys, other)
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(pipeline.model_id(), "ollama::tiny");
+    }
+}
+
+#[tokio::test]
 async fn only_careful_mode_reviews() {
     const CORRECTED: &str = r#"{"issues": [{"kind": "language", "explanation": "x"}],
         "corrected_translation": "Chào bạn."}"#;
