@@ -12,6 +12,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use paperz_core::labels::LabelMode;
 use paperz_core::library::{self, Library, MachineTranslation};
 use paperz_core::projects::Projects;
 use paperz_core::translation::{TranslationMode, TranslationStatus};
@@ -36,10 +37,16 @@ async fn sidecar() -> Result<Sidecar, SidecarError> {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let usage = "usage: pdf_project <data-dir> <file.pdf> [--keep]";
+    let usage = "usage: pdf_project <data-dir> <file.pdf> [--keep] [--labels=place|key_only|keep]";
     let (flags, mut args): (Vec<String>, Vec<String>) =
         std::env::args().skip(1).partition(|a| a.starts_with("--"));
     let keep = flags.iter().any(|f| f == "--keep");
+    let labels = match flags.iter().find_map(|f| f.strip_prefix("--labels=")) {
+        None | Some("place") => LabelMode::Place,
+        Some("key_only") => LabelMode::KeyOnly,
+        Some("keep") => LabelMode::Keep,
+        Some(_) => return Err(usage.into()),
+    };
     if args.len() != 2 {
         return Err(usage.into());
     }
@@ -94,6 +101,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         sidecar,
         &doc_id,
         "",
+        labels,
         Duration::from_secs(600),
     )
     .await?;

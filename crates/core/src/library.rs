@@ -22,6 +22,8 @@ use crate::assets::{self, AssetFile};
 use crate::carry_over::{self, CarryOver, Revision};
 use crate::checks::{self, CheckIssue};
 use crate::export::{self, ExportLanguage, ExportOptions, MarkdownExport};
+use crate::labels::{self, LabelPlacement};
+use crate::layout::Layout;
 use crate::paths::{InvalidDocId, LibraryPaths};
 use crate::placeholder;
 use crate::schema::{Block, Document, Placeholder, Section, SourceKind};
@@ -264,6 +266,16 @@ impl Library {
                 section_id: section_id.to_owned(),
             })?;
         let mut translations = translations_for_doc(&self.store, doc_id).await?;
+        // Only labels need to know where they sit; without it they read as kept.
+        let layout = if section.blocks.iter().any(|b| !b.labels().is_empty()) {
+            Layout::load(&self.paths.layout(doc_id)?).unwrap_or_else(|e| {
+                tracing::warn!(error = %e, "layout not read for the figure labels");
+                None
+            })
+        } else {
+            None
+        };
+        let key_captions = labels::key_captions(std::slice::from_ref(&section));
         // The checks are hints: without the glossary they still run, minus the term check.
         let terms = crate::glossary::storage::approved_terms(&self.store)
             .await
@@ -291,13 +303,20 @@ impl Library {
                     .iter()
                     .map(|label| {
                         let translation = translations.remove(&label.id);
+                        let placement = translation.as_ref().map(|t| {
+                            let has_key = key_captions.contains_key(block.id());
+                            labels::placement(label, t, layout.as_ref(), has_key)
+                        });
                         let checks = translation
                             .as_ref()
+                            // Words kept on purpose are no untranslated text.
+                            .filter(|t| !labels::is_kept(&label.text, t))
                             .map(|t| checks::check(&label.text, &t.text, true, &terms))
                             .unwrap_or_default();
                         LabelView {
                             id: label.id.clone(),
                             translation,
+                            placement,
                             checks,
                         }
                     })
@@ -452,6 +471,8 @@ pub struct BlockView {
 pub struct LabelView {
     pub id: String,
     pub translation: Option<StoredTranslation>,
+    /// Where the translation goes in a translated PDF; `None` without one.
+    pub placement: Option<LabelPlacement>,
     /// What [`checks::check`] found in the translation; empty without one.
     pub checks: Vec<CheckIssue>,
 }

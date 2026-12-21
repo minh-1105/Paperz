@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use paperz_core::arxiv::{self, ArxivClient, ArxivError, Fetch, FetchResponse};
 use paperz_core::cache::hash_fields;
+use paperz_core::labels::LabelMode;
 use paperz_core::layout::{Layout, Region};
 use paperz_core::library::Library;
 use paperz_core::schema::{SCHEMA_VERSION, SourceKind};
@@ -635,6 +636,7 @@ mod overlay_project {
             || fake.connect(),
             &doc_id,
             "",
+            LabelMode::Place,
             Duration::from_secs(60),
         )
         .await
@@ -656,7 +658,7 @@ mod overlay_project {
     /// Imports the fake paper with a label read by OCR, translated, and makes its project
     /// with `fake`.
     /// Returns whether the label's patch was written, and `main.tex`.
-    async fn raster_project(fake: &Fake) -> (bool, String) {
+    async fn raster_project(fake: &Fake, labels: LabelMode) -> (bool, String) {
         let setup = Setup::new().await;
         let reader = Fake {
             ocr: true,
@@ -674,6 +676,7 @@ mod overlay_project {
             || fake.connect(),
             &doc_id,
             "",
+            labels,
             Duration::from_secs(60),
         )
         .await
@@ -689,7 +692,7 @@ mod overlay_project {
             ocr: true,
             ..Fake::default()
         };
-        let (patched, tex) = raster_project(&fake).await;
+        let (patched, tex) = raster_project(&fake, LabelMode::Place).await;
         assert!(patched);
         assert!(tex.contains("{pz-patches/s1-b2-l1.png}"), "{tex}");
         assert!(tex.contains("Số vòng"), "{tex}");
@@ -697,10 +700,23 @@ mod overlay_project {
 
     #[tokio::test]
     async fn without_ocr_labels_read_by_it_keep_their_words() {
-        let (patched, tex) = raster_project(&Fake::default()).await;
+        let (patched, tex) = raster_project(&Fake::default(), LabelMode::Place).await;
         assert!(!patched);
         assert!(!tex.contains("pz-patches"), "{tex}");
         assert!(!tex.contains("Số vòng"), "{tex}");
+    }
+
+    #[tokio::test]
+    async fn label_modes_that_leave_the_figure_alone_paint_nothing() {
+        let fake = Fake {
+            ocr: true,
+            ..Fake::default()
+        };
+        for labels in [LabelMode::KeyOnly, LabelMode::Keep] {
+            let (patched, tex) = raster_project(&fake, labels).await;
+            assert!(!patched);
+            assert!(!tex.contains("pz-patches"), "{tex}");
+        }
     }
 
     #[tokio::test]
@@ -721,6 +737,7 @@ mod overlay_project {
             || fake.connect(),
             &doc_id,
             "",
+            LabelMode::Place,
             Duration::from_secs(60),
         )
         .await;
@@ -734,6 +751,7 @@ mod overlay_project {
             || fake.connect(),
             "sha256:00",
             "",
+            LabelMode::Place,
             Duration::from_secs(60),
         )
         .await;
@@ -954,6 +972,7 @@ mod figure_files {
             None,
             "sha256:abc",
             "",
+            LabelMode::Place,
             Duration::from_secs(30),
             || fake.connect(),
         )
@@ -978,5 +997,37 @@ mod figure_files {
             Some(&b"cleaned"[..])
         );
         assert_eq!(made.translated, 3);
+
+        // All in the key: no copies to make, so the parser is not started.
+        let caption = MachineTranslation {
+            doc_id: "sha256:abc",
+            block_id: vector[2].trim_end_matches(".l1"),
+            text: "Một bức ảnh.",
+            model: "mock::m",
+            prompt_version: "1",
+            mode: TranslationMode::Draft,
+            status: TranslationStatus::Ok,
+        };
+        library::save_machine_translation(setup.library.store(), &caption, false)
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+        let made = project_from_source(
+            &setup.library,
+            &projects,
+            None,
+            "sha256:abc",
+            "",
+            LabelMode::KeyOnly,
+            Duration::from_secs(30),
+            || async { panic!("the parser was started") },
+        )
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+        let project = projects.dir(&made.project.id);
+        let main =
+            std::fs::read_to_string(project.join("main.tex")).unwrap_or_else(|e| panic!("{e}"));
+        assert!(main.contains("Một bức ảnh. Chữ trong hình: "), "{main}");
+        assert!(main.contains(": Con mèo.}"), "{main}");
+        assert!(!project.join("pz-figures").exists());
     }
 }

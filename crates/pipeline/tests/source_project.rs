@@ -5,6 +5,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use paperz_core::labels::LabelMode;
 use paperz_core::latex::{DirSource, LatexMeta, parse_project};
 use paperz_core::library::{self, Library, MachineTranslation};
 use paperz_core::projects::{Engine, Projects};
@@ -158,6 +159,7 @@ async fn writes_translations_into_the_papers_own_source() {
         None,
         DOC_ID,
         "",
+        LabelMode::Place,
         Duration::from_secs(30),
         no_sidecar,
     )
@@ -210,6 +212,7 @@ async fn a_unit_that_breaks_the_build_is_left_in_english() {
         Some(&tex),
         DOC_ID,
         "",
+        LabelMode::Place,
         Duration::from_secs(30),
         no_sidecar,
     )
@@ -254,6 +257,7 @@ async fn a_drawing_label_that_breaks_the_build_is_left_in_english() {
         Some(&tex),
         DOC_ID,
         "",
+        LabelMode::Place,
         Duration::from_secs(30),
         no_sidecar,
     )
@@ -281,6 +285,7 @@ async fn a_source_that_fails_without_translations_is_left_translated() {
         Some(&tex2),
         DOC_ID,
         "",
+        LabelMode::Place,
         Duration::from_secs(30),
         no_sidecar,
     )
@@ -305,6 +310,7 @@ async fn a_source_with_lua_is_refused_and_no_project_is_made() {
         None,
         DOC_ID,
         "",
+        LabelMode::Place,
         Duration::from_secs(30),
         no_sidecar,
     )
@@ -325,6 +331,7 @@ async fn a_pdf_paper_has_no_source_to_translate() {
         None,
         DOC_ID,
         "",
+        LabelMode::Place,
         Duration::from_secs(30),
         no_sidecar,
     )
@@ -350,6 +357,7 @@ async fn real_tex_compiles_translated_drawings() {
         Some(&tex),
         DOC_ID,
         "",
+        LabelMode::Place,
         Duration::from_secs(600),
         no_sidecar,
     )
@@ -371,7 +379,7 @@ async fn real_tex_compiles_translated_drawings() {
 #[tokio::test]
 #[ignore = "needs uv (the Python sidecar) and TeX (XeLaTeX) on this machine"]
 async fn real_tex_sets_the_words_of_an_included_pdf_figure() {
-    real_figure("figure.pdf", "plot.pdf", 5).await;
+    real_figure("figure.pdf", "plot.pdf", 5, LabelMode::Place).await;
 }
 
 /// Set `PAPERZ_PDF_PARSER` to a parser with the `full` extra (OCR), e.g.
@@ -379,12 +387,18 @@ async fn real_tex_sets_the_words_of_an_included_pdf_figure() {
 #[tokio::test]
 #[ignore = "needs a parser with OCR (PAPERZ_PDF_PARSER) and TeX (XeLaTeX) on this machine"]
 async fn real_tex_sets_the_words_of_an_included_picture() {
-    real_figure("figure.png", "plot.png", 1).await;
+    real_figure("figure.png", "plot.png", 1, LabelMode::Place).await;
+}
+
+#[tokio::test]
+#[ignore = "needs uv (the Python sidecar) and TeX (XeLaTeX) on this machine"]
+async fn real_tex_sets_a_key_after_the_caption() {
+    real_figure("figure.pdf", "plot.pdf", 5, LabelMode::KeyOnly).await;
 }
 
 /// Imports a paper showing `fixture` (of `synthetic-figure`) as `figs/<name>`, translates
 /// its labels (at least `least` of them) and checks the compiled project.
-async fn real_figure(fixture: &str, name: &str, least: usize) {
+async fn real_figure(fixture: &str, name: &str, least: usize, mode: LabelMode) {
     use paperz_pipeline::figure_files::finish_import;
     use paperz_pipeline::tex::discover::discover;
 
@@ -416,7 +430,7 @@ async fn real_figure(fixture: &str, name: &str, least: usize) {
     ok(fs::write(
         source.join("main.tex"),
         format!(
-            "\\documentclass{{article}}\n\\usepackage{{graphicx}}\n\\begin{{document}}\n\
+            "\\documentclass{{article}}\n\\usepackage{{graphicx,hyperref}}\n\\begin{{document}}\n\
 \\section{{Results}}\nThe loss falls.\n\n\\begin{{figure}}[h]\n\\centering\n\
 \\includegraphics[width=0.8\\linewidth]{{figs/{name}}}\n\\caption{{Training loss.}}\n\
 \\end{{figure}}\n\\end{{document}}\n"
@@ -436,6 +450,10 @@ async fn real_figure(fixture: &str, name: &str, least: usize) {
         ("Epoch", "Số vòng"),
         ("Loss value", "Giá trị mất mát"),
     ];
+    let units = doc.sections.iter().flat_map(|s| &s.blocks);
+    let caption = units
+        .filter(|b| b.translatable_text() == Some("Training loss."))
+        .map(|b| (b.id(), "Hàm mất mát khi huấn luyện."));
     let labels: Vec<_> = doc
         .sections
         .iter()
@@ -443,13 +461,14 @@ async fn real_figure(fixture: &str, name: &str, least: usize) {
         .flat_map(|b| b.labels())
         .collect();
     assert!(labels.len() >= least, "{labels:?}");
-    for label in labels {
-        let Some((_, text)) = words.iter().find(|(en, _)| *en == label.text) else {
-            continue;
-        };
+    let labels = labels.iter().filter_map(|label| {
+        let (_, text) = words.iter().find(|(en, _)| *en == label.text)?;
+        Some((label.id.as_str(), *text))
+    });
+    for (id, text) in caption.chain(labels) {
         let t = MachineTranslation {
             doc_id: DOC_ID,
-            block_id: &label.id,
+            block_id: id,
             text,
             model: "mock::m",
             prompt_version: "1",
@@ -465,17 +484,24 @@ async fn real_figure(fixture: &str, name: &str, least: usize) {
         Some(&tex),
         DOC_ID,
         "",
+        mode,
         Duration::from_secs(600),
         start,
     )
     .await);
     let written = ok(projects.read_text(&made.project.id, "main.tex"));
     assert_eq!(made.compile, Some(CompileStatus::Success), "{written}");
-    assert!(
-        written.contains("\\pzfigure{width=0.8\\linewidth}"),
-        "{written}"
-    );
-    assert!(written.contains("{Số vòng}"), "{written}");
+    let placed = written.contains("\\pzfigure{width=0.8\\linewidth}");
+    assert_eq!(placed, mode == LabelMode::Place, "{written}");
+    if placed {
+        assert!(written.contains("{Số vòng}"), "{written}");
+    } else {
+        assert!(
+            written.contains("huấn luyện. Chữ trong hình: "),
+            "{written}"
+        );
+        assert!(written.contains("Epoch: Số vòng"), "{written}");
+    }
     let preview = ok(projects.read_preview(&made.project.id));
     assert!(preview.is_some());
     // For a look by eye: `PAPERZ_TEST_OUT=<dir>` keeps the source and the PDF.

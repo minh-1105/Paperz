@@ -7,6 +7,7 @@ use std::time::Duration;
 use paperz_core::edits::{self, HumanSave, HumanTranslation, SetAside};
 use paperz_core::export::ExportLanguage;
 use paperz_core::glossary::storage::{self as glossary, GlossaryError, StoredTerm, TermInput};
+use paperz_core::labels::LabelMode;
 use paperz_core::library::{self, LibraryError, PaperOverview, PaperSummary, SectionView};
 use paperz_core::projects::{Engine, FileEntry, ProjectError, ProjectMeta};
 use paperz_core::search::{self, SearchResults};
@@ -399,6 +400,19 @@ pub async fn save_translation(
     )
     .await
     .map_err(edit_error)
+}
+
+/// Keeps a figure label's original words, or translates it again with its last translation.
+#[tauri::command]
+pub async fn keep_label(
+    state: State<'_, AppState>,
+    doc_id: String,
+    label_id: String,
+    kept: bool,
+) -> Result<(), String> {
+    edits::set_label_kept(state.library.store(), &doc_id, &label_id, kept)
+        .await
+        .map_err(edit_error)
 }
 
 /// The translations of a paper that re-imports set aside.
@@ -801,6 +815,7 @@ pub async fn new_project_from_source(
     state: State<'_, AppState>,
     doc_id: String,
     name: String,
+    labels: LabelMode,
 ) -> Result<FromSource, String> {
     let tex = tex_install(&state, false).await;
     let secs = tex_config::compile_timeout(state.library.store())
@@ -812,6 +827,7 @@ pub async fn new_project_from_source(
         tex.as_ref(),
         &doc_id,
         &name,
+        labels,
         Duration::from_secs(secs),
         || start_sidecar(&state),
     )
@@ -839,6 +855,7 @@ pub async fn new_project_from_pdf(
     state: State<'_, AppState>,
     doc_id: String,
     name: String,
+    labels: LabelMode,
 ) -> Result<FromPdf, String> {
     let tex = tex_install(&state, false).await;
     let secs = tex_config::compile_timeout(state.library.store())
@@ -851,6 +868,7 @@ pub async fn new_project_from_pdf(
         || start_sidecar(&state),
         &doc_id,
         &name,
+        labels,
         Duration::from_secs(secs),
     )
     .await

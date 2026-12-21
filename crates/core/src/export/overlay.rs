@@ -29,6 +29,7 @@ use serde::Serialize;
 
 use super::last_group;
 use super::latex::{escape, placeholder_latex};
+use crate::labels::{KEY_TITLE, LabelMode, is_kept};
 use crate::layout::{Drawn, DrawnAlign, Layout, Region, UnitLayout};
 use crate::library::StoredTranslation;
 use crate::placeholder;
@@ -52,22 +53,11 @@ const CHAR_WIDTH: f64 = 0.5;
 const COVER_PAD: f64 = 0.18;
 /// How far a patch under a label read by OCR reaches past the label, in font sizes.
 const PATCH_PAD: f64 = 0.3;
+/// How far down a caption with a key may grow, in font sizes: one more line, which the
+/// space LaTeX leaves after a figure holds.
+const KEY_ROOM: f64 = 1.4;
 /// The project folder of the patches.
 pub const PATCH_DIR: &str = "pz-patches";
-/// Introduces the key of a figure's labels under its caption.
-const KEY_TITLE: &str = "Chữ trong hình:";
-
-/// What to do with the translations of figure labels.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum LabelMode {
-    /// In the figure where they fit, in the key under the caption where they do not.
-    #[default]
-    Place,
-    /// All in the key; the figure keeps its original words.
-    KeyOnly,
-    /// Not at all.
-    Keep,
-}
 
 /// Options for [`overlay`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -183,6 +173,9 @@ pub fn overlay(
             if options.labels == LabelMode::Keep {
                 continue;
             }
+            if original_label(doc, &id).is_some_and(|l| is_kept(&l.text, stored)) {
+                continue;
+            }
             match label_piece(doc, unit, &stored.text, options.labels) {
                 Some(Label::Place(piece)) => {
                     match &piece.patch {
@@ -237,6 +230,7 @@ pub fn overlay(
             continue;
         };
         let (label_ids, texts): (Vec<String>, Vec<String>) = entries.into_iter().unzip();
+        piece.region = key_room(layout, &figure, &piece.region);
         let _ = write!(piece.latex, "\\par {KEY_TITLE} {}.", texts.join("; "));
         placed.extend(label_ids);
     }
@@ -252,6 +246,48 @@ pub fn overlay(
         strip,
         patches,
     }
+}
+
+/// The region of caption `id` with room for a key: as wide as the column (the narrowest
+/// text of several lines around it on the page) and up to a line taller, but never into
+/// another unit. Without it a key would shrink a one-line caption past reading.
+fn key_room(layout: &Layout, id: &str, caption: &Region) -> Region {
+    let others = || {
+        layout
+            .units
+            .iter()
+            .filter(|u| u.id != id)
+            .flat_map(|u| u.regions.iter().map(move |r| (r, u.drawn.is_some())))
+            .filter(|(r, _)| r.page == caption.page)
+    };
+    let beside = |r: &Region, x0: f64, x1: f64| r.x0 < x1 && r.x1 > x0;
+    let mut out = caption.clone();
+    let column = others()
+        .filter(|(r, label)| {
+            !label && r.lines > 1 && r.x0 <= caption.x0 + 1.0 && r.x1 >= caption.x1 - 1.0
+        })
+        .map(|(r, _)| r)
+        .min_by(|a, b| a.width().total_cmp(&b.width()));
+    if let Some(column) = column {
+        let (x0, x1) = (column.x0.min(caption.x0), column.x1.max(caption.x1));
+        let bottom = caption.bottom + KEY_ROOM * caption.size;
+        let free = !others().any(|(r, _)| {
+            beside(r, x0, x1) && r.top < bottom && r.bottom > caption.top
+                // What is above or below the caption itself only limits its height.
+                && !beside(r, caption.x0, caption.x1)
+        });
+        if free {
+            (out.x0, out.x1) = (x0, x1);
+        }
+    }
+    let below = others()
+        .filter(|(r, _)| beside(r, out.x0, out.x1) && r.top >= caption.bottom - 1.0)
+        .map(|(r, _)| r.top - 0.3 * caption.size)
+        .fold(f64::INFINITY, f64::min);
+    out.bottom = (caption.bottom + KEY_ROOM * caption.size)
+        .min(below)
+        .max(caption.bottom);
+    out
 }
 
 /// Every translatable unit, in document order: each heading, then its blocks, a figure's
@@ -288,8 +324,8 @@ fn label_piece(doc: &Document, unit: &UnitLayout, text: &str, mode: LabelMode) -
     if text.trim().is_empty() || region.size <= 0.0 {
         return None;
     }
-    let latex = render(doc, text)?;
     let source = original_label(doc, &unit.id)?;
+    let latex = render(doc, text)?;
     let original = render(doc, &source.text)?;
     let patch = (source.kind == LabelKind::Raster).then(|| Patch::around(&unit.id, region));
     match label_place(region, drawn, text) {
@@ -933,6 +969,41 @@ mod tests {
     }
 
     #[test]
+    fn a_caption_with_a_key_takes_the_free_room_of_its_column() {
+        let at = |x0: f64, x1: f64, top: f64, lines: u32| Region {
+            x1,
+            ..region(1, x0, top, lines)
+        };
+        let unit = |id: &str, region: Region| UnitLayout {
+            id: id.into(),
+            regions: vec![region],
+            label: None,
+            drawn: None,
+        };
+        let caption = at(150.0, 250.0, 300.0, 1);
+        let mut l = Layout {
+            units: vec![
+                unit("c", caption.clone()),
+                unit("text", at(100.0, 300.0, 400.0, 3)),
+                unit("title", at(50.0, 560.0, 50.0, 2)),
+            ],
+            ..Layout::default()
+        };
+        let room = key_room(&l, "c", &caption);
+        assert_eq!((room.x0, room.x1), (100.0, 300.0));
+        assert_eq!(room.bottom, caption.bottom + KEY_ROOM * caption.size);
+
+        // Text right below stops it; a caption beside it keeps it as narrow as it was.
+        l.units
+            .push(unit("near", at(100.0, 300.0, caption.bottom + 5.0, 1)));
+        let room = key_room(&l, "c", &caption);
+        assert_eq!(room.bottom, caption.bottom + 5.0 - 0.3 * caption.size);
+        l.units.push(unit("side", at(260.0, 300.0, 300.0, 1)));
+        let room = key_room(&l, "c", &caption);
+        assert_eq!((room.x0, room.x1), (150.0, 250.0));
+    }
+
+    #[test]
     fn small_labels_go_into_the_key() {
         let (d, mut l, t) = with_labels();
         for unit in l.units.iter_mut().filter(|u| u.drawn.is_some()) {
@@ -964,6 +1035,23 @@ mod tests {
         let out = overlay(&d, &t, &l, &keep);
         assert_eq!(out.placed, ["s1.h", "s1.b1", "s1.b2"]);
         assert!(!out.main_tex.contains("Chữ trong hình"));
+    }
+
+    #[test]
+    fn a_label_you_keep_is_left_alone() {
+        let (d, l, mut t) = with_labels();
+        let mut own = stored("Epoch");
+        own.origin = crate::translation::TranslationOrigin::Human;
+        t.insert("s1.b2.l1".to_owned(), own);
+        for labels in [LabelMode::Place, LabelMode::KeyOnly] {
+            let options = OverlayOptions {
+                labels,
+                ..OverlayOptions::default()
+            };
+            let out = overlay(&d, &t, &l, &options);
+            assert!(!out.placed.contains(&"s1.b2.l1".to_owned()));
+            assert!(!out.main_tex.contains("Epoch"), "{}", out.main_tex);
+        }
     }
 
     #[test]

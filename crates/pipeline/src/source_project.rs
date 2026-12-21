@@ -24,6 +24,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use paperz_core::arxiv::find_main_tex;
+use paperz_core::labels::LabelMode;
 use paperz_core::latex::inplace::{InPlace, InPlaceOptions, InPlaceUnit, translate_in_place};
 use paperz_core::latex::{DirSource, LatexError};
 use paperz_core::layout::Layout;
@@ -148,14 +149,16 @@ impl From<InvalidDocId> for FromSourceError {
 /// Makes project `name` (the paper's title when empty) from the LaTeX source of `doc_id`
 /// with its translations written in place, and compiles it with `tex` if given.
 /// `start_sidecar` starts the PDF parser, only when a translated figure label needs a copy
-/// of its figure without its words; if it cannot start, figures keep their words. If a step
-/// before the compile fails, the project is removed again.
+/// of its figure without its words; if it cannot start, figures keep their words. `labels`
+/// says where the translations of figure labels go. If a step before the compile fails, the project is removed again.
+#[allow(clippy::too_many_arguments)] // Each is a separate choice of the caller.
 pub async fn project_from_source<S>(
     library: &Library,
     projects: &Projects,
     tex: Option<&TexInstall>,
     doc_id: &str,
     name: &str,
+    labels: LabelMode,
     timeout: Duration,
     start_sidecar: impl FnOnce() -> S,
 ) -> Result<FromSource, FromSourceError>
@@ -199,6 +202,7 @@ where
         doc,
         translations,
         figures,
+        labels,
         sidecar: None,
     };
     let first = match builder.set_up(projects, &meta, start_sidecar).await {
@@ -244,6 +248,7 @@ struct Builder {
     translations: BTreeMap<String, StoredTranslation>,
     /// The places of the included figures' labels; emptied when there is no PDF parser.
     figures: Layout,
+    labels: LabelMode,
     sidecar: Option<Sidecar>,
 }
 
@@ -263,9 +268,9 @@ impl Builder {
         copy_dir(&self.source_dir, &self.project_dir)?;
         install_fonts(&self.project_dir)?;
         let all = BTreeSet::new();
-        if self.write(&all)?.figures.is_empty() {
-            self.figures = Layout::default();
-        } else {
+        // Without copies to make there will be none later either: skipping more units only
+        // makes fewer. The layout stays, for the labels that go into a key.
+        if !self.write(&all)?.figures.is_empty() {
             match start_sidecar().await {
                 Ok(sidecar) => self.sidecar = Some(sidecar),
                 Err(error) => {
@@ -305,6 +310,7 @@ impl Builder {
             before_document: vietnamese_preamble(),
             skip: skip.clone(),
             figures: self.figures.clone(),
+            labels: self.labels,
         };
         let out = translate_in_place(
             &DirSource::new(&self.source_dir),

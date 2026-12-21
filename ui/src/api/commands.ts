@@ -12,6 +12,7 @@ import type {
   FromSource,
   HumanSave,
   ImportSummary,
+  LabelMode,
   LlmSettings,
   PageProgress,
   PaperOverview,
@@ -198,6 +199,11 @@ export function rejectTerm(id: number): Promise<StoredTerm> {
   return invoke("reject_term", { id });
 }
 
+/** Keeps a figure label's original words (`kept`), or brings its last translation back. */
+export function keepLabel(docId: string, labelId: string, kept: boolean): Promise<void> {
+  return invoke("keep_label", { docId, labelId, kept });
+}
+
 export function deleteTerm(id: number): Promise<void> {
   return invoke("delete_term", { id });
 }
@@ -284,15 +290,23 @@ export function deleteProjectPath(projectId: string, path: string): Promise<void
 /** Makes a project from a LaTeX paper's own source with its translations written in place,
  *  compiled when TeX is installed; an empty name takes the title. Rejects `not_latex` or
  *  `refused:<file>:<line>`. Can take minutes: it compiles, and again to find bad units. */
-export function newProjectFromSource(docId: string, name: string): Promise<FromSource> {
-  return invoke("new_project_from_source", { docId, name });
+export function newProjectFromSource(
+  docId: string,
+  name: string,
+  labels: LabelMode,
+): Promise<FromSource> {
+  return invoke("new_project_from_source", { docId, name, labels });
 }
 
 /** Makes a project from a PDF paper: its own pages with the translations set where the text
  *  was, compiled when TeX is installed; an empty name takes the title. Rejects `not_pdf`,
  *  `no_layout` (import the PDF again) or `pdf_parser_missing`. Can take a minute. */
-export function newProjectFromPdf(docId: string, name: string): Promise<FromPdf> {
-  return invoke("new_project_from_pdf", { docId, name });
+export function newProjectFromPdf(
+  docId: string,
+  name: string,
+  labels: LabelMode,
+): Promise<FromPdf> {
+  return invoke("new_project_from_pdf", { docId, name, labels });
 }
 
 /** Makes a LaTeX project from a paper and its translations; an empty name takes the title. */

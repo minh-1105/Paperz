@@ -1,4 +1,6 @@
 use paperz_core::checks::CheckIssue;
+use paperz_core::edits;
+use paperz_core::labels::LabelPlacement;
 use paperz_core::library::{
     self, Library, LibraryError, MachineTranslation, SaveOutcome, UsageRecord,
 };
@@ -168,6 +170,72 @@ async fn figure_labels_are_rows_after_their_figure() {
             ("s1.b4.l2", "figure_label", 6, Some("Decoder")),
         ]
     );
+}
+
+/// `document()` with a figure `s1.b4` holding the drawing label "Encoder".
+fn with_label() -> Document {
+    let mut doc = document();
+    doc.sections[0].blocks.push(Block::Figure {
+        id: "s1.b4".into(),
+        caption: Some("A diagram.".into()),
+        asset: None,
+        page: None,
+        labels: vec![FigureLabel {
+            id: "s1.b4.l1".into(),
+            text: "Encoder".into(),
+            kind: LabelKind::Tikz,
+            bbox: None,
+            size: None,
+            rotation: None,
+            align: None,
+        }],
+    });
+    doc
+}
+
+async fn label_view(library: &Library) -> library::LabelView {
+    let view = library.section_view(DOC_ID, "s1").await;
+    let mut view = view.unwrap_or_else(|e| panic!("{e}"));
+    view.blocks[3].labels.remove(0)
+}
+
+#[tokio::test]
+async fn a_label_can_be_kept_and_translated_again() {
+    let (_dir, library) = open_with(&with_label()).await;
+    let store = library.store();
+    let keep = |kept| async move {
+        edits::set_label_kept(store, DOC_ID, "s1.b4.l1", kept)
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+    };
+    assert_eq!(label_view(&library).await.placement, None);
+
+    // Kept before it was ever translated: translating again leaves it untranslated.
+    keep(true).await;
+    let view = label_view(&library).await;
+    assert_eq!(view.placement, Some(LabelPlacement::Kept));
+    assert!(view.checks.is_empty(), "{:?}", view.checks);
+    keep(false).await;
+    assert_eq!(label_view(&library).await.translation, None);
+
+    translate(&library, "s1.b4.l1", "Bộ mã hoá").await;
+    keep(true).await;
+    keep(true).await;
+    keep(false).await;
+    let view = label_view(&library).await;
+    assert_eq!(view.placement, Some(LabelPlacement::Figure));
+    let translation = view.translation.unwrap_or_else(|| panic!("no translation"));
+    assert_eq!(translation.text, "Bộ mã hoá");
+    assert_eq!(translation.origin, TranslationOrigin::Machine);
+
+    // Only figure labels can be kept.
+    for id in ["s1.b1", "s1.b4", "s1.h"] {
+        let refused = edits::set_label_kept(store, DOC_ID, id, true).await;
+        assert!(
+            matches!(refused, Err(LibraryError::NotTranslatable { .. })),
+            "{refused:?}"
+        );
+    }
 }
 
 #[tokio::test]
@@ -636,4 +704,6 @@ fn library_futures_are_send(library: &Library, doc: &Document) {
     fn assert_send<T: Send>(_: T) {}
     assert_send(library.save_document(doc));
     assert_send(library.load_document(DOC_ID));
+    assert_send(library.section_view(DOC_ID, "s1"));
+    assert_send(edits::set_label_kept(library.store(), DOC_ID, "l", true));
 }

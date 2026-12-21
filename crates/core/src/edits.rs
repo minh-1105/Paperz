@@ -138,6 +138,98 @@ pub async fn save_human_translation(
     Ok(HumanSave::Saved)
 }
 
+/// Keeps the original words of a figure label (`kept`), or translates it again.
+///
+/// Keeping stores the source text as the user's own translation, so no agent replaces it
+/// and a re-import carries it along ([`crate::labels::is_kept`]). The translation it
+/// replaces stays in `revisions`; translating again brings back the latest one that is not
+/// the source text, or leaves the label untranslated if there is none. Nothing changes
+/// when the label is already as asked. Units that are not figure labels are refused
+/// ([`LibraryError::NotTranslatable`]).
+pub async fn set_label_kept(
+    store: &Store,
+    doc_id: &str,
+    label_id: &str,
+    kept: bool,
+) -> Result<(), LibraryError> {
+    let mut tx = store.pool().begin().await?;
+    let source = block_source(&mut tx, doc_id, label_id).await?;
+    let (block_type,): (String,) =
+        sqlx::query_as("SELECT block_type FROM blocks WHERE doc_id = ? AND block_id = ?")
+            .bind(doc_id)
+            .bind(label_id)
+            .fetch_one(&mut *tx)
+            .await?;
+    if block_type != "figure_label" {
+        return Err(LibraryError::NotTranslatable {
+            doc_id: doc_id.to_owned(),
+            block_id: label_id.to_owned(),
+        });
+    }
+    let current: Option<(String, String)> =
+        sqlx::query_as("SELECT text, origin FROM translations WHERE doc_id = ? AND block_id = ?")
+            .bind(doc_id)
+            .bind(label_id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let is_kept = current.as_ref().is_some_and(|(text, origin)| {
+        origin == TranslationOrigin::Human.as_str() && text.trim() == source.trim()
+    });
+    if is_kept == kept {
+        return Ok(());
+    }
+    let next = if kept {
+        Some((source, TranslationOrigin::Human.as_str().to_owned()))
+    } else {
+        sqlx::query_as::<_, (String, String)>(
+            "SELECT text, origin FROM revisions
+             WHERE doc_id = ? AND block_id = ? AND trim(text) <> trim(?)
+             ORDER BY id DESC LIMIT 1",
+        )
+        .bind(doc_id)
+        .bind(label_id)
+        .bind(&source)
+        .fetch_optional(&mut *tx)
+        .await?
+    };
+    let Some((text, origin)) = next else {
+        sqlx::query("DELETE FROM translations WHERE doc_id = ? AND block_id = ?")
+            .bind(doc_id)
+            .bind(label_id)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        return Ok(());
+    };
+    sqlx::query(
+        "INSERT INTO translations (doc_id, block_id, text, origin, model, prompt_version, mode, status)
+         VALUES (?, ?, ?, ?, NULL, NULL, NULL, 'ok')
+         ON CONFLICT (doc_id, block_id) DO UPDATE SET
+             text = excluded.text,
+             origin = excluded.origin,
+             model = NULL,
+             prompt_version = NULL,
+             mode = NULL,
+             status = excluded.status,
+             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
+    )
+    .bind(doc_id)
+    .bind(label_id)
+    .bind(&text)
+    .bind(&origin)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query("INSERT INTO revisions (doc_id, block_id, text, origin) VALUES (?, ?, ?, ?)")
+        .bind(doc_id)
+        .bind(label_id)
+        .bind(&text)
+        .bind(&origin)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
 /// A translation an external agent wrote (an MCP client translating with its own model),
 /// to store.
 #[derive(Debug, Clone, Copy)]

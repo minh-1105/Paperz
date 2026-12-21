@@ -122,6 +122,7 @@ fn main() -> anyhow::Result<()> {
             commands::set_api_key,
             commands::delete_api_key,
             commands::save_translation,
+            commands::keep_label,
             commands::set_aside,
             commands::reuse_draft,
             commands::drop_set_aside,

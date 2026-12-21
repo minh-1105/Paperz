@@ -125,6 +125,13 @@ export type LabelKind = ("tikz" | "vector" | "raster")
  */
 export type LabelAlign = ("left" | "center" | "right")
 /**
+ * Where a translated label goes with [`LabelMode::Place`].
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "LabelPlacement".
+ */
+export type LabelPlacement = ("figure" | "key" | "kept")
+/**
  * Placeholder kind. Each has a fixed ID prefix, see [`PlaceholderKind::prefix`].
  * 
  * This interface was referenced by `Api`'s JSON-Schema
@@ -233,6 +240,13 @@ kind: "misnested"
 id: string
 })
 /**
+ * What to do with the translations of figure labels.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "LabelMode".
+ */
+export type LabelMode = ("place" | "key_only" | "keep")
+/**
  * Review state of a term.
  * 
  * This interface was referenced by `Api`'s JSON-Schema
@@ -283,7 +297,7 @@ export type Severity = ("error" | "warning" | "info")
  * This interface was referenced by `Api`'s JSON-Schema
  * via the `definition` "UnitState".
  */
-export type UnitState = ("translated" | "skipped" | "no_translation" | "rejected" | "unmatched" | "no_room")
+export type UnitState = ("translated" | "skipped" | "no_translation" | "rejected" | "unmatched" | "no_room" | "keyed" | "kept")
 
 /**
  * Every type the app sends to its UI. Only its `$defs` are used by the UI; the struct
@@ -300,6 +314,7 @@ translate_event: TranslateEvent
 block_report: BlockReport
 llm_settings: LlmSettings
 human_save: HumanSave
+label_mode: LabelMode
 set_aside: SetAside
 stored_term: StoredTerm
 term_input: TermInput
@@ -517,6 +532,10 @@ bottom: number
 export interface LabelView {
 id: string
 translation?: (StoredTranslation | null)
+/**
+ * Where the translation goes in a translated PDF; `None` without one.
+ */
+placement?: (LabelPlacement | null)
 /**
  * What [`checks::check`] found in the translation; empty without one.
  */

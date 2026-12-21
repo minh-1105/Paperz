@@ -31,6 +31,9 @@
     "human_save": {
       "$ref": "#/$defs/HumanSave"
     },
+    "label_mode": {
+      "$ref": "#/$defs/LabelMode"
+    },
     "set_aside": {
       "$ref": "#/$defs/SetAside"
     },
@@ -88,6 +91,7 @@
     "block_report",
     "llm_settings",
     "human_save",
+    "label_mode",
     "set_aside",
     "stored_term",
     "term_input",
@@ -945,6 +949,17 @@
             }
           ]
         },
+        "placement": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LabelPlacement"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where the translation goes in a translated PDF; `None` without one."
+        },
         "checks": {
           "type": "array",
           "items": {
@@ -958,6 +973,26 @@
         "checks"
       ],
       "description": "A figure label's current translation; its text is in the block's `labels`."
+    },
+    "LabelPlacement": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "figure",
+          "description": "In the figure, in place of the original."
+        },
+        {
+          "type": "string",
+          "const": "key",
+          "description": "In the key after the caption: there is no room for it in the figure."
+        },
+        {
+          "type": "string",
+          "const": "kept",
+          "description": "Nowhere: the figure keeps the original words, because the user chose so\n([`is_kept`]) or because there is neither room nor a caption to hold a key."
+        }
+      ],
+      "description": "Where a translated label goes with [`LabelMode::Place`]."
     },
     "Placeholder": {
       "type": "object",
@@ -1525,6 +1560,26 @@
         }
       ],
       "description": "A problem with the placeholders of a translation."
+    },
+    "LabelMode": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "place",
+          "description": "In the figure where they fit, in the key after the caption where they do not."
+        },
+        {
+          "type": "string",
+          "const": "key_only",
+          "description": "All in the key; the figure keeps its original words."
+        },
+        {
+          "type": "string",
+          "const": "keep",
+          "description": "Not at all."
+        }
+      ],
+      "description": "What to do with the translations of figure labels."
     },
     "SetAside": {
       "type": "object",
@@ -2233,7 +2288,17 @@
         {
           "type": "string",
           "const": "no_room",
-          "description": "A figure label whose translation is too long for its place; left as written."
+          "description": "A figure label whose translation is too long for its place, with no translated\ncaption to hold a key; left as written."
+        },
+        {
+          "type": "string",
+          "const": "keyed",
+          "description": "A figure label left as written, its translation in the key after the caption."
+        },
+        {
+          "type": "string",
+          "const": "kept",
+          "description": "A figure label left as written because the user chose so."
         }
       ],
       "description": "What happened to one unit of the source."

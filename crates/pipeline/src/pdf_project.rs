@@ -23,6 +23,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use paperz_core::export::overlay::{ORIGINAL_PDF, Overlay, OverlayOptions, PATCH_DIR, overlay};
+use paperz_core::labels::LabelMode;
 use paperz_core::layout::Layout;
 use paperz_core::library::{self, Library, LibraryError, StoredTranslation};
 use paperz_core::paths::InvalidDocId;
@@ -80,8 +81,10 @@ impl From<InvalidDocId> for FromPdfError {
 
 /// Makes project `name` (the paper's title when empty) from the PDF of `doc_id` with its
 /// translations set over the pages, and compiles it with `tex` if given. `start_sidecar`
-/// starts the PDF parser, which strips the text. If a step before the compile fails, the
+/// starts the PDF parser, which strips the text. `labels` says where the translations of
+/// figure labels go. If a step before the compile fails, the
 /// project is removed again.
+#[allow(clippy::too_many_arguments)] // Each is a separate choice of the caller.
 pub async fn project_from_pdf<S>(
     library: &Library,
     projects: &Projects,
@@ -89,6 +92,7 @@ pub async fn project_from_pdf<S>(
     start_sidecar: impl FnOnce() -> S,
     doc_id: &str,
     name: &str,
+    labels: LabelMode,
     timeout: Duration,
 ) -> Result<FromPdf, FromPdfError>
 where
@@ -116,8 +120,8 @@ where
     MAIN.clone_into(&mut meta.main_file);
     meta.source_doc = Some(doc_id.to_owned());
     meta.untrusted = true;
-    // Without OCR, labels read from pictures cannot be painted over.
-    let unpatched = if sidecar.ocr() {
+    // Without OCR, labels read from pictures cannot be painted over; a key needs no paint.
+    let unpatched = if sidecar.ocr() || labels == LabelMode::KeyOnly {
         BTreeSet::new()
     } else {
         doc.sections
@@ -130,6 +134,7 @@ where
     };
     let builder = Builder {
         sidecar: &sidecar,
+        labels,
         unpatched,
         source_pdf,
         project_dir: projects.dir(&meta.id),
@@ -144,6 +149,7 @@ where
 
 struct Builder<'a> {
     sidecar: &'a Sidecar,
+    labels: LabelMode,
     /// Labels read by OCR, when the parser cannot paint them over: they keep their words.
     unpatched: BTreeSet<String>,
     source_pdf: PathBuf,
@@ -201,7 +207,7 @@ impl Builder<'_> {
         let options = OverlayOptions {
             font_preamble: FONTSPEC_PREAMBLE.to_owned(),
             skip: skip.union(&self.unpatched).cloned().collect(),
-            ..OverlayOptions::default()
+            labels: self.labels,
         };
         let out = overlay(&self.doc, &self.translations, &self.layout, &options);
         fs::write(self.project_dir.join(MAIN), &out.main_tex)?;

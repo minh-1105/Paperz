@@ -467,20 +467,28 @@ fn drawing_words_are_rewritten_in_place() {
         "(start,1) (end,2)",
         "legend entries={{VI[Ours]}, {VI[Baseline]}}",
         "\\addlegendentry{VI[Fine model]}",
-        "\\caption{VI[Model.]}",
+        // Coordinate names cannot be rewritten, so their translations go into the key.
+        "\\caption{VI[Model.] Chữ trong hình: start: VI[start]; end: VI[end].}",
         "[{VI[Sentence]} [{VI[Noun phrase]}]]",
         "\\makebox(0,0){VI[Light source]}",
     ] {
         assert!(main.contains(expected), "{expected:?} in\n{main}");
     }
-    // Every label but the symbolic coordinates is reported as translated.
+    // Every label is reported as translated, the symbolic coordinates as keyed.
     let labels: Vec<&InPlaceUnit> = out
         .units
         .iter()
         .filter(|u| u.block_id.as_deref().is_some_and(|id| id.contains(".l")))
         .collect();
-    assert_eq!(labels.len(), label_sources(&document).len() - 2);
-    assert!(labels.iter().all(|u| u.state == UnitState::Translated));
+    assert_eq!(labels.len(), label_sources(&document).len());
+    let keyed = labels.iter().filter(|u| u.state == UnitState::Keyed);
+    assert_eq!(keyed.count(), 2);
+    assert_eq!(
+        out.translated().len(),
+        translations.len(),
+        "{:?}",
+        out.units
+    );
     assert!(
         out.translated()
             .iter()
@@ -564,9 +572,11 @@ const FIGURE_PAPER: &str = "\\documentclass{article}\n\
 \\end{figure}\n\
 \\end{document}\n";
 
+type FigurePaper = (HashMap<String, String>, Document, Layout);
+
 /// The paper above, its Document with the labels the PDF parser would read from the
 /// figure file, and their layout.
-fn figure_paper(options: &str) -> (HashMap<String, String>, Document, Layout) {
+fn figure_paper(options: &str) -> FigurePaper {
     use crate::layout::{Drawn, DrawnAlign, FigureFile, Region, UnitLayout};
     use crate::schema::{FigureLabel, LabelBox};
     let main = FIGURE_PAPER.replace("width=0.8\\linewidth", options);
@@ -832,4 +842,141 @@ fn without_a_figure_layout_the_figure_stays() {
     ));
     assert!(out.figures.is_empty());
     assert!(out.units.iter().all(|u| u.state != UnitState::Translated));
+}
+
+// ---------- the key after the caption ----------
+
+fn run_figure(
+    (files, document, layout): &FigurePaper,
+    translations: &BTreeMap<String, StoredTranslation>,
+    labels: LabelMode,
+) -> InPlace {
+    let options = InPlaceOptions {
+        figures: layout.clone(),
+        labels,
+        ..InPlaceOptions::default()
+    };
+    ok(translate_in_place(
+        files,
+        "main.tex",
+        document,
+        translations,
+        &options,
+    ))
+}
+
+fn label_states(out: &InPlace) -> Vec<UnitState> {
+    out.units
+        .iter()
+        .filter(|u| u.block_id.as_ref().is_some_and(|id| id.contains(".l")))
+        .map(|u| u.state)
+        .collect()
+}
+
+/// The figure paper with its caption and both labels translated.
+fn translated_figure(
+    options: &str,
+    epoch: &str,
+) -> (FigurePaper, BTreeMap<String, StoredTranslation>) {
+    let paper = figure_paper(options);
+    let ids = figure_labels(&paper.1);
+    let translations = [
+        (ids[0].clone(), tr(epoch)),
+        (ids[1].clone(), tr("Mất mát")),
+        (ids[0].trim_end_matches(".l1").to_owned(), tr("Hàm mất mát")),
+    ]
+    .into();
+    (paper, translations)
+}
+
+#[test]
+fn a_label_without_room_goes_into_the_key() {
+    let long = "rất dài ".repeat(30);
+    let (paper, translations) = translated_figure("width=3cm", &long);
+    let out = run_figure(&paper, &translations, LabelMode::Place);
+    let main = &out.files["main.tex"];
+    let key = format!(
+        "\\caption{{Hàm mất mát. Chữ trong hình: Epoch: {}.}}",
+        long.trim()
+    );
+    assert!(main.contains(&key), "{main}");
+    assert_eq!(
+        label_states(&out),
+        [UnitState::Keyed, UnitState::Translated]
+    );
+    assert_eq!(out.figures[0].regions.len(), 1);
+}
+
+#[test]
+fn a_turned_figure_has_its_labels_in_the_key() {
+    let (paper, translations) = translated_figure("angle=90,width=3cm", "Vòng");
+    let out = run_figure(&paper, &translations, LabelMode::Place);
+    let main = &out.files["main.tex"];
+    assert!(
+        main.contains("Chữ trong hình: Epoch: Vòng; Loss value: Mất mát.}"),
+        "{main}"
+    );
+    assert!(main.contains("\\includegraphics[angle=90,width=3cm]"));
+    assert!(out.figures.is_empty());
+}
+
+#[test]
+fn label_modes_for_included_figures_and_drawings() {
+    let (paper, translations) = translated_figure("width=3cm", "Vòng");
+    let out = run_figure(&paper, &translations, LabelMode::KeyOnly);
+    let main = &out.files["main.tex"];
+    assert!(main.contains("\\includegraphics[width=3cm]"), "{main}");
+    assert!(main.contains("Chữ trong hình: Epoch: Vòng; Loss value: Mất mát.}"));
+    assert_eq!(label_states(&out), [UnitState::Keyed; 2]);
+    assert!(out.figures.is_empty());
+
+    let out = run_figure(&paper, &translations, LabelMode::Keep);
+    let main = &out.files["main.tex"];
+    assert!(main.contains("\\caption{Hàm mất mát}"), "{main}");
+    assert_eq!(label_states(&out), [UnitState::Kept; 2]);
+
+    let files = project(&[("main.tex", DRAWING)]);
+    let document = doc(&files);
+    let mut translations = translate_all(&document);
+    translations.extend(translate_labels(&document));
+    let options = |labels| InPlaceOptions {
+        labels,
+        ..InPlaceOptions::default()
+    };
+    let main = &run(&files, &translations, &options(LabelMode::KeyOnly)).files["main.tex"];
+    assert!(main.contains("(e) {Encoder}"), "{main}");
+    assert!(
+        main.contains(
+            "Chữ trong hình: Encoder: VI[Encoder]; state \\(h_t\\): VI[state \\(h_t\\)]; "
+        ),
+        "{main}"
+    );
+    let main = &run(&files, &translations, &options(LabelMode::Keep)).files["main.tex"];
+    assert!(main.contains("(e) {Encoder}") && !main.contains("Chữ trong hình"));
+}
+
+#[test]
+fn without_a_translated_caption_there_is_no_key() {
+    let (paper, mut translations) = translated_figure("width=3cm", "Vòng");
+    translations.retain(|id, _| id.contains(".l"));
+    let out = run_figure(&paper, &translations, LabelMode::KeyOnly);
+    assert_eq!(label_states(&out), [UnitState::Kept; 2]);
+    assert!(out.translated().is_empty());
+}
+
+#[test]
+fn a_label_you_keep_stays_in_every_mode() {
+    let (paper, mut translations) = translated_figure("width=3cm", "Vòng");
+    let first = figure_labels(&paper.1)[0].clone();
+    let mut own = tr("Epoch");
+    own.origin = crate::translation::TranslationOrigin::Human;
+    translations.insert(first, own);
+    for (mode, other) in [
+        (LabelMode::Place, UnitState::Translated),
+        (LabelMode::KeyOnly, UnitState::Keyed),
+    ] {
+        let out = run_figure(&paper, &translations, mode);
+        assert_eq!(label_states(&out), [UnitState::Kept, other]);
+        assert!(!out.files["main.tex"].contains("Epoch"));
+    }
 }

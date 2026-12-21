@@ -26,6 +26,10 @@
 //! their places in [`InPlaceOptions::figures`]) is shown as a copy without the translated
 //! words, with the translations set on top ([`figures`]). The copies are listed in
 //! [`InPlace::figures`] for the caller to make.
+//!
+//! A label's translation that cannot be set in its figure (no room, a figure shown turned
+//! or trimmed, a symbolic coordinate), and every one with [`LabelMode::KeyOnly`], goes
+//! into a key at the end of the caption's translation ([`Writer::write_keys`]).
 
 mod figures;
 
@@ -49,6 +53,7 @@ use super::{
 };
 use crate::export::latex::{escape, placeholder_latex};
 use crate::export::overlay::label_place;
+use crate::labels::{KEY_TITLE, LabelMode, is_kept, key_captions};
 use crate::layout::Layout;
 use crate::library::StoredTranslation;
 use crate::placeholder::{self, PlaceholderAllocator};
@@ -68,6 +73,8 @@ pub struct InPlaceOptions {
     /// The places of the labels of included PDF figures (the paper's `layout.json`); empty
     /// to leave those figures as they are.
     pub figures: Layout,
+    /// Where the translations of figure labels go.
+    pub labels: LabelMode,
 }
 
 /// What happened to one unit of the source.
@@ -84,8 +91,13 @@ pub enum UnitState {
     Rejected,
     /// No Document unit has this text (the importer read it differently); left as written.
     Unmatched,
-    /// A figure label whose translation is too long for its place; left as written.
+    /// A figure label whose translation is too long for its place, with no translated
+    /// caption to hold a key; left as written.
     NoRoom,
+    /// A figure label left as written, its translation in the key after the caption.
+    Keyed,
+    /// A figure label left as written because the user chose so.
+    Kept,
 }
 
 /// One unit of the source.
@@ -113,11 +125,11 @@ pub struct InPlace {
 }
 
 impl InPlace {
-    /// Block IDs of the units that were translated, in order.
+    /// Block IDs of the units whose translation was written, in order.
     pub fn translated(&self) -> Vec<String> {
         self.units
             .iter()
-            .filter(|u| u.state == UnitState::Translated)
+            .filter(|u| matches!(u.state, UnitState::Translated | UnitState::Keyed))
             .filter_map(|u| u.block_id.clone())
             .collect()
     }
@@ -172,16 +184,28 @@ pub fn translate_in_place(
         graphics_dirs,
         figure_blocks: figure_blocks(doc, &options.figures),
         strips: Vec::new(),
+        key_captions: key_captions(&doc.sections),
+        keys: Vec::new(),
     };
+    let mut captions: HashMap<String, (String, usize)> = HashMap::new();
     let mut edits: BTreeMap<String, Vec<(usize, usize, String)>> = BTreeMap::new();
     for unit in &walker.units {
         let Some((raw, masked)) = walker.texts.get(&unit.file) else {
             continue;
         };
+        let first = writer.units.len();
         if let Some(edit) = writer.unit(unit, raw, masked) {
-            edits.entry(unit.file.clone()).or_default().push(edit);
+            let list = edits.entry(unit.file.clone()).or_default();
+            // The unit itself is reported first, before its footnotes.
+            if unit.kind == Kind::Block
+                && let Some(id) = writer.units.get(first).and_then(|u| u.block_id.clone())
+            {
+                captions.insert(id, (unit.file.clone(), list.len()));
+            }
+            list.push(edit);
         }
     }
+    writer.write_keys(&captions, &mut edits);
     let main_edits = edits.entry(main_path.clone()).or_default();
     if !options.before_class.is_empty()
         && let Some(at) = class
@@ -798,6 +822,18 @@ struct Writer<'a> {
     /// is taken by the first `\includegraphics` of its file.
     figure_blocks: HashMap<String, Vec<String>>,
     strips: Vec<FigureStrip>,
+    /// See [`key_captions`].
+    key_captions: BTreeMap<String, String>,
+    /// Labels to put in a key, in document order.
+    keys: Vec<KeyEntry>,
+}
+
+/// A label for the key after its figure's caption.
+struct KeyEntry {
+    /// Its report in [`Writer::units`], which becomes [`UnitState::Keyed`] once written.
+    unit: usize,
+    /// The original and the translation, as LaTeX.
+    text: String,
 }
 
 /// Whether a label of this kind was read from the figure's file (not from TikZ code).
@@ -959,9 +995,6 @@ impl Writer<'_> {
             return None;
         }
         let found = self.matcher.find(unit.kind, &converted.text);
-        if fixed {
-            return None;
-        }
         let mut report = InPlaceUnit {
             block_id: None,
             file: unit.file.clone(),
@@ -973,10 +1006,15 @@ impl Writer<'_> {
                 let id = self.matcher.entries[index].id.clone();
                 let source_text = self.matcher.entries[index].text.clone();
                 report.block_id = Some(id.clone());
-                // A footnote in a drawing would be lost: keep such a label as written.
-                if converted.capture.footnotes.is_empty() {
+                if self.keeps(&id, &source_text) {
+                    Err(UnitState::Kept)
+                } else if fixed || self.options.labels == LabelMode::KeyOnly {
+                    // Coordinate names cannot be rewritten: only a key can hold them.
+                    self.key(&id, &source_text).and(Err(UnitState::Kept))
+                } else if converted.capture.footnotes.is_empty() {
                     self.render(&id, &source_text, &converted, false)
                 } else {
+                    // A footnote in a drawing would be lost: keep such a label as written.
                     Err(UnitState::Rejected)
                 }
             }
@@ -1039,16 +1077,24 @@ impl Writer<'_> {
         for label in labels.iter().filter(|l| from_file(l.kind)) {
             let layout = self.options.figures.unit(&label.id);
             let region = layout.and_then(|u| u.regions.first());
+            let mode = self.options.labels;
             let state = match (layout.and_then(|u| u.drawn.as_ref()), region) {
-                _ if !usable => Err(UnitState::Unmatched),
-                (Some(drawn), Some(region)) => {
-                    self.label_text(&label.id, &label.text)
-                        .and_then(|(text, latex)| {
-                            label_place(region, drawn, &text)
-                                .map(|place| (region, place, latex))
-                                .ok_or(UnitState::NoRoom)
-                        })
+                _ if self.keeps(&label.id, &label.text) => Err(UnitState::Kept),
+                _ if mode == LabelMode::KeyOnly || !usable => {
+                    let why = if usable {
+                        UnitState::Kept
+                    } else {
+                        UnitState::Unmatched
+                    };
+                    self.key(&label.id, &label.text).and(Err(why))
                 }
+                (Some(drawn), Some(region)) => match self.label_text(&label.id, &label.text) {
+                    Ok((text, latex)) => match label_place(region, drawn, &text) {
+                        Some(place) => Ok((region, place, latex)),
+                        None => self.key(&label.id, &label.text).and(Err(UnitState::NoRoom)),
+                    },
+                    Err(state) => Err(state),
+                },
                 _ => Err(UnitState::Unmatched),
             };
             self.units.push(InPlaceUnit {
@@ -1076,6 +1122,71 @@ impl Writer<'_> {
             unit.end,
             figures::figure_tex(options, &file, &placed),
         ))
+    }
+
+    /// Whether label `id` stays as written whatever its translation.
+    fn keeps(&self, id: &str, source: &str) -> bool {
+        self.options.labels == LabelMode::Keep
+            || self
+                .translations
+                .get(id)
+                .is_some_and(|t| is_kept(source, t))
+    }
+
+    /// Queues label `id`, the next unit to be reported, for the key; or why it has no
+    /// translation to show.
+    fn key(&mut self, id: &str, source: &str) -> Result<(), UnitState> {
+        let (_, translation) = self.label_text(id, source)?;
+        let original =
+            placeholder::restore_with(source, &self.doc.placeholders, escape, placeholder_latex)
+                .map_err(|_| UnitState::Rejected)?;
+        self.keys.push(KeyEntry {
+            unit: self.units.len(),
+            text: format!("{}: {}", original.trim(), translation.trim()),
+        });
+        Ok(())
+    }
+
+    /// Adds each queued label to the edit of the caption that holds its key (`captions`:
+    /// the file and index of each translated block's edit). It follows the caption's text
+    /// in the same paragraph, since `\caption` takes only one. Labels whose caption is not
+    /// translated keep the state they were reported with.
+    fn write_keys(
+        &mut self,
+        captions: &HashMap<String, (String, usize)>,
+        edits: &mut BTreeMap<String, Vec<(usize, usize, String)>>,
+    ) {
+        let mut keys: BTreeMap<(String, usize), Vec<KeyEntry>> = BTreeMap::new();
+        for entry in std::mem::take(&mut self.keys) {
+            let caption = self
+                .units
+                .get(entry.unit)
+                .and_then(|u| u.block_id.as_deref()?.rsplit_once(".l"))
+                .and_then(|(figure, _)| self.key_captions.get(figure))
+                .and_then(|block| captions.get(block));
+            if let Some(caption) = caption {
+                keys.entry(caption.clone()).or_default().push(entry);
+            }
+        }
+        for ((file, index), entries) in keys {
+            let Some((_, _, text)) = edits.get_mut(&file).and_then(|l| l.get_mut(index)) else {
+                continue;
+            };
+            let end = text.trim_end().len();
+            text.truncate(end);
+            if text.ends_with(char::is_alphanumeric) {
+                text.push('.');
+            }
+            // The same words twice in a figure need one entry.
+            let mut texts: Vec<&str> = Vec::new();
+            for entry in &entries {
+                if !texts.contains(&entry.text.as_str()) {
+                    texts.push(&entry.text);
+                }
+                self.units[entry.unit].state = UnitState::Keyed;
+            }
+            text.push_str(&format!(" {KEY_TITLE} {}.", texts.join("; ")));
+        }
     }
 
     /// The translation of figure-file label `id` (source text `source`): as text, and as

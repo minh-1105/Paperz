@@ -16,6 +16,7 @@ use std::process::Command;
 use anyhow::{Context, bail};
 use paperz_core::edits::{HumanSave, SetAside};
 use paperz_core::glossary::storage::{StoredTerm, TermInput};
+use paperz_core::labels::LabelMode;
 use paperz_core::library::{PaperOverview, PaperSummary, SectionView};
 use paperz_core::projects::{FileEntry, ProjectMeta};
 use paperz_core::search::SearchResults;
@@ -48,6 +49,7 @@ struct Api {
     block_report: BlockReport,
     llm_settings: LlmSettings,
     human_save: HumanSave,
+    label_mode: LabelMode,
     set_aside: SetAside,
     stored_term: StoredTerm,
     term_input: TermInput,

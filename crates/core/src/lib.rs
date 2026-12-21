@@ -13,6 +13,7 @@ pub mod edits;
 pub mod export;
 pub mod glossary;
 pub mod jats;
+pub mod labels;
 pub mod latex;
 pub mod layout;
 pub mod library;
