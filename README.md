@@ -54,16 +54,22 @@ The script is [`install.ps1`](install.ps1) in this repository; read it before ru
 **Translate**
 - Section by section, in *draft* mode or *careful* mode (careful adds a reviewer pass), with each block shown as it arrives.
 - Math, code, citations and cross-references are locked and never sent for translation, so they cannot be broken.
+- The words inside figures (axis titles, legends, the boxes of a diagram) are translated too, each figure together with its caption. Numbers, math, units and code in a figure are left alone.
 - A glossary keeps terms consistent. The agents only propose terms; nothing enters the glossary until you approve it.
 - Works with OpenAI, Anthropic, Google Gemini or a local Ollama model. API keys are kept in the Windows Credential Manager.
 
 **Review**
 - The original and the translation side by side, block by block.
 - Edit any translation in place. Your own edits are never overwritten by a later run.
+- Under each figure, a list of its words shows the translation of each and where it will go. Edit one, or keep the original word.
 - After a re-import, translations whose source text changed are set aside for you to review, not silently reused.
 
 **Publish**
 - A translated PDF in the paper's original layout: written into the paper's own LaTeX source when there is one, or laid over the original PDF pages when there is only a PDF.
+- Figures in the translated PDF, one choice per paper:
+  - **Translate in the figure**: each translation takes the place of the original word, at a size that fits. One that does not fit goes into a short key after the caption.
+  - **Key only**: figures stay as they are, and all translations go into the key.
+  - **Keep figures as they are**: only captions are translated.
 - A built-in LaTeX workspace: file tree, editor, compile, PDF preview and an error list that jumps to the line.
 
 ## Translate with Claude, without an API key
@@ -95,6 +101,12 @@ Add this to `claude_desktop_config.json`, using your PaperZ install folder and l
 - Windows 10 or 11, x64.
 - A model to translate with: an API key for one of the supported providers, a local Ollama model, or a Claude plan through the MCP server.
 - Optional: [MiKTeX](https://miktex.org) or [TeX Live](https://tug.org/texlive). PaperZ uses them when present. Otherwise it compiles with the bundled [Tectonic](https://tectonic-typesetting.github.io), which supports XeLaTeX and BibTeX only and cannot jump between PDF and source.
+
+## Known limits
+
+- The words in pictures (PNG and JPEG screenshots, photos, scanned figures) need text recognition (OCR), which the installer does not include yet. Those figures stay as they are, with their caption translated. Figures drawn in LaTeX or included as PDF are not affected.
+- Papers read from a PDF come out less exact than papers with LaTeX source: fractions and roots inside a line of text can be misread, and tables are not translated in place.
+- Scanned papers without a text layer cannot be imported.
 
 ## Privacy and network use
 
