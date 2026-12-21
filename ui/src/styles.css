@@ -367,6 +367,8 @@ button {
 }
 
 .reader {
+  /* Holds the hidden .sr text inside, which would scroll the whole window. */
+  position: relative;
   flex: 1;
   min-width: 0;
   overflow-y: auto;
@@ -1099,6 +1101,8 @@ select.input {
 }
 
 .side-body {
+  /* Holds the hidden .sr text inside, which would scroll the whole window. */
+  position: relative;
   flex: 1;
   overflow: auto;
   padding: 2px 8px 16px;
