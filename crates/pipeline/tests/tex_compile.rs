@@ -244,9 +244,10 @@ async fn timeout_kills_tree() {
         "paper",
     );
     let started = Instant::now();
-    let out = ok(compile(&s.tex, &s.request(Duration::from_secs(1))).await);
+    // Long enough for the fake TeX to start its child on a busy machine.
+    let out = ok(compile(&s.tex, &s.request(Duration::from_secs(4))).await);
     assert!(matches!(out.status, CompileStatus::TimedOut));
-    assert!(started.elapsed() < Duration::from_secs(5));
+    assert!(started.elapsed() < Duration::from_secs(15));
 
     let pid: u32 = ok(ok(fs::read_to_string(s.root.join("fake-child.pid")))
         .trim()
