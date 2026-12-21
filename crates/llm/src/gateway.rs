@@ -14,12 +14,41 @@ use reqwest::StatusCode;
 use reqwest::header::HeaderMap;
 
 use crate::model::ProviderKind;
-use crate::provider::{LlmError, LlmProvider, LlmRequest, LlmResponse, Role, Usage};
+use crate::provider::{LlmError, LlmProvider, LlmRequest, LlmResponse, Message, Role, Usage};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const TIMEOUT: Duration = Duration::from_secs(5 * 60);
 /// Longer, because Ollama may first have to load the model.
 const OLLAMA_TIMEOUT: Duration = Duration::from_secs(15 * 60);
+
+/// How long [`GenaiProvider::check`] waits, and how long a list of models may take.
+const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
+const OLLAMA_CHECK_TIMEOUT: Duration = Duration::from_secs(3 * 60);
+
+/// Parts of the names of models that do not translate text (OpenAI and Gemini list them all).
+const NOT_TEXT: [&str; 21] = [
+    "antigravity",
+    "audio",
+    "babbage",
+    "banana",
+    "computer-use",
+    "dall-e",
+    "davinci",
+    "deep-research",
+    "embed",
+    "genie",
+    "image",
+    "instruct",
+    "-live",
+    "lyria",
+    "moderation",
+    "realtime",
+    "robotics",
+    "sora",
+    "transcribe",
+    "tts",
+    "whisper",
+];
 
 /// Retries after a temporary failure (rate limit, overload, server error).
 const MAX_RETRIES: u32 = 3;
@@ -37,6 +66,8 @@ pub struct GenaiProvider {
     key: Option<String>,
     base_url: Option<String>,
     client: Client,
+    /// The client under `client`, for the lists of models.
+    http: reqwest::Client,
     retry_delay: Duration,
 }
 
@@ -93,12 +124,13 @@ impl GenaiProvider {
             .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|_| setup_failed())?;
-        let client = Client::builder().with_reqwest(http).build();
+        let client = Client::builder().with_reqwest(http.clone()).build();
         Ok(Self {
             kind,
             key,
             base_url: base_url.map(normalize_base_url).transpose()?,
             client: client.map_err(|_| setup_failed())?,
+            http,
             retry_delay: RETRY_DELAY,
         })
     }
@@ -155,7 +187,6 @@ impl GenaiProvider {
         model: &str,
         retry: u32,
     ) -> (LlmError, Option<Duration>) {
-        let provider = self.kind.to_string();
         let web = match error {
             genai::Error::WebModelCall { webc_error, .. }
             | genai::Error::WebAdapterCall { webc_error, .. } => webc_error,
@@ -167,23 +198,42 @@ impl GenaiProvider {
                 body,
                 headers,
             } => (*status, body.as_str(), headers),
-            webc::Error::Reqwest(e) if e.is_connect() => {
-                return (
-                    LlmError::Unreachable {
-                        provider: self.kind,
-                    },
-                    None,
-                );
-            }
-            webc::Error::Reqwest(e) if e.is_timeout() => {
-                return (self.request_error("no answer in time"), None);
-            }
-            webc::Error::Reqwest(_) => {
-                return (self.request_error("the connection failed"), None);
-            }
+            webc::Error::Reqwest(e) => return (self.connection_failure(e), None),
             _ => return (self.request_error("the answer could not be read"), None),
         };
+        self.status_failure(status, body, headers, model, retry)
+    }
 
+    /// Our error for a request that got no answer.
+    fn connection_failure(&self, error: &reqwest::Error) -> LlmError {
+        if error.is_connect() {
+            LlmError::Unreachable {
+                provider: self.kind,
+            }
+        } else if error.is_timeout() {
+            self.no_answer()
+        } else {
+            self.request_error("the connection failed")
+        }
+    }
+
+    fn no_answer(&self) -> LlmError {
+        LlmError::NoAnswer {
+            provider: self.kind.to_string(),
+        }
+    }
+
+    /// Our error for an answer with a failed status, and how long to wait if it is worth
+    /// retrying.
+    fn status_failure(
+        &self,
+        status: StatusCode,
+        body: &str,
+        headers: &HeaderMap,
+        model: &str,
+        retry: u32,
+    ) -> (LlmError, Option<Duration>) {
+        let provider = self.kind.to_string();
         let reason = reason(body);
         let described = match &reason {
             Some(reason) => format!("HTTP {} ({reason})", status.as_u16()),
@@ -222,6 +272,124 @@ impl GenaiProvider {
         };
         (error, wait)
     }
+
+    /// Sends one request, again up to `retries` times after temporary failures.
+    async fn send(&self, request: &LlmRequest, retries: u32) -> Result<LlmResponse, LlmError> {
+        let target = self.target(&request.model).await?;
+        let messages = request.messages.iter().map(|m| match m.role {
+            Role::User => ChatMessage::user(m.content.as_str()),
+            Role::Assistant => ChatMessage::assistant(m.content.as_str()),
+        });
+        let chat = ChatRequest::new(messages.collect()).with_system(request.system.as_str());
+        let options = ChatOptions {
+            max_tokens: request.max_tokens,
+            temperature: request.temperature.map(f64::from),
+            ..ChatOptions::default()
+        };
+
+        let mut retry = 0;
+        loop {
+            let result = self
+                .client
+                .exec_chat(target.clone(), chat.clone(), Some(&options))
+                .await;
+            let (error, wait) = match result {
+                Ok(answer) => return Ok(response(answer)),
+                Err(e) => self.failure(&e, &request.model, retry),
+            };
+            match wait {
+                Some(wait) if retry < retries => {
+                    retry += 1;
+                    tracing::debug!(provider = %self.kind, retry, ?wait, "temporary LLM failure");
+                    tokio::time::sleep(wait).await;
+                }
+                _ => return Err(error),
+            }
+        }
+    }
+
+    /// Asks `model` for one word, to see that the key, the name and the model work. Tries
+    /// once and does not wait long: a model that is slow now would be slow to translate too.
+    pub async fn check(&self, model: &str) -> Result<(), LlmError> {
+        let request = LlmRequest {
+            model: model.to_owned(),
+            system: "You check a connection.".to_owned(),
+            messages: vec![Message::user("Reply with the word OK.")],
+            max_tokens: None,
+            temperature: None,
+        };
+        let limit = match self.kind {
+            ProviderKind::Ollama => OLLAMA_CHECK_TIMEOUT,
+            _ => CHECK_TIMEOUT,
+        };
+        match tokio::time::timeout(limit, self.send(&request, 0)).await {
+            Ok(answer) => answer.map(|_| ()),
+            Err(_) => Err(self.no_answer()),
+        }
+    }
+
+    /// The names of the provider's models that take text, newest versions first.
+    pub async fn models(&self) -> Result<Vec<String>, LlmError> {
+        // Only the address is used: the name does not matter.
+        let target = self.target("models").await?;
+        let base = target.endpoint.base_url();
+        let key = self.key.as_deref().unwrap_or_default();
+        let request = match self.kind {
+            ProviderKind::Anthropic => self
+                .http
+                .get(format!("{base}models?limit=1000"))
+                .header("x-api-key", key)
+                .header("anthropic-version", "2023-06-01"),
+            ProviderKind::OpenAi => self.http.get(format!("{base}models")).bearer_auth(key),
+            ProviderKind::Gemini => self
+                .http
+                .get(format!("{base}models?pageSize=1000"))
+                .header("x-goog-api-key", key),
+            ProviderKind::Ollama => self.http.get(format!("{base}api/tags")),
+        };
+        let answer = request
+            .timeout(CHECK_TIMEOUT)
+            .send()
+            .await
+            .map_err(|e| self.connection_failure(&e))?;
+        let (status, headers) = (answer.status(), answer.headers().clone());
+        let body = answer
+            .text()
+            .await
+            .map_err(|e| self.connection_failure(&e))?;
+        if !status.is_success() {
+            return Err(self.status_failure(status, &body, &headers, "models", 0).0);
+        }
+        model_names(self.kind, &body)
+            .ok_or_else(|| self.request_error("the answer could not be read"))
+    }
+}
+
+/// The models in a provider's list that take text.
+fn model_names(kind: ProviderKind, body: &str) -> Option<Vec<String>> {
+    let body: serde_json::Value = serde_json::from_str(body).ok()?;
+    let (list, name) = match kind {
+        ProviderKind::Anthropic | ProviderKind::OpenAi => ("data", "id"),
+        ProviderKind::Gemini | ProviderKind::Ollama => ("models", "name"),
+    };
+    let listed = body.get(list)?.as_array()?;
+    let mut names: Vec<String> = listed
+        .iter()
+        .filter(|model| {
+            // Only Gemini says what a model can do.
+            model
+                .get("supportedGenerationMethods")
+                .and_then(|methods| methods.as_array())
+                .is_none_or(|methods| methods.iter().any(|m| m == "generateContent"))
+        })
+        .filter_map(|model| model.get(name)?.as_str())
+        .map(|name| name.strip_prefix("models/").unwrap_or(name))
+        .filter(|name| kind == ProviderKind::Ollama || !NOT_TEXT.iter().any(|p| name.contains(p)))
+        .map(str::to_owned)
+        .collect();
+    names.sort_unstable_by(|a, b| b.cmp(a));
+    names.dedup();
+    Some(names)
 }
 
 /// The provider's error code from an error body, e.g. `invalid_request_error`.
@@ -268,36 +436,6 @@ impl LlmProvider for GenaiProvider {
     }
 
     async fn complete(&self, request: &LlmRequest) -> Result<LlmResponse, LlmError> {
-        let target = self.target(&request.model).await?;
-        let messages = request.messages.iter().map(|m| match m.role {
-            Role::User => ChatMessage::user(m.content.as_str()),
-            Role::Assistant => ChatMessage::assistant(m.content.as_str()),
-        });
-        let chat = ChatRequest::new(messages.collect()).with_system(request.system.as_str());
-        let options = ChatOptions {
-            max_tokens: request.max_tokens,
-            temperature: request.temperature.map(f64::from),
-            ..ChatOptions::default()
-        };
-
-        let mut retry = 0;
-        loop {
-            let result = self
-                .client
-                .exec_chat(target.clone(), chat.clone(), Some(&options))
-                .await;
-            let (error, wait) = match result {
-                Ok(answer) => return Ok(response(answer)),
-                Err(e) => self.failure(&e, &request.model, retry),
-            };
-            match wait {
-                Some(wait) if retry < MAX_RETRIES => {
-                    retry += 1;
-                    tracing::debug!(provider = %self.kind, retry, ?wait, "temporary LLM failure");
-                    tokio::time::sleep(wait).await;
-                }
-                _ => return Err(error),
-            }
-        }
+        self.send(request, MAX_RETRIES).await
     }
 }

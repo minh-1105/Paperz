@@ -52,7 +52,7 @@ use paperz_core::library::{
 use paperz_core::schema::{Block, Document, FigureLabel, Section};
 use paperz_core::store::Store;
 use paperz_core::translation::{TranslationOrigin, TranslationStatus};
-use paperz_llm::{LlmProvider, ProviderKind, Usage, prices};
+use paperz_llm::{LlmError, LlmProvider, ProviderKind, Usage, prices};
 use schemars::JsonSchema;
 use serde::Serialize;
 
@@ -72,6 +72,16 @@ pub enum PipelineError {
     Database(#[from] sqlx::Error),
     #[error(transparent)]
     Translator(#[from] TranslatorError),
+}
+
+impl PipelineError {
+    /// The model's own failure, if that is what this is.
+    pub fn llm(&self) -> Option<&LlmError> {
+        match self {
+            PipelineError::Translator(TranslatorError::Llm(error)) => Some(error),
+            _ => None,
+        }
+    }
 }
 
 /// Options for [`Pipeline::translate_section`].

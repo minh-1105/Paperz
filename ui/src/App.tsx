@@ -8,6 +8,8 @@ import {
   llmSettings,
   setApiKey,
   setModel,
+  listModels,
+  checkModel,
   setOllamaUrl,
   listPapers,
   paperOverview,
@@ -171,6 +173,9 @@ const WRITE_VIEW_KEY = "paperz.writeView";
 /** Auto compile on or off ("1" = on); off unless the user turned it on. */
 const AUTO_COMPILE_KEY = "paperz.autoCompile";
 
+/** A block without an answer for this long gets a note: the model may be overloaded. */
+const SLOW_MS = 60_000;
+
 /** `path` after `from` was renamed to `to`, if `path` is `from` or inside it. */
 function movedPath(path: string, from: string, to: string): string | null {
   if (path === from) return to;
@@ -213,6 +218,17 @@ export function App() {
   const [paperRun, setPaperRun] = useState<PaperRun | null>(null);
   const stopPaper = useRef(false);
   const translating = progress?.running === true || paperRun?.running === true;
+  // Whether the model has kept the running translation waiting for long.
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!translating) return;
+    const timer = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => {
+      clearTimeout(timer);
+      setSlow(false);
+    };
+    // `progress` changes with every finished block, which starts the wait again.
+  }, [translating, progress]);
   // Translate again was asked for a section holding your own edits: keep or replace them?
   const [askOverwrite, setAskOverwrite] = useState<{ docId: string; sectionId: string } | null>(
     null,
@@ -907,6 +923,8 @@ export function App() {
               api={{
                 load: llmSettings,
                 setModel,
+                listModels,
+                checkModel,
                 setOllamaUrl,
                 setKey: setApiKey,
                 deleteKey: deleteApiKey,
@@ -1058,6 +1076,11 @@ export function App() {
                   {t("translate.openSettings")}
                 </button>
               )}
+            </div>
+          )}
+          {reading && !screen && slow && (
+            <div className="notice" role="status">
+              <p>{t("translate.slow")}</p>
             </div>
           )}
           {reading && shownReusing && (

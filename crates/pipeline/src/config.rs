@@ -166,8 +166,18 @@ async fn provider_for(
 ) -> Result<(ModelRef, GenaiProvider), ConfigError> {
     let store = library.store();
     let model = model_or_other(store, mode).await?;
-    let kind = model.provider();
-    let provider = if kind == ProviderKind::Ollama {
+    let provider = provider_of(library, keys, model.provider()).await?;
+    Ok((model, provider))
+}
+
+/// `kind` with the user's key, or at the user's address.
+async fn provider_of(
+    library: &Library,
+    keys: &Arc<dyn KeyStore>,
+    kind: ProviderKind,
+) -> Result<GenaiProvider, ConfigError> {
+    Ok(if kind == ProviderKind::Ollama {
+        let store = library.store();
         GenaiProvider::new(kind, None, Some(&ollama_url(store).await?))?
     } else {
         // Keychains block, and on Linux must not be called from an async task.
@@ -176,8 +186,29 @@ async fn provider_for(
             .await
             .map_err(|_| ConfigError::Interrupted)??;
         GenaiProvider::new(kind, key, None)?
-    };
-    Ok((model, provider))
+    })
+}
+
+/// The models `kind` offers with the user's key.
+pub async fn list_models(
+    library: &Library,
+    keys: &Arc<dyn KeyStore>,
+    kind: ProviderKind,
+) -> Result<Vec<String>, ConfigError> {
+    Ok(provider_of(library, keys, kind).await?.models().await?)
+}
+
+/// Asks `model` for one word, to see that it works with the user's key. No paper text is sent.
+pub async fn check_model(
+    library: &Library,
+    keys: &Arc<dyn KeyStore>,
+    model: &ModelRef,
+) -> Result<(), ConfigError> {
+    if looks_like_key(model.name()) {
+        return Err(ConfigError::ModelIsKey);
+    }
+    let provider = provider_of(library, keys, model.provider()).await?;
+    Ok(provider.check(model.name()).await?)
 }
 
 /// The Terminology agent, with the model the app translates with.

@@ -44,6 +44,8 @@ function fakeApi(
       api.current = { ...api.current, [mode]: model };
       return Promise.resolve();
     }),
+    listModels: vi.fn(() => Promise.resolve<string[]>([])),
+    checkModel: vi.fn(() => Promise.resolve()),
     setOllamaUrl: vi.fn(() => Promise.resolve()),
     setKey: vi.fn((provider: string) => {
       api.current = {
@@ -99,7 +101,45 @@ describe("Settings", () => {
     fireEvent.change(within(model).getByRole("textbox"), { target: { value: " gpt-x " } });
     fireEvent.click(within(model).getByRole("button", { name: "Lưu" }));
     await waitFor(() => expect(api.setModel).toHaveBeenCalledWith("careful", "openai::gpt-x"));
-    expect(await within(model).findByText("Đã lưu")).toBeTruthy();
+    expect(await within(model).findByText("Đã lưu, chạy được (1 giây)")).toBeTruthy();
+    expect(api.checkModel).toHaveBeenCalledWith("openai::gpt-x");
+  });
+
+  it("offers the provider's models, and marks a saved one it does not have", async () => {
+    const api = fakeApi({
+      ...settings,
+      careful: "gemini::gemini-old",
+      keys: [{ provider: "gemini", set: true }],
+    });
+    vi.mocked(api.listModels).mockResolvedValue(["gemini-new", "gemini-lite"]);
+    render(<Settings api={api} />);
+    const row = await screen.findByRole("group", { name: "Model" });
+    await within(row).findByRole("option", { name: "gemini-old (không có trong danh sách)" });
+    expect(api.listModels).toHaveBeenCalledWith("gemini");
+    const list = within(row).getByRole("combobox", { name: "Tên model" });
+    fireEvent.change(list, { target: { value: "gemini-lite" } });
+    fireEvent.click(within(row).getByRole("button", { name: "Lưu" }));
+    await waitFor(() => expect(api.setModel).toHaveBeenCalledWith("careful", "gemini::gemini-lite"));
+    await within(row).findByText(/chạy được/);
+    fireEvent.change(list, { target: { value: "" } });
+    expect(within(row).getByRole("textbox", { name: "Tên model" })).toBeTruthy();
+  });
+
+  it("does not ask a provider without a key for its models", async () => {
+    const api = fakeApi({ ...settings, careful: "gemini::x" });
+    render(<Settings api={api} />);
+    await screen.findByRole("group", { name: "Model" });
+    expect(api.listModels).not.toHaveBeenCalled();
+  });
+
+  it("checks a model without saving it, and says why it failed", async () => {
+    const api = fakeApi(settings);
+    vi.mocked(api.checkModel).mockRejectedValueOnce("unknown_model:ollama:qwen3:8b");
+    render(<Settings api={api} />);
+    const row = await screen.findByRole("group", { name: "Model" });
+    fireEvent.click(within(row).getByRole("button", { name: "Kiểm tra" }));
+    expect(await within(row).findByText(/ollama không có model qwen3:8b/)).toBeTruthy();
+    expect(api.setModel).not.toHaveBeenCalled();
   });
 
   it("takes an API key out of the model field and says where it goes", async () => {

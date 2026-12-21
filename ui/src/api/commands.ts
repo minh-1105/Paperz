@@ -129,6 +129,18 @@ export function setModel(mode: TranslationMode, model: string): Promise<void> {
   return invoke("set_model", { mode, model });
 }
 
+/** The names of the models a provider offers with the user's key. Rejects with a code that
+ *  `settingsMessage` words, like `translateSection`. */
+export function listModels(provider: string): Promise<string[]> {
+  return invoke("list_models", { providerName: provider });
+}
+
+/** Asks a model (`provider::model`) for one word; no paper text is sent, no setting changes.
+ *  Rejects like `listModels`. */
+export function checkModel(model: string): Promise<void> {
+  return invoke("check_model", { model });
+}
+
 export function setOllamaUrl(url: string): Promise<void> {
   return invoke("set_ollama_url", { url });
 }

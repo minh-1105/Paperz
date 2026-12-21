@@ -2,13 +2,16 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { AgentConnection, LlmSettings, TexSettings, TranslationMode } from "../api/generated";
 import { AgentSection } from "./AgentSection";
-import { Row, useRowAction } from "./Row";
+import { settingsMessage } from "../settingsErrors";
+import { Row, useRowAction, type RowState } from "./Row";
 import { TexSection } from "./TexSection";
 
 /** What the screen reads and writes; the app passes the Tauri commands. */
 export interface SettingsApi {
   load: () => Promise<LlmSettings>;
   setModel: (mode: TranslationMode, model: string) => Promise<void>;
+  listModels: (provider: string) => Promise<string[]>;
+  checkModel: (model: string) => Promise<void>;
   setOllamaUrl: (url: string) => Promise<void>;
   setKey: (provider: string, key: string) => Promise<void>;
   deleteKey: (provider: string) => Promise<void>;
@@ -30,7 +33,7 @@ const PROVIDER_NAMES: Record<string, string> = {
 const EXAMPLES: Record<string, string> = {
   anthropic: "claude-sonnet-5-5",
   openai: "gpt-4.1-mini",
-  gemini: "gemini-3.6-flash",
+  gemini: "gemini-3.5-flash-lite",
   ollama: "qwen3:8b",
 };
 
@@ -69,6 +72,8 @@ export function Settings({ api, children }: { api: SettingsApi; children?: React
             <p className="hint">{t("settings.modelsHint")}</p>
             <ModelRow
               // Up to 0.1.1 a cheaper model could be chosen alone; it is used until another is.
+              api={api}
+              keySet={(p) => settings.keys.find((k) => k.provider === p)?.set ?? true}
               value={settings.careful ?? settings.draft ?? null}
               onSave={(model) => api.setModel("careful", model).then(reload)}
             />
@@ -100,18 +105,86 @@ export function Settings({ api, children }: { api: SettingsApi; children?: React
   );
 }
 
+/** Shown last in the list of models: type a name instead. */
+const OTHER = "";
+
 function ModelRow({
+  api,
   value,
+  keySet,
   onSave,
 }: {
+  api: Pick<SettingsApi, "listModels" | "checkModel">;
   value: string | null;
+  /** Whether a provider can be asked for its models: its key is set, or it needs none. */
+  keySet: (provider: string) => boolean;
   onSave: (model: string) => Promise<unknown>;
 }) {
   const { t } = useTranslation();
   const [current, name] = value ? splitModel(value) : ["openai", ""];
   const [provider, setProvider] = useState(current);
   const [model, setModel] = useState(name);
-  const [state, busy, run] = useRowAction();
+  const [state, setState] = useState<RowState>(null);
+  const [busy, setBusy] = useState(false);
+  // The provider's own list; without one (no key, no network) the name is typed.
+  const [offered, setOffered] = useState<{ provider: string; models: string[] } | null>(null);
+  const [typing, setTyping] = useState(false);
+  const askable = keySet(provider);
+  useEffect(() => {
+    if (!askable) return;
+    let shown = true;
+    api.listModels(provider).then(
+      (models) => shown && setOffered({ provider, models }),
+      () => {},
+    );
+    return () => {
+      shown = false;
+    };
+    // `api` is a new object every render; the provider and its key say when to ask again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [provider, askable]);
+  const models = askable && offered?.provider === provider ? offered.models : [];
+
+  const id = `${provider}::${model.trim()}`;
+  const fail = (e: unknown, saved: boolean) => {
+    let message = settingsMessage(String(e), t) ?? String(e);
+    if (String(e) === "model_is_key") {
+      setModel("");
+      message = t("settings.modelIsKey");
+    }
+    setState({ kind: "error", message: saved ? t("settings.savedBut", { message }) : message });
+  };
+  const check = async (saved: boolean) => {
+    setState({ kind: "note", message: t(saved ? "settings.savedChecking" : "settings.checking") });
+    const start = Date.now();
+    try {
+      await api.checkModel(id);
+      const seconds = Math.max(1, Math.round((Date.now() - start) / 1000));
+      setState({ kind: "note", message: t(saved ? "settings.savedWorks" : "settings.works", { seconds }) });
+    } catch (e) {
+      fail(e, saved);
+    }
+  };
+  const run = (action: () => Promise<void>) => {
+    setBusy(true);
+    void action().finally(() => setBusy(false));
+  };
+  // A name is only worth saving if it works, so saving tries it at once.
+  const save = async () => {
+    setState(null);
+    try {
+      await onSave(id);
+    } catch (e) {
+      fail(e, false);
+      return;
+    }
+    await check(true);
+  };
+  const edit = (change: () => void) => {
+    setState(null);
+    change();
+  };
+
   return (
     <Row
       legend={t("settings.model")}
@@ -122,7 +195,15 @@ function ModelRow({
         className="tsel"
         aria-label={t("settings.provider")}
         value={provider}
-        onChange={(e) => setProvider(e.target.value)}
+        disabled={busy}
+        onChange={(e) =>
+          edit(() => {
+            setProvider(e.target.value);
+            // A name belongs to one provider.
+            setModel(e.target.value === current ? name : "");
+            setTyping(false);
+          })
+        }
       >
         {PROVIDERS.map((p) => (
           <option key={p} value={p}>
@@ -130,28 +211,60 @@ function ModelRow({
           </option>
         ))}
       </select>
-      <input
-        className="input"
-        aria-label={t("settings.modelName")}
-        placeholder={t("settings.modelPlaceholder", { example: EXAMPLES[provider] })}
-        value={model}
-        onChange={(e) => setModel(e.target.value)}
-      />
+      {models.length > 0 && !typing ? (
+        <select
+          className="tsel model-list"
+          aria-label={t("settings.modelName")}
+          value={model || "?"}
+          disabled={busy}
+          onChange={(e) =>
+            edit(() => {
+              if (e.target.value === OTHER) setTyping(true);
+              else setModel(e.target.value);
+            })
+          }
+        >
+          {!model && (
+            <option value="?" disabled>
+              {t("settings.pickModel")}
+            </option>
+          )}
+          {model && !models.includes(model) && (
+            <option value={model}>{t("settings.notOffered", { model })}</option>
+          )}
+          {models.map((m) => (
+            <option key={m} value={m}>
+              {m}
+            </option>
+          ))}
+          <option value={OTHER}>{t("settings.otherModel")}</option>
+        </select>
+      ) : (
+        <input
+          className="input"
+          aria-label={t("settings.modelName")}
+          placeholder={t("settings.modelPlaceholder", { example: EXAMPLES[provider] })}
+          value={model}
+          disabled={busy}
+          onChange={(e) => edit(() => setModel(e.target.value))}
+        />
+      )}
       <button
         type="button"
         className="btn"
         disabled={busy || model.trim() === ""}
-        onClick={() =>
-          run(() =>
-            onSave(`${provider}::${model.trim()}`).catch((e: unknown) => {
-              if (String(e) !== "model_is_key") throw e;
-              setModel("");
-              throw t("settings.modelIsKey");
-            }),
-          )
-        }
+        onClick={() => run(save)}
       >
         {t("settings.save")}
+      </button>
+      <button
+        type="button"
+        className="btn"
+        title={t("settings.checkHint")}
+        disabled={busy || model.trim() === ""}
+        onClick={() => run(() => check(false))}
+      >
+        {t("settings.check")}
       </button>
     </Row>
   );

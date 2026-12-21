@@ -1,17 +1,32 @@
 import type { TFunction } from "i18next";
 
-/** A missing setting reported by a command that runs a model, which Settings can fix. */
-export function needsSettings(error: string): boolean {
-  return error.startsWith("model_not_set:") || error.startsWith("missing_key:");
+/** The text of each code a command that runs a model may reject with. */
+const MESSAGES: Record<string, string> = {
+  model_not_set: "translate.modelNotSet",
+  missing_key: "translate.missingKey",
+  bad_key: "translate.badKey",
+  unknown_model: "translate.unknownModel",
+  rate_limited: "translate.rateLimited",
+  overloaded: "translate.overloaded",
+  no_answer: "translate.noAnswer",
+  unreachable: "translate.unreachable",
+};
+
+function parts(error: string): [string, string, string] {
+  // A model's name may hold colons itself (`qwen3:8b`).
+  const [code = "", provider = "", ...model] = error.split(":");
+  return [code, provider, model.join(":")];
 }
 
-/** The missing setting in `error` (`model_not_set:<mode>`, `missing_key:<provider>`), in the
- *  user's language; `null` for any other error. */
+/** Whether Settings is the place to fix `error`: a missing key, another model… */
+export function needsSettings(error: string): boolean {
+  return Object.hasOwn(MESSAGES, parts(error)[0]);
+}
+
+/** `error` in the user's language if it is one of the codes (`<code>:<provider>[:<model>]`,
+ *  `model_not_set:<mode>`); `null` for any other error. */
 export function settingsMessage(error: string, t: TFunction): string | null {
-  const [code, value = ""] = error.split(":", 2);
-  if (code === "model_not_set") {
-    return t("translate.modelNotSet");
-  }
-  if (code === "missing_key") return t("translate.missingKey", { provider: value });
-  return null;
+  const [code, provider, model] = parts(error);
+  const key = Object.hasOwn(MESSAGES, code) ? MESSAGES[code] : undefined;
+  return key ? t(key, { provider, model }) : null;
 }

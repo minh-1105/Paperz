@@ -1332,6 +1332,11 @@ select.input {
   height: 30px;
 }
 
+.setting-line .model-list {
+  flex: 1;
+  min-width: 0;
+}
+
 .setting-line .btn {
   min-height: 30px;
 }

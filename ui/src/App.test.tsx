@@ -128,6 +128,8 @@ vi.mock("./api/commands", () => ({
       keys: [{ provider: "openai", set: false }],
     }),
   setModel: vi.fn(),
+  listModels: vi.fn(() => Promise.resolve([])),
+  checkModel: vi.fn(),
   setOllamaUrl: vi.fn(),
   setApiKey: vi.fn(),
   deleteApiKey: vi.fn(),
@@ -370,6 +372,26 @@ describe("App", () => {
       { retranslate: false, overwriteHuman: false },
       expect.any(Function),
     );
+  });
+
+  it("says so when the model keeps a block waiting", async () => {
+    let done: () => void = () => {};
+    vi.mocked(translateSection).mockImplementation(
+      () => new Promise((resolve) => (done = () => resolve([]))),
+    );
+    await openPaper();
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Dịch mục này" }));
+      act(() => void vi.advanceTimersByTime(59_000));
+      expect(screen.queryByText(/chưa trả lời hơn 1 phút/)).toBeNull();
+      act(() => void vi.advanceTimersByTime(2_000));
+      expect(screen.getByText(/chưa trả lời hơn 1 phút/)).toBeTruthy();
+      await act(async () => done());
+      expect(screen.queryByText(/chưa trả lời hơn 1 phút/)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("Stop ends the run as stopped, without an error", async () => {

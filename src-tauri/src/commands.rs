@@ -38,7 +38,7 @@ use paperz_pipeline::tex::compile::CompileError;
 use paperz_pipeline::tex::config::{self as tex_config, TexSettings};
 use paperz_pipeline::tex::synctex::{PdfSpot, SourceSpot, SyncError};
 use paperz_pipeline::tex::{TexInstall, discover};
-use paperz_pipeline::{BlockReport, TranslateEvent, TranslateOptions};
+use paperz_pipeline::{BlockReport, PipelineError, TranslateEvent, TranslateOptions};
 use tauri::State;
 use tauri::ipc::{Channel, Response};
 use tokio::sync::watch;
@@ -257,15 +257,33 @@ pub async fn delete_paper(state: State<'_, AppState>, doc_id: String) -> Result<
     state.library.remove_paper(&doc_id).await.map_err(message)
 }
 
-/// A missing setting, as a code the UI turns into its own text: `model_not_set:<mode>` or
-/// `missing_key:<provider>`. `None` for other errors, which reach the UI as their message.
+/// A model's failure, as a code the UI turns into its own text: `<code>:<provider>`, and for
+/// an unknown model also its name. `None` for the rest, which reach the UI as their message.
+fn llm_error_code(error: &LlmError) -> Option<String> {
+    Some(match error {
+        LlmError::MissingKey { provider } => format!("missing_key:{provider}"),
+        LlmError::Auth { provider } => format!("bad_key:{provider}"),
+        LlmError::UnknownModel { provider, model } => format!("unknown_model:{provider}:{model}"),
+        LlmError::RateLimited { provider } => format!("rate_limited:{provider}"),
+        LlmError::Overloaded { provider, .. } => format!("overloaded:{provider}"),
+        LlmError::NoAnswer { provider } => format!("no_answer:{provider}"),
+        LlmError::Unreachable { provider } => format!("unreachable:{provider}"),
+        _ => return None,
+    })
+}
+
+fn pipeline_error(error: PipelineError) -> String {
+    let code = error.llm().and_then(llm_error_code);
+    code.unwrap_or_else(|| message(error))
+}
+
+/// A missing setting, as a code the UI turns into its own text: `model_not_set:<mode>`, or a
+/// model's failure as [`llm_error_code`] writes it. `None` for other errors, which reach the UI as their message.
 fn config_error_code(error: &ConfigError) -> Option<String> {
     match error {
         ConfigError::ModelNotSet(mode) => Some(format!("model_not_set:{}", mode.as_str())),
         ConfigError::ModelIsKey => Some("model_is_key".to_owned()),
-        ConfigError::Llm(LlmError::MissingKey { provider }) => {
-            Some(format!("missing_key:{provider}"))
-        }
+        ConfigError::Llm(error) => llm_error_code(error),
         _ => None,
     }
 }
@@ -316,7 +334,7 @@ pub async fn translate_section(
                 let _ = on_event.send(event);
             })
             .await
-            .map_err(message)
+            .map_err(pipeline_error)
     })
     .await
 }
@@ -346,6 +364,28 @@ pub async fn set_model(
 ) -> Result<(), String> {
     let model: ModelRef = model.trim().parse().map_err(message)?;
     config::set_model(state.library.store(), mode, &model)
+        .await
+        .map_err(|e| config_error_code(&e).unwrap_or_else(|| message(e)))
+}
+
+/// The names of the models `provider_name` offers with the user's key.
+#[tauri::command]
+pub async fn list_models(
+    state: State<'_, AppState>,
+    provider_name: String,
+) -> Result<Vec<String>, String> {
+    let kind = provider(&provider_name)?;
+    config::list_models(&state.library, &state.keys, kind)
+        .await
+        .map_err(|e| config_error_code(&e).unwrap_or_else(|| message(e)))
+}
+
+/// Asks a model, written `provider::model`, for one word to see that it works. Sends no paper
+/// text and changes no setting.
+#[tauri::command]
+pub async fn check_model(state: State<'_, AppState>, model: String) -> Result<(), String> {
+    let model: ModelRef = model.trim().parse().map_err(message)?;
+    config::check_model(&state.library, &state.keys, &model)
         .await
         .map_err(|e| config_error_code(&e).unwrap_or_else(|| message(e)))
 }
@@ -542,7 +582,7 @@ pub async fn propose_section_terms(
         let _ = on_progress.send((d, t));
     })
     .await
-    .map_err(message)
+    .map_err(pipeline_error)
 }
 
 /// Most hits a search returns; `total` still counts them all.
@@ -1173,6 +1213,14 @@ mod tests {
         assert_eq!(
             config_error_code(&missing).as_deref(),
             Some("missing_key:openai")
+        );
+        let unknown = ConfigError::Llm(LlmError::UnknownModel {
+            provider: ProviderKind::Ollama,
+            model: "qwen3:8b".into(),
+        });
+        assert_eq!(
+            config_error_code(&unknown).as_deref(),
+            Some("unknown_model:ollama:qwen3:8b")
         );
         assert_eq!(config_error_code(&ConfigError::Interrupted), None);
     }

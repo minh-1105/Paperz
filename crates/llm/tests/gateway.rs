@@ -255,7 +255,6 @@ fn keys_and_urls_are_checked_up_front() {
     }
 }
 
-/// Calls a real model with the key from the keychain. Run by hand, e.g.
 #[tokio::test]
 async fn an_overloaded_provider_is_named_as_such() {
     let full = || FakeResponse::new(503, json!({"error": {"status": "UNAVAILABLE"}}));
@@ -271,6 +270,93 @@ async fn an_overloaded_provider_is_named_as_such() {
     assert_eq!(server.requests().len(), 4);
 }
 
+#[tokio::test]
+async fn a_check_asks_once_and_sends_nothing_of_a_paper() {
+    let busy = FakeResponse::new(503, json!({"error": {"status": "UNAVAILABLE"}}));
+    let server = FakeServer::start([busy, FakeResponse::ollama("OK")]).await;
+    let failed = provider(ProviderKind::Gemini, server.url())
+        .check("m")
+        .await;
+    assert!(
+        matches!(failed, Err(LlmError::Overloaded { .. })),
+        "{failed:?}"
+    );
+    assert_eq!(server.requests().len(), 1);
+    let worked = provider(ProviderKind::Ollama, server.url())
+        .check("m")
+        .await;
+    assert_eq!(worked, Ok(()));
+}
+
+#[tokio::test]
+async fn models_are_listed_by_each_provider() {
+    let ids = |names: [&str; 3]| json!({"data": names.map(|n| json!({"id": n}))});
+    let gemini = json!({"models": [
+        {"name": "models/gemini-3.1-flash-lite", "supportedGenerationMethods": ["generateContent"]},
+        {"name": "models/gemini-3.5-flash-lite", "supportedGenerationMethods": ["generateContent"]},
+        {"name": "models/gemini-3.5-flash-tts", "supportedGenerationMethods": ["generateContent"]},
+        {"name": "models/other", "supportedGenerationMethods": ["embedContent"]},
+    ]});
+    let ollama = json!({"models": [{"name": "qwen3:8b"}]});
+    let cases = [
+        (
+            ProviderKind::Anthropic,
+            ids(["a-1", "a-2", "a-2"]),
+            "/models?limit=1000",
+            "x-api-key",
+            vec!["a-2", "a-1"],
+        ),
+        (
+            ProviderKind::OpenAi,
+            ids(["gpt-4.1", "whisper-1", "gpt-6-sol"]),
+            "/models",
+            "authorization",
+            vec!["gpt-6-sol", "gpt-4.1"],
+        ),
+        (
+            ProviderKind::Gemini,
+            gemini,
+            "/models?pageSize=1000",
+            "x-goog-api-key",
+            vec!["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"],
+        ),
+        (
+            ProviderKind::Ollama,
+            ollama,
+            "/api/tags",
+            "",
+            vec!["qwen3:8b"],
+        ),
+    ];
+    for (kind, body, path, key_header, expected) in cases {
+        let server = FakeServer::start([FakeResponse::new(200, body)]).await;
+        let models = provider(kind, server.url()).models().await;
+        assert_eq!(
+            models,
+            Ok(expected.into_iter().map(str::to_owned).collect())
+        );
+        let sent = &server.requests()[0];
+        assert_eq!(sent.path, path);
+        if kind.needs_key() {
+            assert!(sent.header(key_header).is_some_and(|v| v.contains(KEY)));
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_list_of_models_fails_like_a_request() {
+    let bad_key = FakeResponse::new(401, json!({"error": {"message": KEY}}));
+    let server = FakeServer::start([bad_key, FakeResponse::new(200, json!({}))]).await;
+    let openai = provider(ProviderKind::OpenAi, server.url());
+    let provider = "openai".to_owned();
+    assert_eq!(openai.models().await, Err(LlmError::Auth { provider }));
+    assert!(matches!(
+        openai.models().await,
+        Err(LlmError::Request { .. })
+    ));
+}
+
+/// Calls a real model with the key from the keychain. Run by hand, e.g.
 /// `PAPERZ_TEST_MODEL=anthropic::<model> cargo test -p paperz-llm --test gateway -- --ignored`
 #[tokio::test]
 #[ignore = "calls a real LLM"]
@@ -292,4 +378,10 @@ async fn real_model() {
         .unwrap_or_else(|e| panic!("{e}"));
     assert!(!response.text.is_empty());
     assert!(response.usage.input_tokens > 0 && response.usage.output_tokens > 0);
+    provider
+        .check(model.name())
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let models = provider.models().await.unwrap_or_else(|e| panic!("{e}"));
+    assert!(models.iter().any(|m| m == model.name()));
 }
