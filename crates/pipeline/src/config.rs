@@ -40,6 +40,9 @@ fn model_key(mode: TranslationMode) -> &'static str {
 pub enum ConfigError {
     #[error("no model is set for {} translations", .0.as_str())]
     ModelNotSet(TranslationMode),
+    /// Does not show the name: it is a secret.
+    #[error("that looks like an API key, not a model name")]
+    ModelIsKey,
     #[error(transparent)]
     Model(#[from] ModelRefError),
     #[error(transparent)]
@@ -57,7 +60,14 @@ pub enum ConfigError {
 /// The model chosen for `mode`.
 pub async fn model(store: &Store, mode: TranslationMode) -> Result<Option<ModelRef>, ConfigError> {
     let value = settings::get(store, model_key(mode)).await?;
-    Ok(value.map(|v| v.parse()).transpose()?)
+    let model: Option<ModelRef> = value.map(|v| v.parse()).transpose()?;
+    // Saved before names were checked: as good as none, and not to be sent or shown.
+    Ok(model.filter(|m| !looks_like_key(m.name())))
+}
+
+/// Whether a model name is an API key pasted into the wrong field, by the providers' prefixes.
+fn looks_like_key(name: &str) -> bool {
+    ["sk-", "AIza", "AQ."].iter().any(|p| name.starts_with(p)) && name.len() >= 20
 }
 
 /// Chooses the model for `mode`.
@@ -66,6 +76,9 @@ pub async fn set_model(
     mode: TranslationMode,
     model: &ModelRef,
 ) -> Result<(), ConfigError> {
+    if looks_like_key(model.name()) {
+        return Err(ConfigError::ModelIsKey);
+    }
     Ok(settings::set(store, model_key(mode), &model.to_string()).await?)
 }
 

@@ -146,6 +146,31 @@ async fn a_mode_without_a_model_uses_the_other_ones() {
 }
 
 #[tokio::test]
+async fn an_api_key_is_no_model_name() {
+    let (_dir, library) = open().await;
+    let store = library.store();
+    for name in [
+        "gemini::AQ.not-a-real-key-000000",
+        "gemini::AIzaNotARealKey0000000",
+        "openai::sk-not-a-real-key-0000",
+    ] {
+        let error = config::set_model(store, Careful, &model(name)).await;
+        let Err(error @ ConfigError::ModelIsKey) = error else {
+            panic!("{name}: {error:?}");
+        };
+        assert!(!error.to_string().contains("real"), "{error}");
+        // One saved by an earlier version counts as no model.
+        paperz_core::settings::set(store, "llm.model.careful", name)
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+        let kept = config::model(store, Careful)
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(kept, None);
+    }
+}
+
+#[tokio::test]
 async fn only_careful_mode_reviews() {
     const CORRECTED: &str = r#"{"issues": [{"kind": "language", "explanation": "x"}],
         "corrected_translation": "Chào bạn."}"#;

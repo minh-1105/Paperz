@@ -247,6 +247,7 @@ pub async fn delete_paper(state: State<'_, AppState>, doc_id: String) -> Result<
 fn config_error_code(error: &ConfigError) -> Option<String> {
     match error {
         ConfigError::ModelNotSet(mode) => Some(format!("model_not_set:{}", mode.as_str())),
+        ConfigError::ModelIsKey => Some("model_is_key".to_owned()),
         ConfigError::Llm(LlmError::MissingKey { provider }) => {
             Some(format!("missing_key:{provider}"))
         }
@@ -331,7 +332,7 @@ pub async fn set_model(
     let model: ModelRef = model.trim().parse().map_err(message)?;
     config::set_model(state.library.store(), mode, &model)
         .await
-        .map_err(message)
+        .map_err(|e| config_error_code(&e).unwrap_or_else(|| message(e)))
 }
 
 /// Changes the address of the Ollama server.

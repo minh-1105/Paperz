@@ -102,6 +102,18 @@ describe("Settings", () => {
     expect(await within(model).findByText("Đã lưu")).toBeTruthy();
   });
 
+  it("takes an API key out of the model field and says where it goes", async () => {
+    const api = fakeApi(settings);
+    vi.mocked(api.setModel).mockRejectedValueOnce("model_is_key");
+    render(<Settings api={api} />);
+    const model = await screen.findByRole("group", { name: "Model" });
+    const field = within(model).getByRole("textbox") as HTMLInputElement;
+    fireEvent.change(field, { target: { value: "AIzaNotARealKey0000000" } });
+    fireEvent.click(within(model).getByRole("button", { name: "Lưu" }));
+    expect(await within(model).findByText(/không phải tên model/)).toBeTruthy();
+    expect(field.value).toBe("");
+  });
+
   it("stores a key without showing it again", async () => {
     const api = fakeApi(settings);
     render(<Settings api={api} />);

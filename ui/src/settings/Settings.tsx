@@ -26,6 +26,14 @@ const PROVIDER_NAMES: Record<string, string> = {
   ollama: "Ollama",
 };
 
+/** A model name of each provider, shown in the empty field. */
+const EXAMPLES: Record<string, string> = {
+  anthropic: "claude-sonnet-5-5",
+  openai: "gpt-4.1-mini",
+  gemini: "gemini-2.5-flash",
+  ollama: "qwen3:8b",
+};
+
 /** The translation model, the Ollama address and API keys. Opens in the
  *  main area (no modal); Escape closes it (App). Keys go to the OS keychain and are never
  *  shown again: the screen only knows whether one is set. `children` are sections of their
@@ -125,7 +133,7 @@ function ModelRow({
       <input
         className="input"
         aria-label={t("settings.modelName")}
-        placeholder={t("settings.modelPlaceholder")}
+        placeholder={t("settings.modelPlaceholder", { example: EXAMPLES[provider] })}
         value={model}
         onChange={(e) => setModel(e.target.value)}
       />
@@ -133,7 +141,15 @@ function ModelRow({
         type="button"
         className="btn"
         disabled={busy || model.trim() === ""}
-        onClick={() => run(() => onSave(`${provider}::${model.trim()}`))}
+        onClick={() =>
+          run(() =>
+            onSave(`${provider}::${model.trim()}`).catch((e: unknown) => {
+              if (String(e) !== "model_is_key") throw e;
+              setModel("");
+              throw t("settings.modelIsKey");
+            }),
+          )
+        }
       >
         {t("settings.save")}
       </button>
