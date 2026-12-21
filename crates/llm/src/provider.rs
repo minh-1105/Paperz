@@ -82,6 +82,10 @@ pub enum LlmError {
     Request { provider: String, message: String },
     #[error("{provider}: rate limited")]
     RateLimited { provider: String },
+    #[error(
+        "{provider} is overloaded right now ({message}): try again later, or choose another model"
+    )]
+    Overloaded { provider: String, message: String },
     #[error("{provider}: authentication failed")]
     Auth { provider: String },
     #[error("no API key is set for {provider}")]

@@ -212,6 +212,11 @@ impl GenaiProvider {
         });
         let error = if status == StatusCode::TOO_MANY_REQUESTS {
             LlmError::RateLimited { provider }
+        } else if matches!(status.as_u16(), 503 | 529) {
+            LlmError::Overloaded {
+                provider,
+                message: described,
+            }
         } else {
             self.request_error(described)
         };

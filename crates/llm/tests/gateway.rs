@@ -256,6 +256,21 @@ fn keys_and_urls_are_checked_up_front() {
 }
 
 /// Calls a real model with the key from the keychain. Run by hand, e.g.
+#[tokio::test]
+async fn an_overloaded_provider_is_named_as_such() {
+    let full = || FakeResponse::new(503, json!({"error": {"status": "UNAVAILABLE"}}));
+    let responses = vec![full(), full(), full(), full()];
+    let (result, server) = run(ProviderKind::Gemini, "m", responses).await;
+    assert_eq!(
+        result.map(|r| r.text),
+        Err(LlmError::Overloaded {
+            provider: "gemini".to_owned(),
+            message: "HTTP 503 (UNAVAILABLE)".to_owned(),
+        })
+    );
+    assert_eq!(server.requests().len(), 4);
+}
+
 /// `PAPERZ_TEST_MODEL=anthropic::<model> cargo test -p paperz-llm --test gateway -- --ignored`
 #[tokio::test]
 #[ignore = "calls a real LLM"]

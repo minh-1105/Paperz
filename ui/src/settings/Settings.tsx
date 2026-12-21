@@ -30,7 +30,7 @@ const PROVIDER_NAMES: Record<string, string> = {
 const EXAMPLES: Record<string, string> = {
   anthropic: "claude-sonnet-5-5",
   openai: "gpt-4.1-mini",
-  gemini: "gemini-2.5-flash",
+  gemini: "gemini-3.6-flash",
   ollama: "qwen3:8b",
 };
 
