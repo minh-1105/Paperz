@@ -3,10 +3,16 @@
     "empty": "Chưa có paper nào.",
     "progress": "{{done}}/{{total}} đoạn đã dịch",
     "loadFailed": "Không đọc được thư viện: {{message}}",
-    "untitled": "(Không tên)"
+    "untitled": "(Không tên)",
+    "authors_one": "{{first}} và {{count}} người khác",
+    "authors_other": "{{first}} và {{count}} người khác"
   },
   "main": {
-    "pickPaper": "Chọn một paper ở cột trái để đọc."
+    "pickPaper": "Chọn một paper trong Thư viện để đọc.",
+    "welcome": "Thư viện đang trống",
+    "welcomeHint": "Thêm một paper từ arXiv, DOI hoặc file PDF để đọc bản gốc và bản dịch cạnh nhau.",
+    "firstPaper": "Thêm paper đầu tiên",
+    "nonePicked": "Chưa mở paper nào"
   },
   "topbar": {
     "pdf": "PDF",
@@ -52,7 +58,8 @@
       "doKeepHint": "Để chữ gốc trong hình, không dịch nhãn này",
       "doTranslate": "Dịch",
       "doTranslateHint": "Dùng lại bản dịch trước đó của nhãn này"
-    }
+    },
+    "loading": "Đang mở mục này"
   },
   "add": {
     "title": "Thêm paper",
@@ -111,7 +118,8 @@
     "glossary": "Thuật ngữ"
   },
   "contents": {
-    "progress": "{{done}}/{{total}}"
+    "review_one": "{{count}} đoạn cần xem lại",
+    "review_other": "{{count}} đoạn cần xem lại"
   },
   "write": {
     "noProject": "Chưa có dự án LaTeX nào.",
@@ -128,7 +136,9 @@
     "view": "Cách xem tệp",
     "visualOf": "Bản xem trực quan của {{name}}",
     "visualEmpty": "Tệp này chưa có nội dung để xem.",
-    "toLine": "Đến dòng {{line}} trong mã"
+    "toLine": "Đến dòng {{line}} trong mã",
+    "noProjectHint": "Tạo dự án trống, hoặc bắt đầu từ một paper đã dịch.",
+    "firstProject": "Tạo dự án"
   },
   "translate": {
     "mode": "Chế độ dịch",

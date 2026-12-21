@@ -138,7 +138,7 @@ function ModelRow({
       />
       <button
         type="button"
-        className="btn solid"
+        className="btn"
         disabled={busy || model.trim() === ""}
         onClick={() => run(() => onSave(`${provider}::${model.trim()}`))}
       >
@@ -191,7 +191,7 @@ function KeyRow({
       />
       <button
         type="button"
-        className="btn solid"
+        className="btn"
         disabled={busy || key.trim() === ""}
         onClick={() =>
           run(() =>
@@ -226,7 +226,7 @@ function OllamaRow({ value, onSave }: { value: string; onSave: (url: string) => 
       />
       <button
         type="button"
-        className="btn solid"
+        className="btn"
         disabled={busy || url.trim() === ""}
         onClick={() => run(() => onSave(url.trim()))}
       >

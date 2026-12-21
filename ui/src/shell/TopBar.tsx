@@ -1,6 +1,8 @@
 import { useCallback, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Brand } from "../Brand";
+import { SegmentedControl } from "../components/ui/segmented-control-clean";
+import { Tooltip } from "../components/ui/tooltip-clean";
 import { WindowControls, type WindowActions } from "../WindowControls";
 import { Icon } from "./icons";
 import type { Layout, Mode } from "./layout";
@@ -46,29 +48,31 @@ export function TopBar({
   return (
     <header className="topbar" data-tauri-drag-region>
       <Brand />
-      <button
-        type="button"
-        className="ibtn"
-        aria-label={t("shell.togglePanel")}
-        title={t("shell.togglePanel")}
-        aria-pressed={panelOpen}
-        onClick={onTogglePanel}
-      >
-        <Icon name="panel" />
-      </button>
+      <Tooltip content={t("shell.togglePanel")} side="bottom">
+        <button
+          type="button"
+          className="ibtn"
+          aria-label={t("shell.togglePanel")}
+          aria-pressed={panelOpen}
+          onClick={onTogglePanel}
+        >
+          <Icon name="panel" />
+        </button>
+      </Tooltip>
       <span className="topbar-title" data-tauri-drag-region title={title}>
         {title}
       </span>
-      <div className="seg" role="group" aria-label={t("shell.mode")}>
-        <button type="button" aria-pressed={mode === "read"} onClick={() => onMode("read")}>
-          <Icon name="read" />
-          {t("shell.read")}
-        </button>
-        <button type="button" aria-pressed={mode === "write"} onClick={() => onMode("write")}>
-          <Icon name="write" />
-          {t("shell.write")}
-        </button>
-      </div>
+      <SegmentedControl<Mode>
+        className="topbar-mode"
+        variant="tray"
+        aria-label={t("shell.mode")}
+        value={mode}
+        onChange={onMode}
+        options={[
+          { value: "read", label: t("shell.read"), icon: <Icon name="read" /> },
+          { value: "write", label: t("shell.write"), icon: <Icon name="write" /> },
+        ]}
+      />
       <span className="grow" data-tauri-drag-region />
       {tag}
       {actions}
@@ -76,12 +80,13 @@ export function TopBar({
         <button
           type="button"
           className="tbtn"
+          title={t("shell.layout")}
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           onClick={() => setMenuOpen((open) => !open)}
         >
           <Icon name="layout" />
-          {t("shell.layout")}
+          <span className="tbtn-label">{t("shell.layout")}</span>
           <Icon name="chevron" size={12} />
         </button>
         {menuOpen && (

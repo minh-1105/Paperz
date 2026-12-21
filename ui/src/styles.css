@@ -1,16 +1,66 @@
 /* Black and white only (docs/superpowers/specs/2026-12-15-ui-design.md). Status is shown by
-   shape (outline style, marks), never by colour. */
+   shape (outline style, marks), never by colour.
+
+   Ink is spent on the paper, on status and on one main action per screen. The chrome around
+   them (bars, panels) sits on a light grey ground with hairlines and stays quiet. */
 :root {
-  --ink: #000;
+  --ink: #111;
   --paper: #fff;
-  --muted: #666;
+  --chrome: #f7f7f7;
+  /* Secondary text, readable on paper and on chrome. */
+  --muted: #5c5c5c;
+  --wash: rgba(0, 0, 0, 0.05);
+  --wash-strong: rgba(0, 0, 0, 0.1);
+  /* Lines, lightest first: structure, buttons, fields (at least 3:1), status. */
+  --hair: 1px solid #e2e2e2;
+  --edge: 1px solid #cfcfcf;
+  --field: 1px solid #8a8a8a;
   --rule: 1px solid var(--ink);
+  --radius: 6px;
+  --radius-lg: 10px;
   --sans: "Inter", system-ui, sans-serif;
   --serif: "Noto Serif", Georgia, serif;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
   color: var(--ink);
   background: var(--paper);
+  accent-color: var(--ink);
   font-family: var(--sans);
-  font-size: 14px;
+  font-size: 13px;
+  line-height: 1.45;
+  scrollbar-width: thin;
+  scrollbar-color: #bdbdbd transparent;
+
+  /* affectUI design tokens (src/components/ui). */
+  --aui-font: var(--sans);
+  --aui-radius: 7px;
+  --aui-radius-sm: 4px;
+  --aui-radius-lg: var(--radius-lg);
+  --aui-ink: var(--ink);
+  --aui-muted: var(--muted);
+  --aui-surface: var(--paper);
+  --aui-subtle: rgba(0, 0, 0, 0.07);
+  --aui-border: #e2e2e2;
+  --aui-primary: var(--ink);
+  --aui-on-primary: var(--paper);
+  --aui-focus: var(--ink);
+  --aui-ease: var(--ease);
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --ink: #000;
+    --chrome: #fff;
+    --muted: #333;
+    --hair: 1px solid #767676;
+    --edge: 1px solid #000;
+    --field: 1px solid #000;
+  }
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
 * {
@@ -42,10 +92,11 @@ button {
 .topbar {
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 44px;
-  padding: 0 16px;
-  border-bottom: var(--rule);
+  gap: 8px;
+  height: 46px;
+  padding: 0 14px;
+  background: var(--chrome);
+  border-bottom: var(--hair);
   flex: none;
 }
 
@@ -56,9 +107,7 @@ button {
   align-items: center;
   gap: 7px;
   flex: none;
-  padding-right: 14px;
-  border-right: var(--rule);
-  height: 20px;
+  padding: 0 6px 0 2px;
 }
 
 .brand-mark {
@@ -78,10 +127,16 @@ button {
 .topbar-title {
   flex: 0 1 auto;
   min-width: 0;
+  padding: 0 8px 0 2px;
   font-weight: 600;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* The mode switch keeps its size; the title gives way first. */
+.topbar-mode {
+  flex: none;
 }
 
 .workspace {
@@ -97,24 +152,123 @@ button {
 }
 
 .side-item {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   width: 100%;
+  min-height: 28px;
   text-align: left;
-  padding: 5px 6px;
-  border-radius: 3px;
+  padding: 5px 8px;
+  border-radius: var(--radius);
+}
+
+.side-item:hover {
+  background: var(--wash);
+}
+
+.side-item.on {
+  background: var(--wash-strong);
+  font-weight: 600;
+}
+
+.side-name {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.side-item:hover {
-  text-decoration: underline;
+.side-item.paper {
+  align-items: flex-start;
+  padding: 7px 8px;
 }
 
-.side-item.on {
+.side-item.paper .pmark {
+  margin-top: 3px;
+}
+
+.paper-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.paper-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  line-height: 1.4;
+}
+
+.paper-meta {
+  display: block;
+  margin-top: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+/* Progress by shape: an empty ring, a growing slice, a full disc with a check. */
+.pmark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  padding: 1.5px;
+  border: 1.5px solid var(--ink);
+  border-radius: 50%;
+  background: conic-gradient(var(--ink) var(--share, 0%), transparent 0) content-box;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.pmark.empty {
+  border-color: #8a8a8a;
+}
+
+.pmark.full {
+  padding: 0;
   background: var(--ink);
   color: var(--paper);
-  text-decoration: none;
+}
+
+.pmark.none {
+  visibility: hidden;
+}
+
+.review-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1px dashed var(--ink);
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.meter {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--wash-strong);
+  overflow: hidden;
+}
+
+.meter > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ink);
+  transition: width 0.3s var(--ease);
 }
 
 .side-tools {
@@ -125,13 +279,16 @@ button {
 }
 
 .side-tools .tbtn[aria-pressed="true"] {
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--wash-strong);
 }
 
 .side-progress {
-  font-size: 11.5px;
-  margin: 2px 6px 8px;
+  display: grid;
+  gap: 6px;
+  margin: 2px 8px 12px;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .reader {
@@ -144,35 +301,40 @@ button {
   color: var(--muted);
 }
 
+.side-body > .muted {
+  margin: 4px 8px 12px;
+}
+
 .center {
   text-align: center;
   margin-top: 30vh;
 }
 
 .btn {
-  border: var(--rule);
-  border-radius: 4px;
-  padding: 3px 10px;
-  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 28px;
+  border: var(--edge);
+  border-radius: var(--radius);
+  background: var(--paper);
+  padding: 0 12px;
+  white-space: nowrap;
 }
 
 .btn:hover {
-  background: var(--ink);
-  color: var(--paper);
-}
-
-.done-mark {
-  font-size: 11px;
+  background: #f0f0f0;
 }
 
 /* Reader: one grid row per block, original and translation side by side. */
 .sheet {
   max-width: 1400px;
   margin: 0 auto;
-  padding: 0 24px 40vh;
+  padding: 0 20px 40vh;
   font-family: var(--serif);
-  font-size: 15px;
-  line-height: 1.65;
+  font-size: 16px;
+  line-height: 1.7;
 }
 
 .row {
@@ -194,32 +356,32 @@ button {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 13.5px;
+  left: calc(50% - 0.5px);
   border-left: var(--hair);
 }
 
 .row.labels .mid.resize {
   width: auto;
-  margin: -14px 0 -6px;
+  margin: -10px 0 -8px;
   display: grid;
   place-items: center;
 }
 
 .row.labels .mid.resize::before {
-  left: 13.5px;
+  left: calc(50% - 0.5px);
 }
 
 .row.labels .mid.resize:hover::before,
 .row.labels .mid.resize:focus-visible::before {
-  left: 12.5px;
+  left: calc(50% - 1.5px);
 }
 
 .mid .swap {
   position: relative;
   z-index: 1;
-  width: 22px;
-  height: 22px;
-  border: var(--rule);
+  width: 26px;
+  height: 26px;
+  border: var(--edge);
   border-radius: 50%;
   background: var(--paper);
   color: var(--ink);
@@ -228,8 +390,7 @@ button {
 }
 
 .mid .swap:hover {
-  background: var(--ink);
-  color: var(--paper);
+  background: #f0f0f0;
 }
 
 .cell.hidden {
@@ -243,44 +404,55 @@ button {
 .row.labels {
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: 2;
   background: var(--paper);
-  border-bottom: var(--rule);
-  padding-top: 14px;
-  padding-bottom: 6px;
-  margin-bottom: 10px;
+  border-bottom: var(--hair);
+  padding-top: 10px;
+  padding-bottom: 8px;
+  margin-bottom: 14px;
   font-family: var(--sans);
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
   color: var(--muted);
 }
 
 .row.labels .count {
   float: right;
-  text-transform: none;
-  letter-spacing: 0;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
 
 .cell {
   min-width: 0;
-  padding: 2px 8px;
-  margin: 2px -8px;
+  padding: 2px 10px;
+  margin: 2px -10px;
   border: 1.5px solid transparent;
-  border-radius: 3px;
+  border-radius: var(--radius);
   cursor: pointer;
 }
 
 .row:hover .cell {
-  border-color: #ddd;
+  background: #f8f8f8;
 }
 
 .row.on .cell {
+  background: #f8f8f8;
   border-color: var(--ink);
 }
 
+/* A translation that needs a look: the whole cell gets the dashed outline. */
+.cell:has(> .translated.needs-review) {
+  border: 1.5px dashed var(--ink);
+}
+
+.cell > .translated.needs-review {
+  outline: none;
+}
+
 .cell h2 {
-  font-size: 20px;
+  font-size: 21px;
+  line-height: 1.35;
   margin: 18px 0 8px;
 }
 
@@ -293,13 +465,13 @@ button {
 }
 
 .cell figcaption {
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 .figure-box {
   border: 1px dashed var(--ink);
   font-family: var(--sans);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   padding: 18px;
   text-align: center;
@@ -313,7 +485,7 @@ button {
 }
 
 .figure-name {
-  font-family: ui-monospace, Consolas, monospace;
+  font-family: var(--mono);
   overflow-wrap: anywhere;
 }
 
@@ -331,8 +503,8 @@ button {
 }
 
 .code {
-  font-family: ui-monospace, Consolas, monospace;
-  font-size: 12.5px;
+  font-family: var(--mono);
+  font-size: 13px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   border-left: 2px solid var(--ink);
@@ -359,8 +531,7 @@ button {
 .untranslated {
   color: var(--muted);
   font-family: var(--sans);
-  font-size: 12px;
-  font-style: italic;
+  font-size: 13px;
 }
 
 .translated {
@@ -374,11 +545,11 @@ button {
 
 .mark {
   position: absolute;
-  left: -20px;
+  left: -19px;
   top: 4px;
   font-family: var(--sans);
   font-weight: 600;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .mark.dot {
@@ -386,22 +557,22 @@ button {
   height: 6px;
   border-radius: 50%;
   background: var(--ink);
-  top: 12px;
-  left: -14px;
+  top: 13px;
+  left: -20px;
 }
 
 .translated.needs-review .mark.dot {
-  left: -28px;
+  top: 30px;
 }
 
 .checks {
-  margin: 6px 0 0;
-  padding: 4px 0 0 10px;
-  border-left: 1.5px dotted var(--ink);
+  margin: 6px 0 4px;
+  padding: 0;
   list-style: none;
   color: var(--muted);
   font-family: var(--sans);
-  font-size: 12px;
+  font-size: 13px;
+  line-height: 1.6;
 }
 
 .checks li::before {
@@ -415,14 +586,14 @@ button {
 .flabels {
   margin-top: 8px;
   padding-top: 6px;
-  border-top: 1px solid var(--ink);
+  border-top: var(--hair);
   font-family: var(--sans);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .flabels h4 {
   margin: 0 0 4px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--muted);
 }
@@ -436,13 +607,14 @@ button {
 .flabels > ul > li {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 8px;
-  padding: 4px;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 5px 4px;
+  line-height: 1.45;
 }
 
 .flabels > ul > li + li {
-  border-top: 1px dotted var(--ink);
+  border-top: var(--hair);
 }
 
 .flabels > ul > li.on {
@@ -500,39 +672,43 @@ button {
 
 .btn.solid {
   background: var(--ink);
+  border-color: var(--ink);
   color: var(--paper);
+  font-weight: 600;
 }
 
 .btn.solid:hover {
-  background: var(--paper);
-  color: var(--ink);
+  background: #333;
 }
 
 .btn:disabled {
-  opacity: 0.4;
+  border-color: transparent;
+  background: rgba(0, 0, 0, 0.05);
+  color: #767676;
   cursor: default;
   pointer-events: none;
 }
 
 .tag {
   border: var(--rule);
-  border-radius: 3px;
+  border-radius: 4px;
   padding: 0 6px;
   font-size: 11px;
-  letter-spacing: 0.06em;
+  font-weight: 600;
 }
 
 /* Forms (Add paper, Settings). */
 .panel {
-  max-width: 620px;
+  max-width: 640px;
   margin: 0 auto;
-  padding: 40px 24px;
+  padding: 44px 24px 80px;
 }
 
 .panel h1 {
   font-family: var(--serif);
   font-size: 24px;
-  margin: 0 0 28px;
+  line-height: 1.3;
+  margin: 0 0 24px;
 }
 
 .panel section {
@@ -541,11 +717,10 @@ button {
 
 .field-label {
   display: block;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--muted);
-  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  margin-bottom: 6px;
 }
 
 .field-row {
@@ -555,29 +730,64 @@ button {
 
 .input {
   flex: 1;
+  min-width: 0;
+  min-height: 30px;
   font: inherit;
-  border: var(--rule);
-  border-radius: 4px;
-  padding: 6px 10px;
+  border: var(--field);
+  border-radius: var(--radius);
+  padding: 5px 10px;
   background: var(--paper);
   color: var(--ink);
 }
 
-.input:focus {
+::placeholder {
+  color: #757575;
+  opacity: 1;
+}
+
+/* Text fields show the ring on the field itself, however they got the focus. */
+.input:focus,
+.search:focus,
+.file-input:focus,
+.term-form input:not([type="checkbox"]):focus {
   outline: 2px solid var(--ink);
-  outline-offset: 1px;
+  outline-offset: -1px;
+}
+
+/* Native selects, with the app's own chevron. */
+.tsel,
+select.input {
+  appearance: none;
+  background: var(--paper)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23111' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+    no-repeat right 9px center;
+  text-overflow: ellipsis;
+}
+
+select.input {
+  padding-right: 28px;
 }
 
 .hint {
   color: var(--muted);
-  font-size: 12.5px;
-  margin: 8px 0 0;
+  margin: 6px 0 0;
+  max-width: 68ch;
+  line-height: 1.5;
 }
 
 .status {
-  border-top: var(--rule);
-  padding-top: 16px;
+  padding-top: 4px;
   min-height: 40px;
+}
+
+.panel .hint + .field-label {
+  margin-top: 20px;
+}
+
+.working {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .error {
@@ -602,13 +812,13 @@ button {
   display: flex;
   gap: 8px;
   margin-left: 8px;
-  padding-left: 14px;
-  border-left: var(--rule);
+  padding-left: 6px;
   height: 20px;
   align-items: center;
 }
 
 .window-controls .light {
+  position: relative;
   width: 13px;
   height: 13px;
   border: 1px solid var(--ink);
@@ -618,6 +828,12 @@ button {
   justify-content: center;
   font-size: 11px;
   line-height: 1;
+}
+
+.window-controls .light::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
 }
 
 .window-controls .light span {
@@ -635,11 +851,6 @@ button {
 
 /* Workspace shell: top bar controls, layout menu, rail, side panel
    (docs/superpowers/specs/2026-12-15-workspace-and-latex-design.md §5.1). */
-:root {
-  --wash: #f2f2f2;
-  --hair: 1px solid #d0d0d0;
-}
-
 .icon {
   flex: none;
   fill: none;
@@ -654,9 +865,9 @@ button {
 }
 
 .ibtn {
-  width: 26px;
-  height: 26px;
-  border-radius: 5px;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius);
   display: grid;
   place-items: center;
   flex: none;
@@ -672,41 +883,15 @@ button {
   gap: 6px;
   height: 28px;
   padding: 0 10px;
-  border: var(--rule);
-  border-radius: 6px;
-  font-size: 12.5px;
+  border: var(--edge);
+  border-radius: var(--radius);
+  background: var(--paper);
   white-space: nowrap;
 }
 
 .tbtn:hover,
 .tbtn[aria-expanded="true"] {
-  background: var(--wash);
-}
-
-.seg {
-  display: inline-flex;
-  flex: none;
-  border: var(--rule);
-  border-radius: 6px;
-  overflow: hidden;
-  height: 28px;
-}
-
-.seg button {
-  padding: 0 12px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12.5px;
-}
-
-.seg button + button {
-  border-left: var(--rule);
-}
-
-.seg button[aria-pressed="true"] {
-  background: var(--ink);
-  color: var(--paper);
+  background: #f0f0f0;
 }
 
 .menu-wrap {
@@ -720,10 +905,18 @@ button {
   z-index: 20;
   min-width: 220px;
   background: var(--paper);
-  border: var(--rule);
-  border-radius: 8px;
+  border: var(--edge);
+  border-radius: var(--radius-lg);
   padding: 6px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.22);
+  animation: menu-in 0.14s var(--ease);
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
 }
 
 .menu button {
@@ -770,7 +963,7 @@ button {
 }
 
 .menu-cap {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   padding: 4px 8px;
 }
@@ -778,7 +971,8 @@ button {
 .rail {
   width: 48px;
   flex: none;
-  border-right: var(--rule);
+  background: var(--chrome);
+  border-right: var(--hair);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -790,17 +984,19 @@ button {
   width: 34px;
   height: 34px;
   border-radius: 7px;
+  color: var(--muted);
   display: grid;
   place-items: center;
 }
 
 .rail button:hover {
   background: var(--wash);
+  color: var(--ink);
 }
 
 .rail button[aria-pressed="true"] {
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--wash-strong);
+  color: var(--ink);
 }
 
 .side {
@@ -808,17 +1004,16 @@ button {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  background: var(--chrome);
 }
 
 .side-head {
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 38px;
-  padding: 0 8px 0 14px;
-  border-bottom: var(--hair);
+  height: 42px;
+  padding: 0 10px 0 16px;
   font-weight: 600;
-  font-size: 12.5px;
   flex: none;
 }
 
@@ -831,7 +1026,7 @@ button {
 .side-body {
   flex: 1;
   overflow: auto;
-  padding: 8px;
+  padding: 2px 8px 16px;
 }
 
 /* A drag handle: a thin rule with a wider grab area. */
@@ -851,12 +1046,12 @@ button {
   top: 0;
   bottom: 0;
   left: 3px;
-  border-left: var(--rule);
+  border-left: var(--hair);
 }
 
 .resize:hover::before,
 .resize:focus-visible::before {
-  border-left-width: 3px;
+  border-left: 3px solid var(--ink);
   left: 2px;
 }
 
@@ -875,35 +1070,37 @@ button {
 
 .tsel {
   height: 28px;
-  padding: 0 8px;
-  border: var(--rule);
-  border-radius: 6px;
-  background: var(--paper);
+  padding: 0 28px 0 10px;
+  border: var(--edge);
+  border-radius: var(--radius);
   color: var(--ink);
   font: inherit;
-  font-size: 12.5px;
 }
 
 .tbtn.solid {
   background: var(--ink);
+  border-color: var(--ink);
   color: var(--paper);
+  font-weight: 600;
 }
 
 .tbtn.solid:hover {
-  background: #222;
+  background: #333;
 }
 
 .tbtn:disabled {
-  opacity: 0.45;
+  border-color: transparent;
+  background: rgba(0, 0, 0, 0.05);
+  color: #767676;
   cursor: default;
 }
 
 .row.labels .progress {
   display: block;
-  height: 3px;
+  height: 4px;
   margin-top: 5px;
-  border: 1px solid var(--ink);
   border-radius: 2px;
+  background: var(--wash-strong);
   overflow: hidden;
 }
 
@@ -917,8 +1114,6 @@ button {
 .row.labels .failed-note {
   display: block;
   margin-top: 4px;
-  text-transform: none;
-  letter-spacing: 0;
   color: var(--ink);
 }
 
@@ -929,15 +1124,17 @@ button {
 .notice {
   max-width: 760px;
   margin: 14px auto 0;
-  padding: 8px 12px;
+  padding: 10px 14px;
   border: var(--rule);
-  border-radius: 4px;
-  font-size: 13px;
+  border-radius: 8px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .row.labels .progress span {
+  .row.labels .progress span,
+  .meter > span,
+  .menu {
     transition: none;
+    animation: none;
   }
 }
 
@@ -954,12 +1151,12 @@ button {
 .split-btn > .tbtn.more {
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
-  border-left: 1px solid var(--paper);
+  border-left: 1px solid rgba(255, 255, 255, 0.35);
   padding: 0 7px;
 }
 
 .split-btn > .tbtn.more:not(.solid) {
-  border-left: var(--rule);
+  border-left: 0;
 }
 
 .stop-mark {
@@ -971,11 +1168,11 @@ button {
 
 .tbtn.ghost {
   border-color: transparent;
+  background: none;
 }
 
 .tbtn.ghost:hover {
-  border-color: var(--ink);
-  background: none;
+  background: var(--wash);
 }
 
 .notice.confirm p {
@@ -1002,12 +1199,27 @@ button {
 
 /* Settings: one bordered-less group per model, key or address; result under the row. */
 .settings h2.field-label {
-  font-weight: 400;
+  font-size: 15px;
+  margin: 0;
+}
+
+.settings section {
+  margin: 0;
+  padding: 22px 0 8px;
+  border-top: var(--hair);
+}
+
+.settings section > .hint {
+  margin: 4px 0 16px;
+}
+
+.setting-row .hint {
+  margin: 0 0 8px;
 }
 
 .setting-row {
   border: 0;
-  margin: 0 0 14px;
+  margin: 0 0 16px;
   padding: 0;
   min-width: 0;
 }
@@ -1026,15 +1238,18 @@ button {
 }
 
 .setting-line .tsel {
-  height: auto;
-  align-self: stretch;
+  height: 30px;
+}
+
+.setting-line .btn {
+  min-height: 30px;
 }
 
 .setting-status {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: 13px;
   white-space: nowrap;
   min-width: 64px;
 }
@@ -1053,7 +1268,7 @@ button {
 
 .setting-error {
   margin: 6px 0 0;
-  font-size: 12.5px;
+  font-size: 13px;
   padding-left: 10px;
   border-left: 3px solid var(--ink);
 }
@@ -1067,7 +1282,8 @@ button {
   min-height: 2.6em;
   padding: 6px 8px;
   border: 1.5px solid var(--ink);
-  border-radius: 4px;
+  border-radius: var(--radius);
+  background: var(--paper);
   font-family: var(--serif);
   line-height: 1.6;
   white-space: pre-wrap;
@@ -1085,9 +1301,10 @@ button {
 /* A placeholder: a thin box, removed whole, never edited inside. */
 .atom {
   display: inline-block;
-  padding: 0 2px;
-  border: 1px solid var(--ink);
-  border-radius: 3px;
+  padding: 0 3px;
+  border: var(--edge);
+  border-radius: 4px;
+  background: var(--chrome);
   line-height: 1.3;
   cursor: default;
   user-select: none;
@@ -1105,7 +1322,7 @@ button {
   align-items: center;
   gap: 6px;
   margin-top: 6px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .tray-label,
@@ -1129,7 +1346,7 @@ button {
   padding: 6px 8px 6px 22px;
   border: 1px dashed var(--ink);
   border-radius: 4px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 /* Notices and questions under a block, inside its cell. */
@@ -1138,38 +1355,39 @@ button {
   margin: 6px 0 0;
 }
 
-/* Rail count badge: white disc, black outline, number (prototype). */
+/* Rail count badge: an ink disc with the number. */
 .rail button {
   position: relative;
 }
 
 .rail .badge {
   position: absolute;
-  top: 3px;
-  right: 3px;
-  min-width: 14px;
-  height: 14px;
-  padding: 0 3px;
-  border-radius: 7px;
-  background: var(--paper);
-  color: var(--ink);
-  border: var(--rule);
-  font-size: 9.5px;
-  line-height: 12px;
+  top: 1px;
+  right: 1px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: 0 0 0 1.5px var(--chrome);
+  font-size: 10px;
+  line-height: 15px;
   font-weight: 600;
+  text-align: center;
 }
 
 /* Set-aside panel. */
 .intro {
-  margin: 0 0 8px;
-  font-size: 12.5px;
+  margin: 0 8px 12px;
 }
 
 .aside-item {
-  border: 1px solid var(--ink);
-  border-radius: 6px;
-  padding: 8px 10px;
-  margin-bottom: 6px;
+  border: var(--edge);
+  border-radius: 8px;
+  background: var(--paper);
+  padding: 10px 12px;
+  margin-bottom: 8px;
 }
 
 .aside-item .v {
@@ -1178,7 +1396,7 @@ button {
 }
 
 .aside-item .ctx {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
   margin-top: 3px;
 }
@@ -1192,16 +1410,18 @@ button {
 .mini {
   height: 24px;
   padding: 0 8px;
-  border: var(--rule);
+  border: var(--edge);
   border-radius: 5px;
+  background: var(--paper);
   font-size: 12px;
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  white-space: nowrap;
 }
 
 .mini:hover {
-  background: var(--wash);
+  background: #f0f0f0;
 }
 
 /* Picking a block for a set-aside translation: rows read as targets. */
@@ -1214,10 +1434,10 @@ button {
   outline-offset: -1px;
 }
 
-/* Glossary panel (prototype `gl-item`): pending terms have the full outline; rejected ones are
-   struck through and faded, so status reads by shape. */
+/* Glossary panel: terms waiting for you have the full outline, approved ones none, rejected
+   ones are struck through, so status reads by shape. */
 .side-meta {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 400;
   color: var(--muted);
 }
@@ -1225,16 +1445,17 @@ button {
 .term-form {
   display: grid;
   gap: 6px;
-  margin-bottom: 10px;
+  margin: 0 0 14px;
 }
 
 .term-form input:not([type="checkbox"]) {
   height: 28px;
-  border: var(--rule);
-  border-radius: 5px;
+  border: var(--field);
+  border-radius: var(--radius);
+  background: var(--paper);
   padding: 0 8px;
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   min-width: 0;
 }
 
@@ -1259,36 +1480,41 @@ button {
 
 .mini.solid {
   background: var(--ink);
+  border-color: var(--ink);
   color: var(--paper);
+  font-weight: 600;
+}
+
+.mini.solid:hover {
+  background: #333;
 }
 
 .mini:disabled {
-  opacity: 0.45;
+  border-color: transparent;
+  background: rgba(0, 0, 0, 0.05);
+  color: #767676;
   cursor: default;
 }
 
 .term-item {
-  border: 1px dashed var(--ink);
-  border-radius: 6px;
-  padding: 8px 10px;
-  margin-bottom: 6px;
-  font-size: 13px;
+  border-bottom: var(--hair);
+  padding: 8px;
 }
 
 .term-item.pending {
-  border-style: solid;
+  border: var(--rule);
+  border-radius: 8px;
+  background: var(--paper);
+  padding: 10px 12px;
+  margin-bottom: 8px;
 }
 
 .term-item .t {
   font-weight: 600;
 }
 
-.term-item .v {
-  font-family: var(--serif);
-}
-
 .term-item .ctx {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
   margin-top: 3px;
 }
@@ -1306,7 +1532,7 @@ button {
 
 .term-item.rejected > div:first-child {
   text-decoration: line-through;
-  opacity: 0.55;
+  color: var(--muted);
 }
 
 .term-error {
@@ -1322,7 +1548,7 @@ button {
 }
 
 .propose {
-  margin-top: 8px;
+  margin: 14px 0 10px;
 }
 
 .propose .muted {
@@ -1334,17 +1560,26 @@ button {
 .search {
   width: 100%;
   height: 30px;
-  border: var(--rule);
-  border-radius: 6px;
+  border: var(--field);
+  border-radius: var(--radius);
+  background: var(--paper);
   padding: 0 10px;
   font: inherit;
   font-size: 13px;
 }
 
 .sub-label {
-  font-size: 11px;
+  font-size: 12px;
+  font-weight: 600;
   color: var(--muted);
-  margin: 12px 2px 6px;
+  margin: 14px 8px 6px;
+}
+
+.sub-label.with-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-right: 2px;
 }
 
 .hit {
@@ -1353,7 +1588,7 @@ button {
   text-align: left;
   padding: 8px;
   border-radius: 5px;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.45;
 }
 
@@ -1364,7 +1599,7 @@ button {
 
 .hit .p {
   display: block;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   margin-bottom: 2px;
 }
@@ -1384,7 +1619,7 @@ button {
 
 .tex-dir {
   margin: 2px 0 6px;
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-family: var(--mono);
   font-size: 12px;
   color: var(--muted);
   user-select: text;
@@ -1398,7 +1633,7 @@ button {
   gap: 4px 14px;
   padding: 0;
   margin: 0 0 8px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .tex-programs li {
@@ -1408,6 +1643,7 @@ button {
 }
 
 .tex-programs .mark {
+  position: static;
   display: inline-grid;
   place-items: center;
   width: 16px;
@@ -1432,11 +1668,12 @@ button {
 /* Settings: text to copy into another program. */
 .snippet {
   margin: 0 0 8px;
-  padding: 8px 10px;
-  border: var(--rule);
-  border-radius: 4px;
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--chrome);
+  font-family: var(--mono);
   font-size: 12px;
+  line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;
@@ -1447,7 +1684,7 @@ button {
   padding: 6px 8px;
   border: 1px dashed var(--ink);
   border-radius: 4px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .input.narrow {
@@ -1483,13 +1720,26 @@ button {
   visibility: hidden;
 }
 
-.pane-divider {
-  border-left: var(--hair);
-  border-right: var(--hair);
+.pane-divider.resize {
+  width: auto;
+  margin: 0;
+  cursor: col-resize;
 }
 
-.pane-divider.resize {
-  cursor: col-resize;
+.pane-divider::before,
+.pane-divider.resize::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(50% - 0.5px);
+  border-left: var(--hair);
+}
+
+.pane-divider.resize:hover::before,
+.pane-divider.resize:focus-visible::before {
+  left: calc(50% - 1.5px);
+  border-left: 3px solid var(--ink);
 }
 
 .editor-pane {
@@ -1519,7 +1769,7 @@ button {
 }
 
 .latex-editor .cm-scroller {
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-family: var(--mono);
   line-height: 1.55;
 }
 
@@ -1583,9 +1833,10 @@ button {
   display: flex;
   align-items: center;
   gap: 5px;
-  padding: 4px 4px;
+  min-height: 28px;
+  padding: 4px;
   border-radius: 5px;
-  font-size: 12.5px;
+  font-size: 13px;
   text-align: left;
 }
 
@@ -1596,8 +1847,8 @@ button {
 }
 
 .tree-item[aria-pressed="true"] {
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--wash-strong);
+  font-weight: 600;
 }
 
 .tree-item .chev {
@@ -1629,8 +1880,8 @@ button {
 }
 
 .tree-acts .ibtn {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
 }
 
 .tree.outline .tree-item {
@@ -1639,12 +1890,12 @@ button {
 
 .file-input {
   width: 100%;
-  height: 26px;
-  border: var(--rule);
-  border-radius: 5px;
+  height: 28px;
+  border: var(--field);
+  border-radius: var(--radius);
   padding: 0 6px;
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .file-error {
@@ -1657,7 +1908,7 @@ button {
 
 .file-target {
   margin-left: auto;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   overflow: hidden;
   white-space: nowrap;
@@ -1682,7 +1933,8 @@ button {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 8px;
+  min-height: 42px;
+  padding: 6px 10px;
   border-bottom: var(--hair);
   flex-wrap: wrap;
 }
@@ -1693,14 +1945,11 @@ button {
 
 .pane-tools .input.narrow {
   flex: none;
-  padding: 2px 6px;
-  height: 26px;
-}
-
-.compile-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+  width: auto;
+  min-height: 28px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+  border: var(--edge);
 }
 
 .compile-btn[aria-busy="true"] {
@@ -1711,7 +1960,6 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 12px;
 }
 
 .pane-note {
@@ -1729,27 +1977,20 @@ button {
 
 .compile-status {
   margin: 6px 8px 0;
-  font-size: 12.5px;
+  font-size: 13px;
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
-/* Shape, not colour: running = dashed ring, success = filled disc,
+/* Shape, not colour: running = a turning arc (Spinner), success = filled disc,
    failed = filled square, timed out = outline square. */
-.spinner,
 .compile-mark {
   flex: none;
   display: inline-block;
   width: 10px;
   height: 10px;
   border: 1.5px solid var(--ink);
-}
-
-.spinner {
-  border-radius: 50%;
-  border-style: dashed;
-  animation: spin 1.2s linear infinite;
 }
 
 .compile-mark.success {
@@ -1759,18 +2000,6 @@ button {
 
 .compile-mark.failed {
   background: var(--ink);
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .spinner {
-    animation: none;
-  }
 }
 
 .pdf-body {
@@ -1835,9 +2064,10 @@ button {
   flex: none;
   max-height: 38%;
   overflow: auto;
-  border-top: var(--rule);
-  padding: 6px 8px;
-  font-size: 12.5px;
+  border-top: var(--hair);
+  background: var(--chrome);
+  padding: 10px 12px;
+  font-size: 13px;
 }
 
 .compile-counts {
@@ -1867,8 +2097,8 @@ button.log-item:hover {
 
 .log-place {
   flex: none;
-  font-family: ui-monospace, Consolas, monospace;
-  font-size: 11.5px;
+  font-family: var(--mono);
+  font-size: 12px;
 }
 
 .log-text {
@@ -1974,9 +2204,9 @@ button.log-item:hover {
 .sync-arrows .swap {
   position: relative;
   z-index: 1;
-  width: 22px;
-  height: 22px;
-  border: var(--rule);
+  width: 26px;
+  height: 26px;
+  border: var(--edge);
   border-radius: 50%;
   background: var(--paper);
   color: var(--ink);
@@ -1985,8 +2215,7 @@ button.log-item:hover {
 }
 
 .sync-arrows .swap:hover {
-  background: var(--ink);
-  color: var(--paper);
+  background: #f0f0f0;
 }
 
 .pdf-page-wrap {
@@ -2056,7 +2285,7 @@ button.log-item:hover {
   margin: 6px 0 12px;
   padding: 8px 10px;
   border: var(--hair);
-  font-size: 12.5px;
+  font-size: 13px;
   overflow: auto;
 }
 
@@ -2065,7 +2294,34 @@ button.log-item:hover {
 }
 
 .visual-command {
-  font-family: ui-monospace, Consolas, monospace;
-  font-size: 11px;
+  font-family: var(--mono);
+  font-size: 12px;
   color: var(--muted);
+}
+
+/* While a section loads: the sheet's two columns, no taller than the pane. */
+.sheet-skeleton {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 44px;
+  max-width: 1400px;
+  height: 100%;
+  margin: 0 auto;
+  padding: 78px 32px 0;
+  overflow: hidden;
+}
+
+.sheet-skeleton > div > div {
+  margin-top: 26px;
+}
+
+/* Narrow windows: secondary actions keep their icon; the name stays for screen readers. */
+@media (max-width: 1120px) {
+  .tbtn-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }

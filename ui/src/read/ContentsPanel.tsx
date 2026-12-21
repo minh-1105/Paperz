@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import type { PaperOverview } from "../api/generated";
+import { Meter, ProgressMark } from "../shell/ProgressMark";
 import type { AsyncState } from "../useAsync";
 
 interface Props {
@@ -20,8 +21,9 @@ export function ContentsPanel({ overview, section, onSection }: Props) {
   const total = sections.reduce((n, s) => n + s.translatable_blocks, 0);
   return (
     <>
-      <div className="side-progress muted" title={t("sidebar.progress", { done, total })}>
-        {t("contents.progress", { done, total })}
+      <div className="side-progress">
+        <span>{t("sidebar.progress", { done, total })}</span>
+        <Meter done={done} total={total} />
       </div>
       <ul className="side-list">
         {sections.map((s) => (
@@ -29,13 +31,24 @@ export function ContentsPanel({ overview, section, onSection }: Props) {
             <button
               type="button"
               className={s.id === section ? "side-item on" : "side-item"}
-              style={{ paddingLeft: 6 + (Math.max(s.level, 1) - 1) * 12 }}
+              aria-current={s.id === section || undefined}
+              title={t("sidebar.progress", {
+                done: s.translated_blocks,
+                total: s.translatable_blocks,
+              })}
+              style={{ paddingLeft: 8 + (Math.max(s.level, 1) - 1) * 12 }}
               onClick={() => onSection(s.id)}
             >
-              {s.heading.trim() === "" ? t("sidebar.untitled") : s.heading}
-              {s.translatable_blocks > 0 && s.translated_blocks === s.translatable_blocks && (
-                <span className="done-mark"> ✓</span>
+              <span className="side-name">
+                {s.heading.trim() === "" ? t("sidebar.untitled") : s.heading}
+              </span>
+              {s.needs_review > 0 && (
+                <span className="review-mark" title={t("contents.review", { count: s.needs_review })}>
+                  <span aria-hidden>!</span>
+                  <span className="sr">{t("contents.review", { count: s.needs_review })}</span>
+                </span>
               )}
+              <ProgressMark done={s.translated_blocks} total={s.translatable_blocks} />
             </button>
           </li>
         ))}

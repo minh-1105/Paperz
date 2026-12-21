@@ -3,6 +3,8 @@ import { useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import type { ImportSummary, PageProgress } from "./api/generated";
+import { Spinner } from "./components/ui/spinner-clean";
+import { Meter } from "./shell/ProgressMark";
 
 export interface Importers {
   arxiv: (id: string, onPages: (p: PageProgress) => void) => Promise<ImportSummary>;
@@ -101,11 +103,17 @@ export function AddPaper({ importers, onImported, onOpen }: Props) {
       </section>
       <div className="status" aria-live="polite">
         {status.state === "running" && (
-          <p>
-            {status.pages
-              ? t("add.pages", { done: status.pages.done, total: status.pages.total })
-              : t("add.running")}
-          </p>
+          <>
+            <p className="working">
+              <Spinner />
+              <span>
+                {status.pages
+                  ? t("add.pages", { done: status.pages.done, total: status.pages.total })
+                  : t("add.running")}
+              </span>
+            </p>
+            {status.pages && <Meter done={status.pages.done} total={status.pages.total} />}
+          </>
         )}
         {status.state === "failed" && <p className="error">{status.message}</p>}
         {status.state === "done" && <Result summary={status.summary} onOpen={onOpen} />}

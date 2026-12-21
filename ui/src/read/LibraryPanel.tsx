@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import type { PaperSummary, ProjectMeta } from "../api/generated";
 import { Icon } from "../shell/icons";
+import { ProgressMark } from "../shell/ProgressMark";
 import type { AsyncState } from "../useAsync";
 
 interface Props {
@@ -46,20 +47,34 @@ export function LibraryPanel({
             <li key={paper.doc_id}>
               <button
                 type="button"
-                className={paper.doc_id === selected ? "side-item on" : "side-item"}
+                className={paper.doc_id === selected ? "side-item paper on" : "side-item paper"}
+                aria-current={paper.doc_id === selected || undefined}
                 title={t("sidebar.progress", {
                   done: paper.translated_blocks,
                   total: paper.translatable_blocks,
                 })}
                 onClick={() => onSelect(paper.doc_id)}
               >
-                {paper.title}
+                <span className="paper-text">
+                  <span className="paper-title">{paper.title}</span>
+                  {paper.authors.length > 0 && (
+                    <span className="paper-meta">
+                      {paper.authors.length > 1
+                        ? t("sidebar.authors", {
+                            first: paper.authors[0],
+                            count: paper.authors.length - 1,
+                          })
+                        : paper.authors[0]}
+                    </span>
+                  )}
+                </span>
+                <ProgressMark done={paper.translated_blocks} total={paper.translatable_blocks} />
               </button>
             </li>
           ))}
         </ul>
       )}
-      <div className="sub-label">
+      <div className="sub-label with-action">
         <span>{t("projects.label")}</span>
         <button
           type="button"
@@ -84,10 +99,11 @@ export function LibraryPanel({
               <button
                 type="button"
                 className={p.id === project ? "side-item on" : "side-item"}
+                aria-current={p.id === project || undefined}
                 onClick={() => onProject(p.id)}
               >
                 <Icon name="tex" size={14} />
-                {p.name}
+                <span className="side-name">{p.name}</span>
               </button>
             </li>
           ))}

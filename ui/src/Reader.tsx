@@ -23,11 +23,14 @@ import { ResizeHandle } from "./shell/ResizeHandle";
 
 export type Side = "left" | "right";
 
+/** The sheet's divider column: room for the rule and the marks beside a translation. */
+const SHEET_DIVIDER = 44;
+
 /** The sheet's grid columns: left pane, divider, right pane. A hidden pane gets no width. */
-export function readerColumns(layout: Layout, split: number): string {
-  if (layout === "left") return "1fr 28px 0";
-  if (layout === "right") return "0 28px 1fr";
-  return `${split}% 28px 1fr`;
+export function readerColumns(layout: Layout, split: number, divider = 28): string {
+  if (layout === "left") return `1fr ${divider}px 0`;
+  if (layout === "right") return `0 ${divider}px 1fr`;
+  return `${split}% ${divider}px 1fr`;
 }
 
 interface Props {
@@ -321,7 +324,7 @@ export function Reader({
     <AssetContext.Provider value={loadAsset ?? null}>
       <div
         className={picking ? "sheet picking" : "sheet"}
-        style={{ "--cols": readerColumns(layout, split) } as React.CSSProperties}>
+        style={{ "--cols": readerColumns(layout, split, SHEET_DIVIDER) } as React.CSSProperties}>
         <div className="row labels" ref={labelsRef}>
           {label("left", leftLabel)}
           <ResizeHandle

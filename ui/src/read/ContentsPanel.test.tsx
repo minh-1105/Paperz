@@ -35,11 +35,23 @@ describe("ContentsPanel", () => {
     render(
       <ContentsPanel overview={{ status: "done", value: overview }} section={null} onSection={() => {}} />,
     );
-    expect(screen.getByText("3/5")).toBeTruthy();
+    expect(screen.getByText("3/5 đoạn đã dịch")).toBeTruthy();
+  });
+
+  it("says how many blocks of a section need a look", () => {
+    const section = { id: "s1", heading: "Intro", level: 1, translatable_blocks: 4, translated_blocks: 3, needs_review: 2 };
+    render(
+      <ContentsPanel
+        overview={{ status: "done", value: { ...overview, sections: [section] } }}
+        section={null}
+        onSection={() => {}}
+      />,
+    );
+    expect(screen.getByRole("button", { name: /Intro.*2 đoạn cần xem lại/ })).toBeTruthy();
   });
 
   it("asks for a paper when none is open", () => {
     render(<ContentsPanel section={null} onSection={() => {}} />);
-    expect(screen.getByText("Chọn một paper ở cột trái để đọc.")).toBeTruthy();
+    expect(screen.getByText("Chọn một paper trong Thư viện để đọc.")).toBeTruthy();
   });
 });

@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { Tooltip } from "../components/ui/tooltip-clean";
 import { Icon, type IconName } from "./icons";
 import type { Mode, PanelId } from "./layout";
 
@@ -56,33 +57,34 @@ export function Rail({
         const count = badges?.[entry.id] ?? 0;
         const label = count > 0 ? t("shell.counted", { label: t(entry.label), count }) : t(entry.label);
         return (
-          <button
-            key={entry.id}
-            type="button"
-            aria-pressed={panelOpen && panel === entry.id}
-            aria-label={label}
-            title={label}
-            onClick={() => onPanel(entry.id)}
-          >
-            <Icon name={entry.icon} size={18} />
-            {count > 0 && (
-              <span className="badge" aria-hidden>
-                {count > 99 ? "99+" : count}
-              </span>
-            )}
-          </button>
+          <Tooltip key={entry.id} content={label} side="right">
+            <button
+              type="button"
+              aria-pressed={panelOpen && panel === entry.id}
+              aria-label={label}
+              onClick={() => onPanel(entry.id)}
+            >
+              <Icon name={entry.icon} size={18} />
+              {count > 0 && (
+                <span className="badge" aria-hidden>
+                  {count > 99 ? "99+" : count}
+                </span>
+              )}
+            </button>
+          </Tooltip>
         );
       })}
       <span className="sp" />
-      <button
-        type="button"
-        aria-pressed={settingsOpen}
-        aria-label={t("settings.title")}
-        title={t("settings.title")}
-        onClick={onSettings}
-      >
-        <Icon name="settings" size={18} />
-      </button>
+      <Tooltip content={t("settings.title")} side="right">
+        <button
+          type="button"
+          aria-pressed={settingsOpen}
+          aria-label={t("settings.title")}
+          onClick={onSettings}
+        >
+          <Icon name="settings" size={18} />
+        </button>
+      </Tooltip>
     </nav>
   );
 }

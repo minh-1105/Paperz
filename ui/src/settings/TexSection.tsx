@@ -140,7 +140,7 @@ function TimeoutRow({
       <span className="setting-status">{t("tex.seconds")}</span>
       <button
         type="button"
-        className="btn solid"
+        className="btn"
         disabled={busy || !Number.isInteger(parsed) || parsed <= 0}
         onClick={() => run(() => onSave(parsed))}
       >

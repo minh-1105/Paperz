@@ -105,7 +105,10 @@ import type { Layout, Mode, PanelId, ShellState } from "./shell/layout";
 import { Rail, railClick } from "./shell/Rail";
 import { SidePanel } from "./shell/SidePanel";
 import { TopBar } from "./shell/TopBar";
+import { Blank } from "./shell/Blank";
 import { Icon } from "./shell/icons";
+import { SegmentedControl } from "./components/ui/segmented-control-clean";
+import { ReaderSkeleton } from "./read/ReaderSkeleton";
 import { useAsync } from "./useAsync";
 import { appWindow } from "./WindowControls";
 import type { TFunction } from "i18next";
@@ -599,22 +602,16 @@ export function App() {
   const shownProgress =
     progress && progress.docId === docId && progress.sectionId === sectionId ? progress : undefined;
   const writeActions = !reading && projectId && (
-    <div className="seg" role="group" aria-label={t("write.view")}>
-      <button
-        type="button"
-        aria-pressed={writeView === "code"}
-        onClick={() => chooseWriteView("code")}
-      >
-        {t("write.code")}
-      </button>
-      <button
-        type="button"
-        aria-pressed={writeView === "visual"}
-        onClick={() => chooseWriteView("visual")}
-      >
-        {t("write.visual")}
-      </button>
-    </div>
+    <SegmentedControl<"code" | "visual">
+      variant="tray"
+      aria-label={t("write.view")}
+      value={writeView}
+      onChange={chooseWriteView}
+      options={[
+        { value: "code", label: t("write.code") },
+        { value: "visual", label: t("write.visual") },
+      ]}
+    />
   );
   const actions = !reading ? writeActions : (
     <>
@@ -638,10 +635,16 @@ export function App() {
         }}
       >
         <Icon name="tex" />
-        {t("translate.makeLatex")}
+        <span className="tbtn-label">{t("translate.makeLatex")}</span>
       </button>
     </>
   );
+
+  const startProject = () => {
+    setNewFromPaper(false);
+    setScreen("newProject");
+  };
+  const libraryEmpty = papers.status === "done" && papers.value.length === 0;
 
   const panelBody = () => {
     switch (shell.panel) {
@@ -659,10 +662,7 @@ export function App() {
             projects={projects}
             project={reading ? null : project.projectId}
             onProject={(id) => openProject(id)}
-            onNewProject={() => {
-              setNewFromPaper(false);
-              setScreen("newProject");
-            }}
+            onNewProject={startProject}
           />
         );
       case "contents":
@@ -783,7 +783,16 @@ export function App() {
             />
           )}
           {!reading && !screen && !project.projectId && (
-            <p className="muted center">{t("write.noProject")}</p>
+            <Blank
+              icon="tex"
+              title={t("write.noProject")}
+              text={t("write.noProjectHint")}
+              action={
+                <button type="button" className="btn" onClick={startProject}>
+                  {t("write.firstProject")}
+                </button>
+              }
+            />
           )}
           {!reading && !screen && projectId && (
             <WritePanes
@@ -846,8 +855,25 @@ export function App() {
             />
           )}
           {reading && !screen && docId === null && (
-            <p className="muted center">{t("main.pickPaper")}</p>
+            libraryEmpty ? (
+              <Blank
+                icon="library"
+                title={t("main.welcome")}
+                text={t("main.welcomeHint")}
+                action={
+                  <button type="button" className="btn solid" onClick={() => setAdding(true)}>
+                    {t("main.firstPaper")}
+                  </button>
+                }
+              />
+            ) : (
+              <Blank icon="read" title={t("main.nonePicked")} text={t("main.pickPaper")} />
+            )
           )}
+          {reading &&
+            !screen &&
+            docId !== null &&
+            (overview.status === "loading" || view.status === "loading") && <ReaderSkeleton />}
           {reading &&
             !screen &&
             askOverwrite &&

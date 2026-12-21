@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import type { Engine, PdfSpot, ProjectMeta } from "../api/generated";
+import { Spinner } from "../components/ui/spinner-clean";
+import { Blank } from "../shell/Blank";
 import { Icon } from "../shell/icons";
 import { useAsync } from "../useAsync";
 import { CompileLog } from "./CompileLog";
@@ -156,9 +158,10 @@ export function PdfPane(props: Props) {
         ) : (
           preview.status !== "loading" &&
           !noTex && (
-            <p className="muted center">
-              {run.status === "idle" ? t("compile.never") : t("compile.noPdfYet")}
-            </p>
+            <Blank
+              icon="tex"
+              title={run.status === "idle" ? t("compile.never") : t("compile.noPdfYet")}
+            />
           )
         )}
       </div>
@@ -192,7 +195,7 @@ function StatusLine({
   if (run.status === "running") {
     return (
       <p className="compile-status" role="status">
-        <span className="spinner" aria-hidden /> {t("compile.compiling")}
+        <Spinner size={12} /> {t("compile.compiling")}
       </p>
     );
   }

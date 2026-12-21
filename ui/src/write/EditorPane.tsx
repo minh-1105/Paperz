@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { Blank } from "../shell/Blank";
 import { LatexEditor } from "./LatexEditor";
 import { VisualView } from "./VisualView";
 import type { OpenFile } from "./useOpenFile";
@@ -33,7 +34,7 @@ export function EditorPane({
   onLine,
 }: Props) {
   const { t } = useTranslation();
-  if (!path) return <p className="muted center">{t("write.pickFile")}</p>;
+  if (!path) return <Blank icon="files" title={t("write.pickFile")} />;
   const { text } = file;
   if (text.status === "loading") return null;
   if (text.status === "failed") {

@@ -264,10 +264,10 @@ describe("App", () => {
 
   it("switching to Viết LaTeX shows Project files and the empty state; back shows Contents", () => {
     render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: "Viết LaTeX" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Viết LaTeX" }));
     expect(screen.getByRole("complementary", { name: "Tệp của dự án" })).toBeTruthy();
     expect(screen.getAllByText("Chưa có dự án LaTeX nào.").length).toBe(2);
-    fireEvent.click(screen.getByRole("button", { name: "Đọc & dịch" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Đọc & dịch" }));
     expect(screen.getByRole("complementary", { name: "Mục lục" })).toBeTruthy();
   });
 
@@ -698,7 +698,7 @@ describe("App", () => {
       ],
     });
     render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: "Viết LaTeX" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Viết LaTeX" }));
     fireEvent.click(screen.getByRole("button", { name: "Tìm kiếm" }));
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "recurrent" } });
     fireEvent.click(
@@ -821,7 +821,7 @@ describe("App", () => {
       await vi.waitFor(() => {
         if (!document.querySelector(".cm-content")) throw new Error("no editor");
       });
-      fireEvent.click(screen.getByRole("button", { name: "Trực quan" }));
+      fireEvent.click(screen.getByRole("radio", { name: "Trực quan" }));
       expect(await screen.findByRole("heading", { name: "Intro" })).toBeTruthy();
       expect(document.querySelector(".cm-content")).toBeNull();
       expect(localStorage.getItem("paperz.writeView")).toBe("visual");
@@ -829,7 +829,7 @@ describe("App", () => {
       await vi.waitFor(() => {
         if (!document.querySelector(".cm-content")) throw new Error("no editor");
       });
-      expect(screen.getByRole("button", { name: "Mã" }).getAttribute("aria-pressed")).toBe("true");
+      expect(screen.getByRole("radio", { name: "Mã" }).getAttribute("aria-checked")).toBe("true");
     });
 
     it("Ctrl+Enter saves, compiles and lists the errors", async () => {

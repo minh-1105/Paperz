@@ -11,3 +11,10 @@ const emptyRects = (): DOMRectList =>
 Range.prototype.getBoundingClientRect ??= emptyRect;
 Range.prototype.getClientRects ??= emptyRects;
 document.elementFromPoint ??= () => null;
+
+// jsdom has no layout, so nothing ever resizes.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};

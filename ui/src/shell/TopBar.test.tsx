@@ -22,10 +22,10 @@ function setup() {
 describe("TopBar", () => {
   it("switches mode", () => {
     const p = setup();
-    expect(screen.getByRole("button", { name: "Đọc & dịch" }).getAttribute("aria-pressed")).toBe(
+    expect(screen.getByRole("radio", { name: "Đọc & dịch" }).getAttribute("aria-checked")).toBe(
       "true",
     );
-    fireEvent.click(screen.getByRole("button", { name: "Viết LaTeX" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Viết LaTeX" }));
     expect(p.onMode).toHaveBeenCalledWith("write");
   });
 

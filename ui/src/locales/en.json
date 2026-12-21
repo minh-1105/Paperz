@@ -3,10 +3,16 @@
     "empty": "No papers yet.",
     "progress": "{{done}}/{{total}} blocks translated",
     "loadFailed": "Cannot read the library: {{message}}",
-    "untitled": "(Untitled)"
+    "untitled": "(Untitled)",
+    "authors_one": "{{first}} and {{count}} other",
+    "authors_other": "{{first}} and {{count}} others"
   },
   "main": {
-    "pickPaper": "Pick a paper on the left to read it."
+    "pickPaper": "Choose a paper in the Library to read it.",
+    "welcome": "Your library is empty",
+    "welcomeHint": "Add a paper from arXiv, a DOI or a PDF file to read the original and its translation side by side.",
+    "firstPaper": "Add your first paper",
+    "nonePicked": "No paper open"
   },
   "topbar": {
     "pdf": "PDF",
@@ -52,7 +58,8 @@
       "doKeepHint": "Leave the original words in the figure; do not translate this label",
       "doTranslate": "Translate",
       "doTranslateHint": "Bring back this label's last translation"
-    }
+    },
+    "loading": "Opening this section"
   },
   "add": {
     "title": "Add a paper",
@@ -111,7 +118,8 @@
     "glossary": "Glossary"
   },
   "contents": {
-    "progress": "{{done}}/{{total}}"
+    "review_one": "{{count}} passage needs review",
+    "review_other": "{{count}} passages need review"
   },
   "write": {
     "noProject": "No LaTeX project yet.",
@@ -128,7 +136,9 @@
     "view": "How to show the file",
     "visualOf": "Visual view of {{name}}",
     "visualEmpty": "Nothing to show in this file yet.",
-    "toLine": "Go to line {{line}} in the code"
+    "toLine": "Go to line {{line}} in the code",
+    "noProjectHint": "Create an empty project, or start from a translated paper.",
+    "firstProject": "Create project"
   },
   "translate": {
     "mode": "Translation mode",
