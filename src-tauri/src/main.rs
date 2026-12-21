@@ -5,6 +5,7 @@
 
 mod commands;
 mod state;
+mod update;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -99,6 +100,8 @@ fn main() -> anyhow::Result<()> {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(update::Updates::default())
         .setup(setup)
         .invoke_handler(tauri::generate_handler![
             commands::agent_connection,
@@ -152,6 +155,9 @@ fn main() -> anyhow::Result<()> {
             commands::read_project_bytes,
             commands::paper_asset,
             commands::export_project_pdf,
+            update::check_update,
+            update::download_update,
+            update::install_update,
         ])
         .run(tauri::generate_context!())
         .context("the app stopped with an error")

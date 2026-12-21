@@ -5,6 +5,8 @@
 //! - `cargo run -p xtask -- build-sidecar`       build the PDF sidecar program the app ships
 //! - `cargo run -p xtask -- build-bundled`       build the sidecar and `mcp-server`, and fetch
 //!   Tectonic, for the app
+//! - `cargo run -p xtask -- release-files <notes.txt>`  after a signed `cargo tauri build`:
+//!   write `SHA256SUMS.txt` beside the bundles and `latest.json` in the repo root
 //!
 //! `schema/document.schema.json` is the Document contract shared with the PDF sidecar.
 //! `schema/api.schema.json` holds the types the desktop app returns to its UI; `ui` generates
@@ -31,6 +33,7 @@ use paperz_pipeline::summary::ImportSummary;
 use paperz_pipeline::terminology::TermsReport;
 use paperz_pipeline::tex::config::TexSettings;
 use paperz_pipeline::tex::synctex::{PdfSpot, SourceSpot};
+use paperz_pipeline::update::{UpdateInfo, UpdateProgress};
 use paperz_pipeline::{BlockReport, TranslateEvent};
 use schemars::JsonSchema;
 
@@ -65,6 +68,8 @@ struct Api {
     from_pdf: FromPdf,
     pdf_spot: PdfSpot,
     source_spot: SourceSpot,
+    update_info: UpdateInfo,
+    update_progress: UpdateProgress,
 }
 
 fn main() -> anyhow::Result<()> {
@@ -83,8 +88,10 @@ fn main() -> anyhow::Result<()> {
             build_mcp_server()?;
             fetch_tectonic()
         }
+        ["release-files", notes] => release_files(Path::new(notes)),
         _ => bail!(
-            "usage: cargo run -p xtask -- gen-schema [--check] | build-sidecar | build-bundled"
+            "usage: cargo run -p xtask -- gen-schema [--check] | build-sidecar | build-bundled \
+             | release-files <notes.txt>"
         ),
     }
 }
@@ -214,8 +221,6 @@ const TECTONIC_ASSETS: &[(&str, &str, &str)] = &[(
 /// Downloads Tectonic's release for this host (kept in `target/tectonic/`), checks its hash,
 /// and ships the program beside the app.
 fn fetch_tectonic() -> anyhow::Result<()> {
-    use sha2::Digest;
-
     let triple = host_triple()?;
     let Some((_, asset, sha256)) = TECTONIC_ASSETS.iter().find(|(t, _, _)| *t == triple) else {
         bail!("no Tectonic release is pinned for {triple}: add it to TECTONIC_ASSETS in xtask");
@@ -226,11 +231,6 @@ fn fetch_tectonic() -> anyhow::Result<()> {
         .join(TECTONIC_VERSION);
     std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
     let archive = dir.join(asset);
-    let hash_of = |path: &Path| -> anyhow::Result<String> {
-        let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-        let digest = sha2::Sha256::digest(&bytes);
-        Ok(digest.iter().map(|b| format!("{b:02x}")).collect())
-    };
     if !archive.is_file() || hash_of(&archive)? != *sha256 {
         let url = format!(
             "https://github.com/tectonic-typesetting/tectonic/releases/download/tectonic%40{TECTONIC_VERSION}/{asset}"
@@ -268,6 +268,72 @@ fn fetch_tectonic() -> anyhow::Result<()> {
     }
     let program = dir.join(format!("tectonic{}", std::env::consts::EXE_SUFFIX));
     bundle(&program, "tectonic")
+}
+
+/// Where a release's files are downloaded from.
+const RELEASES: &str = "https://github.com/minh-1105/Paperz/releases/download";
+
+/// Writes the two files a release needs beside its installers: `SHA256SUMS.txt` (which
+/// `install.ps1` checks) and `latest.json` (which installed apps read from `main`), with the
+/// text of `notes` as what the app shows.
+fn release_files(notes: &Path) -> anyhow::Result<()> {
+    let version = env!("CARGO_PKG_VERSION");
+    let bundles = repo_root().join("target").join("release").join("bundle");
+    let notes = std::fs::read_to_string(notes)
+        .with_context(|| format!("reading {}", notes.display()))?
+        .replace("\r\n", "\n");
+    let mut sums = String::new();
+    let mut platforms = serde_json::Map::new();
+    let files = [
+        ("nsis", format!("PaperZ_{version}_x64-setup.exe")),
+        ("msi", format!("PaperZ_{version}_x64_en-US.msi")),
+    ];
+    for (kind, name) in files {
+        let file = bundles.join(kind).join(&name);
+        sums.push_str(&format!("{}  {name}\n", hash_of(&file)?));
+        let sig = bundles.join(kind).join(format!("{name}.sig"));
+        let signature = std::fs::read_to_string(&sig).with_context(|| {
+            format!(
+                "reading {}: was the build signed (tauri.release.json)?",
+                sig.display()
+            )
+        })?;
+        let entry = serde_json::json!({
+            "signature": signature.trim(),
+            "url": format!("{RELEASES}/v{version}/{name}"),
+        });
+        // An app updates with the kind of installer it came from; the plain key is for one
+        // that does not know.
+        if kind == "nsis" {
+            platforms.insert("windows-x86_64".to_owned(), entry.clone());
+        }
+        platforms.insert(format!("windows-x86_64-{kind}"), entry);
+    }
+    let latest = serde_json::json!({
+        "version": version,
+        "notes": notes.trim(),
+        "platforms": platforms,
+    });
+    for (path, text) in [
+        (bundles.join("SHA256SUMS.txt"), sums),
+        (
+            repo_root().join("latest.json"),
+            serde_json::to_string_pretty(&latest)? + "\n",
+        ),
+    ] {
+        std::fs::write(&path, text).with_context(|| format!("writing {}", path.display()))?;
+        eprintln!("wrote {}", path.display());
+    }
+    Ok(())
+}
+
+/// The SHA-256 of a file, in hex.
+fn hash_of(path: &Path) -> anyhow::Result<String> {
+    use sha2::Digest;
+
+    let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+    let digest = sha2::Sha256::digest(&bytes);
+    Ok(digest.iter().map(|b| format!("{b:02x}")).collect())
 }
 
 /// Copies `built` to `src-tauri/binaries/<name>-<target triple>[.exe]`, where Tauri's

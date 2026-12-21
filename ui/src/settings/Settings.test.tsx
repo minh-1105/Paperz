@@ -77,24 +77,29 @@ const settings: LlmSettings = {
 describe("Settings", () => {
   it("shows what is set", async () => {
     render(<Settings api={fakeApi(settings)} />);
-    const draft = await screen.findByRole("group", { name: "Nháp" });
-    expect((within(draft).getByRole("combobox") as HTMLSelectElement).value).toBe("ollama");
-    expect((within(draft).getByRole("textbox") as HTMLInputElement).value).toBe("qwen3");
-    const careful = screen.getByRole("group", { name: "Cẩn thận" });
-    expect(within(careful).getByText("Chưa chọn")).toBeTruthy();
+    // Only the old draft model is set: it is the one in use.
+    const model = await screen.findByRole("group", { name: "Model" });
+    expect((within(model).getByRole("combobox") as HTMLSelectElement).value).toBe("ollama");
+    expect((within(model).getByRole("textbox") as HTMLInputElement).value).toBe("qwen3");
     expect(within(screen.getByRole("group", { name: "OpenAI" })).getByText("Đã lưu")).toBeTruthy();
     expect(within(screen.getByRole("group", { name: "Gemini" })).getByText("Chưa có")).toBeTruthy();
+  });
+
+  it("says when no model is chosen", async () => {
+    render(<Settings api={fakeApi({ ...settings, draft: null })} />);
+    const model = await screen.findByRole("group", { name: "Model" });
+    expect(within(model).getByText("Chưa chọn")).toBeTruthy();
   });
 
   it("saves a model as provider::model", async () => {
     const api = fakeApi(settings);
     render(<Settings api={api} />);
-    const careful = await screen.findByRole("group", { name: "Cẩn thận" });
-    fireEvent.change(within(careful).getByRole("combobox"), { target: { value: "openai" } });
-    fireEvent.change(within(careful).getByRole("textbox"), { target: { value: " gpt-x " } });
-    fireEvent.click(within(careful).getByRole("button", { name: "Lưu" }));
+    const model = await screen.findByRole("group", { name: "Model" });
+    fireEvent.change(within(model).getByRole("combobox"), { target: { value: "openai" } });
+    fireEvent.change(within(model).getByRole("textbox"), { target: { value: " gpt-x " } });
+    fireEvent.click(within(model).getByRole("button", { name: "Lưu" }));
     await waitFor(() => expect(api.setModel).toHaveBeenCalledWith("careful", "openai::gpt-x"));
-    expect(await within(careful).findByText("Đã lưu")).toBeTruthy();
+    expect(await within(model).findByText("Đã lưu")).toBeTruthy();
   });
 
   it("stores a key without showing it again", async () => {

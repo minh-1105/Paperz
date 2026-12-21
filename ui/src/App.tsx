@@ -44,6 +44,10 @@ import {
   pickUpload,
   compileProject,
   setProjectEngine,
+  appVersion,
+  checkUpdate,
+  downloadUpdate,
+  installUpdate,
   projectOriginal,
   projectPreview,
   readProjectBytes,
@@ -63,7 +67,6 @@ import type {
   SearchHit,
   SectionView,
   SetAside,
-  TranslationMode,
 } from "./api/generated";
 import { ContentsPanel } from "./read/ContentsPanel";
 import { applySave, startEdit, type EditTarget } from "./read/editing";
@@ -77,6 +80,10 @@ import { NewProject } from "./write/NewProject";
 import { EditorPane } from "./write/EditorPane";
 import { outline } from "./write/outline";
 import { ProjectFiles } from "./write/ProjectFiles";
+import { LanguageSection } from "./settings/LanguageSection";
+import { UpdateNotice } from "./update/UpdateNotice";
+import { UpdateSection } from "./update/UpdateSection";
+import { useUpdate, type UpdateApi } from "./update/useUpdate";
 import { PdfPane, previewKind, type PdfPaneApi } from "./write/PdfPane";
 import type { PagePoint } from "./write/PdfView";
 import { useAutoCompile, useCompile, type CompileApi } from "./write/useCompile";
@@ -91,7 +98,7 @@ import { useOpenFile, type FileApi } from "./write/useOpenFile";
 import { WritePanes } from "./write/WritePanes";
 import { useGlossary, type GlossaryApi } from "./panels/useGlossary";
 import { needsSettings, settingsMessage } from "./settingsErrors";
-import { TranslateActions, savedMode } from "./read/TranslateActions";
+import { TranslateActions } from "./read/TranslateActions";
 import {
   applyEvent,
   finishProgress,
@@ -132,6 +139,12 @@ const PANEL_TITLE: Record<PanelId, string> = {
 
 const FILE_API: FileApi = { read: readProjectFile, write: writeProjectFile };
 const COMPILE_API: CompileApi = { compile: compileProject };
+const UPDATE_API: UpdateApi = {
+  version: appVersion,
+  check: checkUpdate,
+  download: downloadUpdate,
+  install: installUpdate,
+};
 const PDF_PANE_API: PdfPaneApi = {
   preview: projectPreview,
   original: projectOriginal,
@@ -184,7 +197,6 @@ export function App() {
   const [imports, setImports] = useState(0);
   const [chosenSection, setChosenSection] = useState<string | null>(null);
   const [side, setSide] = useState<Side>(savedSide);
-  const [translateMode, setTranslateMode] = useState<TranslationMode>(savedMode);
   // The one translation running (or the last one, with its result) and its section.
   const [progress, setProgress] = useState<TranslateProgress | null>(null);
   // Translate again was asked for a section holding your own edits: keep or replace them?
@@ -283,6 +295,14 @@ export function App() {
   const goto = (path: string, line: number) =>
     setGotoLine((g) => ({ path, line, seq: (g?.seq ?? 0) + 1 }));
   const compile = useCompile(COMPILE_API, projectId, openFile.save);
+  // Work a restart would lose: a translation, an import or a project being made, an edit.
+  const busy =
+    progress?.running === true ||
+    editing !== null ||
+    screen === "add" ||
+    screen === "newProject" ||
+    compile.run.status === "running";
+  const updates = useUpdate(UPDATE_API, busy, openFile.save);
   const [autoCompile, setAutoCompile] = useState(
     () => localStorage.getItem(AUTO_COMPILE_KEY) === "1",
   );
@@ -435,7 +455,7 @@ export function App() {
     const [doc, section] = [docId, sectionId];
     setAskOverwrite(null);
     setProgress(startProgress(doc, section));
-    translateSection(doc, section, translateMode, options, (event) => {
+    translateSection(doc, section, "careful", options, (event) => {
       setProgress((p) => (p ? applyEvent(p, event) : p));
       if (event.event === "block_finished") {
         reloadView();
@@ -618,8 +638,6 @@ export function App() {
   const actions = !reading ? writeActions : (
     <>
       <TranslateActions
-        mode={translateMode}
-        onMode={setTranslateMode}
         onTranslate={() => translate({ retranslate: false, overwriteHuman: false })}
         onRetranslate={translateAgain}
         onStop={() => void cancelTranslation()}
@@ -729,6 +747,7 @@ export function App() {
         actions={actions}
         windowActions={windowActions}
       />
+      <UpdateNotice updates={updates} />
       <div className="workspace">
         <Rail
           mode={shell.mode}
@@ -767,7 +786,10 @@ export function App() {
                 setCompileTimeout,
                 agentConnection,
               }}
-            />
+            >
+              <LanguageSection />
+              <UpdateSection updates={updates} api={UPDATE_API} />
+            </Settings>
           )}
           {screen === "newProject" && (
             <NewProject

@@ -52,7 +52,7 @@ The script is [`install.ps1`](install.ps1) in this repository; read it before ru
 - Any PDF on your disk.
 
 **Translate**
-- Section by section, in *draft* mode or *careful* mode (careful adds a reviewer pass), with each block shown as it arrives.
+- Section by section, with each block shown as it arrives. A reviewer pass checks and corrects every block.
 - Math, code, citations and cross-references are locked and never sent for translation, so they cannot be broken.
 - The words inside figures (axis titles, legends, the boxes of a diagram) are translated too, each figure together with its caption. Words in screenshots and other pictures are read on your computer, with text recognition (OCR) that comes with the app. Numbers, math, units and code in a figure are left alone.
 - A glossary keeps terms consistent. The agents only propose terms; nothing enters the glossary until you approve it.
@@ -116,6 +116,8 @@ PaperZ connects to the network only for:
 - the model provider you configure, which receives the text being translated;
 - arXiv, OpenAlex and PubMed Central, when you import a paper from them;
 - Tectonic's package bundle, only if you compile without MiKTeX or TeX Live. The first compile downloads the TeX packages it needs. Only package files are fetched; nothing from your papers is sent.
+
+- GitHub, once a day when the app opens, to see whether there is a newer version (and to download it when you press **Update**). GitHub sees your IP address, as with any download; nothing about you or your papers is sent. Turn it off in **Settings → Version and updates**.
 
 There is no telemetry and no account.
 

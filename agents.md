@@ -72,6 +72,10 @@ PAPERZ_DATA_DIR=<dir> cargo tauri dev  # ...on another library, e.g. one shared 
 cargo tauri build --config src-tauri/tauri.bundle.json  # package the app with the PDF sidecar, mcp-server and Tectonic (runs build-bundled first)
 PAPERZ_TECTONIC=<tectonic program> cargo tauri dev     # use Tectonic in dev when the machine has no MiKTeX/TeX Live
 # plain `cargo tauri build` packages it without PDF import
+# a release adds `--config src-tauri/tauri.release.json`, which signs the installers for the in-app updater; it needs
+# TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD (the maintainer's key, never in the repo), then:
+cargo run -p xtask -- release-files <notes.txt>  # SHA256SUMS.txt beside the bundles, and latest.json in the repo root
+# latest.json goes to `main` only after the release's files are uploaded: installed apps read it there
 # a GitHub release needs the NSIS installer, the .msi and a SHA256SUMS.txt of both (`<hash> <file name>` per line):
 # install.ps1 (the README's one-line install) refuses a release without it
 ```
@@ -131,7 +135,7 @@ uv run pdf-parser                      # run the stdio MCP server
 - **Do not add PyMuPDF/fitz** (AGPL). Use pypdfium2.
 - Do not add PyTorch or ML models to the sidecar's `basic` dependency group. They may only live in the `full` extra (which the packaged app ships with: `build-sidecar`).
 - Before adding a new dependency, check that its license is compatible (MIT, Apache-2.0, BSD, MPL-2.0 are fine). State the reason for the dependency in the PR description.
-- Network calls are only allowed from `core::arxiv`, `llm` and academic API clients. No network calls anywhere else.
+- Network calls are only allowed from `core::arxiv`, `llm`, academic API clients and the app updater (`src-tauri/src/update.rs`). No network calls anywhere else.
 
 ---
 

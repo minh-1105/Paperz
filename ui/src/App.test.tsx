@@ -167,6 +167,10 @@ vi.mock("./api/commands", () => ({
   setProjectEngine: vi.fn(),
   projectPreview: () => Promise.resolve(null),
   projectOriginal: vi.fn(),
+  appVersion: () => Promise.resolve("0.1.1"),
+  checkUpdate: () => Promise.resolve(null),
+  downloadUpdate: vi.fn(),
+  installUpdate: vi.fn(),
   readProjectBytes: vi.fn(),
   exportProjectPdf: vi.fn(),
   pickSavePdf: vi.fn(),
@@ -313,7 +317,7 @@ describe("App", () => {
     expect(translateSection).toHaveBeenCalledWith(
       "d1",
       "s1",
-      "draft",
+      "careful",
       { retranslate: false, overwriteHuman: false },
       expect.any(Function),
     );
@@ -349,10 +353,9 @@ describe("App", () => {
 
   it("says what to set when no model is chosen", async () => {
     vi.mocked(translateSection).mockRejectedValue("model_not_set:careful");
-    localStorage.setItem("paperz.translateMode", "careful");
     await openPaper();
     fireEvent.click(screen.getByRole("button", { name: "Dịch mục này" }));
-    expect(await screen.findByText(/Chưa chọn model cho chế độ Cẩn thận/)).toBeTruthy();
+    expect(await screen.findByText(/Chưa chọn model dịch/)).toBeTruthy();
     expect(translateSection).toHaveBeenCalledWith(
       "d1",
       "s1",
@@ -390,7 +393,7 @@ describe("App", () => {
     expect(translateSection).toHaveBeenCalledWith(
       "d1",
       "s1",
-      "draft",
+      "careful",
       { retranslate: true, overwriteHuman: false },
       expect.any(Function),
     );
@@ -429,7 +432,7 @@ describe("App", () => {
     expect(translateSection).toHaveBeenLastCalledWith(
       "d1",
       "s1",
-      "draft",
+      "careful",
       { retranslate: true, overwriteHuman: true },
       expect.any(Function),
     );
@@ -440,7 +443,7 @@ describe("App", () => {
     expect(translateSection).toHaveBeenLastCalledWith(
       "d1",
       "s1",
-      "draft",
+      "careful",
       { retranslate: true, overwriteHuman: false },
       expect.any(Function),
     );
@@ -450,13 +453,13 @@ describe("App", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Cài đặt" }));
     expect(screen.getByRole("heading", { name: "Cài đặt" })).toBeTruthy();
-    expect(await screen.findByRole("group", { name: "Nháp" })).toBeTruthy();
+    expect(await screen.findByRole("group", { name: "Model" })).toBeTruthy();
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("heading", { name: "Cài đặt" })).toBeNull();
   });
 
   it("a missing model opens Settings from the message, and the reader comes back after", async () => {
-    vi.mocked(translateSection).mockRejectedValue("model_not_set:draft");
+    vi.mocked(translateSection).mockRejectedValue("model_not_set:careful");
     await openPaper();
     fireEvent.click(screen.getByRole("button", { name: "Dịch mục này" }));
     fireEvent.click(await screen.findByRole("button", { name: "Mở Cài đặt" }));

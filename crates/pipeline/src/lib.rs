@@ -34,6 +34,7 @@ pub mod source_project;
 pub mod summary;
 pub mod terminology;
 pub mod tex;
+pub mod update;
 
 use std::collections::BTreeSet;
 

@@ -1,5 +1,6 @@
 // Typed wrappers over the app's Tauri commands (src-tauri/src/commands.rs).
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { getVersion } from "@tauri-apps/api/app";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import type {
   AgentConnection,
@@ -30,6 +31,8 @@ import type {
   TexSettings,
   TranslateEvent,
   TranslationMode,
+  UpdateInfo,
+  UpdateProgress,
 } from "./generated";
 
 export function listPapers(): Promise<PaperSummary[]> {
@@ -334,6 +337,26 @@ export async function pickUpload(): Promise<string | null> {
  *  `cancelled` when a newer compile of the same project started. Save its files first. */
 export function compileProject(projectId: string): Promise<ProjectCompile> {
   return invoke("compile_project", { projectId });
+}
+
+/** The running app's version. */
+export const appVersion = (): Promise<string> => getVersion();
+
+/** The newer release, or `null` when this is the newest. Asks GitHub. */
+export function checkUpdate(): Promise<UpdateInfo | null> {
+  return invoke("check_update");
+}
+
+/** Downloads the release `checkUpdate` found and checks its signature. */
+export function downloadUpdate(onBytes: (progress: UpdateProgress) => void): Promise<void> {
+  const onProgress = new Channel<UpdateProgress>();
+  onProgress.onmessage = onBytes;
+  return invoke("download_update", { onProgress });
+}
+
+/** Installs the downloaded release and restarts the app; only returns by failing. */
+export function installUpdate(): Promise<void> {
+  return invoke("install_update");
 }
 
 export function setProjectEngine(projectId: string, engine: Engine): Promise<ProjectMeta> {

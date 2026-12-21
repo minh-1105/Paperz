@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { AgentConnection, LlmSettings, TexSettings, TranslationMode } from "../api/generated";
 import { AgentSection } from "./AgentSection";
@@ -26,11 +26,11 @@ const PROVIDER_NAMES: Record<string, string> = {
   ollama: "Ollama",
 };
 
-
-/** Models for draft and careful translations, the Ollama address and API keys. Opens in the
+/** The translation model, the Ollama address and API keys. Opens in the
  *  main area (no modal); Escape closes it (App). Keys go to the OS keychain and are never
- *  shown again: the screen only knows whether one is set. */
-export function Settings({ api }: { api: SettingsApi }) {
+ *  shown again: the screen only knows whether one is set. `children` are sections of their
+ *  own (language, version), shown first even when the settings cannot be read. */
+export function Settings({ api, children }: { api: SettingsApi; children?: ReactNode }) {
   const { t } = useTranslation();
   const [settings, setSettings] = useState<LlmSettings | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -52,6 +52,7 @@ export function Settings({ api }: { api: SettingsApi }) {
   return (
     <div className="panel settings">
       <h1>{t("settings.title")}</h1>
+      {children}
       {loadError && <p className="notice">{loadError}</p>}
       {settings && (
         <>
@@ -59,13 +60,8 @@ export function Settings({ api }: { api: SettingsApi }) {
             <h2 className="field-label">{t("settings.models")}</h2>
             <p className="hint">{t("settings.modelsHint")}</p>
             <ModelRow
-              mode="draft"
-              value={settings.draft ?? null}
-              onSave={(model) => api.setModel("draft", model).then(reload)}
-            />
-            <ModelRow
-              mode="careful"
-              value={settings.careful ?? null}
+              // Up to 0.1.1 a cheaper model could be chosen alone; it is used until another is.
+              value={settings.careful ?? settings.draft ?? null}
               onSave={(model) => api.setModel("careful", model).then(reload)}
             />
           </section>
@@ -97,11 +93,9 @@ export function Settings({ api }: { api: SettingsApi }) {
 }
 
 function ModelRow({
-  mode,
   value,
   onSave,
 }: {
-  mode: TranslationMode;
   value: string | null;
   onSave: (model: string) => Promise<unknown>;
 }) {
@@ -110,16 +104,15 @@ function ModelRow({
   const [provider, setProvider] = useState(current);
   const [model, setModel] = useState(name);
   const [state, busy, run] = useRowAction();
-  const label = t(mode === "careful" ? "translate.careful" : "translate.draft");
   return (
     <Row
-      legend={label}
+      legend={t("settings.model")}
       state={state}
       status={value === null && <span className="setting-status">{t("settings.noModel")}</span>}
     >
       <select
         className="tsel"
-        aria-label={t("settings.provider", { mode: label })}
+        aria-label={t("settings.provider")}
         value={provider}
         onChange={(e) => setProvider(e.target.value)}
       >
@@ -131,7 +124,7 @@ function ModelRow({
       </select>
       <input
         className="input"
-        aria-label={t("settings.modelName", { mode: label })}
+        aria-label={t("settings.modelName")}
         placeholder={t("settings.modelPlaceholder")}
         value={model}
         onChange={(e) => setModel(e.target.value)}

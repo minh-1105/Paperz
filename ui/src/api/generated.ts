@@ -337,6 +337,8 @@ from_source: FromSource
 from_pdf: FromPdf
 pdf_spot: PdfSpot
 source_spot: SourceSpot
+update_info: UpdateInfo
+update_progress: UpdateProgress
 }
 /**
  * One paper in the library, with translation progress.
@@ -1080,4 +1082,30 @@ height: number
 export interface SourceSpot {
 file: string
 line: number
+}
+/**
+ * A release newer than the running app.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "UpdateInfo".
+ */
+export interface UpdateInfo {
+version: string
+/**
+ * The release notes, plain text.
+ */
+notes?: (string | null)
+}
+/**
+ * How much of an update is downloaded, in bytes.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "UpdateProgress".
+ */
+export interface UpdateProgress {
+done: number
+/**
+ * Left out when the server does not say.
+ */
+total?: (number | null)
 }

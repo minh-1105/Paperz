@@ -10,10 +10,7 @@ export function needsSettings(error: string): boolean {
 export function settingsMessage(error: string, t: TFunction): string | null {
   const [code, value = ""] = error.split(":", 2);
   if (code === "model_not_set") {
-    return t("translate.modelNotSet", {
-      mode: t(value === "careful" ? "translate.careful" : "translate.draft"),
-      key: value,
-    });
+    return t("translate.modelNotSet");
   }
   if (code === "missing_key") return t("translate.missingKey", { provider: value });
   return null;

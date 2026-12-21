@@ -78,6 +78,12 @@
     },
     "source_spot": {
       "$ref": "#/$defs/SourceSpot"
+    },
+    "update_info": {
+      "$ref": "#/$defs/UpdateInfo"
+    },
+    "update_progress": {
+      "$ref": "#/$defs/UpdateProgress"
     }
   },
   "required": [
@@ -106,7 +112,9 @@
     "from_source",
     "from_pdf",
     "pdf_spot",
-    "source_spot"
+    "source_spot",
+    "update_info",
+    "update_progress"
   ],
   "description": "Every type the app sends to its UI. Only its `$defs` are used by the UI; the struct\nitself is a way to put them in one schema.",
   "title": "Api",
@@ -2439,6 +2447,48 @@
         "line"
       ],
       "description": "A place in the source: a file of the project and a line (from 1)."
+    },
+    "UpdateInfo": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "string"
+        },
+        "notes": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The release notes, plain text."
+        }
+      },
+      "required": [
+        "version"
+      ],
+      "description": "A release newer than the running app."
+    },
+    "UpdateProgress": {
+      "type": "object",
+      "properties": {
+        "done": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "total": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0,
+          "description": "Left out when the server does not say."
+        }
+      },
+      "required": [
+        "done"
+      ],
+      "description": "How much of an update is downloaded, in bytes."
     }
   }
 }

@@ -89,6 +89,42 @@ button {
   height: 100%;
 }
 
+/* A newer release: one line under the top bar, its notes on request. */
+.update-bar {
+  flex: none;
+  padding: 8px 14px;
+  border-bottom: var(--hair);
+  background: var(--paper);
+  font-size: 13px;
+}
+
+.update-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.update-line .grow {
+  flex: 1;
+}
+
+.update-line .meter {
+  width: 160px;
+}
+
+.update-bar .hint,
+.update-bar .error {
+  margin: 6px 0 0;
+}
+
+.update-notes {
+  max-height: 240px;
+  margin: 6px 0 0;
+  overflow: auto;
+  white-space: pre-line;
+  max-width: 72ch;
+}
+
 .topbar {
   display: flex;
   align-items: center;
