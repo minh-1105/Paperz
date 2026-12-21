@@ -346,6 +346,12 @@ export async function projectPreview(projectId: string): Promise<Uint8Array | nu
   return bytes.byteLength > 0 ? new Uint8Array(bytes) : null;
 }
 
+/** The untranslated paper of a project in its own layout, compiled first if need be. Rejects
+ *  with a code (`paper_missing`, `no_tex`, `does_not_compile`, `timed_out`…) without one. */
+export async function projectOriginal(projectId: string): Promise<Uint8Array> {
+  return new Uint8Array(await invoke<ArrayBuffer>("project_original", { projectId }));
+}
+
 /** A project file's bytes (an image or a PDF for the preview pane). */
 export async function readProjectBytes(projectId: string, path: string): Promise<Uint8Array> {
   return new Uint8Array(await invoke<ArrayBuffer>("read_project_bytes", { projectId, path }));

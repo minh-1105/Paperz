@@ -1,15 +1,24 @@
-import { useEffect, useRef, useState, type MouseEvent, type RefObject } from "react";
+import {
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type RefObject,
+} from "react";
 import type { PdfSpot } from "../api/generated";
 import { useTranslation } from "react-i18next";
 import { Icon } from "../shell/icons";
 import { loadPdf, type PdfDoc, type PdfPage } from "./pdfjs";
+import { placeOf, scrollToPlace, type PdfPlace } from "./pdfPlace";
 
 /** Zoom levels the − and + buttons step through. */
 export const ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
 /** Room left around the page when fitting the width. */
 const FIT_MARGIN = 32;
 
-type Zoom = "fit" | number;
+export type Zoom = "fit" | number;
 
 /** The next zoom step above (`dir` 1) or below (-1) `scale`. */
 export function stepZoom(scale: number, dir: 1 | -1): number {
@@ -26,8 +35,20 @@ export interface PagePoint {
   y: number;
 }
 
-interface Props {
-  bytes: Uint8Array;
+/** What outlives a `PdfPages`: where it was scrolled to, and the last SyncTeX place shown. */
+export interface PdfMemory {
+  place: PdfPlace | null;
+  seq: number | null;
+}
+
+/** For keeping two PDFs together. */
+export interface PdfPagesHandle {
+  place: () => PdfPlace | null;
+  /** Scrolls there without reporting it through `onPlace`. */
+  goTo: (place: PdfPlace) => void;
+}
+
+interface SyncProps {
   /** A place to show (SyncTeX): scrolled to and outlined; a new `seq` does it again. */
   target?: { spot: PdfSpot; seq: number } | null;
   /** A double-click on a page (to jump to the source). */
@@ -36,16 +57,84 @@ interface Props {
   pointRef?: RefObject<(() => PagePoint | null) | null>;
 }
 
-/** The pages of a PDF, one canvas each, with zoom. A new `bytes` replaces the pages once it
- *  has loaded, so the old ones stay (and the scroll position with them) until then. */
-export function PdfView({ bytes, target, onPick, pointRef }: Props) {
+/** One PDF with its zoom buttons. */
+export function PdfView({ bytes, ...sync }: SyncProps & { bytes: Uint8Array }) {
+  const [zoom, setZoom] = useState<Zoom>("fit");
+  const [scale, setScale] = useState(1);
+  const memoryRef = useRef<PdfMemory>({ place: null, seq: null });
+  return (
+    <div className="pdf-view">
+      <div className="pdf-bar">
+        <ZoomBar zoom={zoom} scale={scale} onZoom={setZoom} />
+      </div>
+      <PdfPages bytes={bytes} zoom={zoom} onScale={setScale} memoryRef={memoryRef} {...sync} />
+    </div>
+  );
+}
+
+export function ZoomBar({
+  zoom,
+  scale,
+  onZoom,
+}: {
+  zoom: Zoom;
+  scale: number;
+  onZoom: (zoom: Zoom) => void;
+}) {
+  const { t } = useTranslation();
+  const percent = Math.round(scale * 100);
+  return (
+    <div className="pdf-zoom" role="toolbar" aria-label={t("compile.zoom", { percent })}>
+      <button type="button" className="tbtn" aria-label={t("compile.zoomOut")} title={t("compile.zoomOut")} onClick={() => onZoom(stepZoom(scale, -1))}>
+        <Icon name="minus" />
+      </button>
+      <span className="zoom-value">{percent}%</span>
+      <button type="button" className="tbtn" aria-label={t("compile.zoomIn")} title={t("compile.zoomIn")} onClick={() => onZoom(stepZoom(scale, 1))}>
+        <Icon name="plus" />
+      </button>
+      <button type="button" className="mini" aria-pressed={zoom === "fit"} onClick={() => onZoom("fit")}>
+        {t("compile.fitWidth")}
+      </button>
+    </div>
+  );
+}
+
+interface PagesProps extends SyncProps {
+  bytes: Uint8Array;
+  zoom: Zoom;
+  /** The scale the pages are shown at (what "fit" comes to). */
+  onScale?: (scale: number) => void;
+  /** The user scrolled to another place. */
+  onPlace?: (place: PdfPlace) => void;
+  handleRef?: RefObject<PdfPagesHandle | null>;
+  /** Starts at the place in here and keeps it up to date. */
+  memoryRef: RefObject<PdfMemory>;
+}
+
+/** The pages of a PDF, one canvas each. A new `bytes` replaces the pages once it has
+ *  loaded, so the old ones stay until then; the place on the page stays through that and
+ *  through a change of zoom. */
+export function PdfPages({
+  bytes,
+  zoom,
+  onScale,
+  onPlace,
+  handleRef,
+  memoryRef,
+  target,
+  onPick,
+  pointRef,
+}: PagesProps) {
   const { t } = useTranslation();
   const [shown, setShown] = useState<{ pages: PdfPage[] } | null>(null);
   const [error, setError] = useState<{ bytes: Uint8Array; message: string } | null>(null);
-  const [zoom, setZoom] = useState<Zoom>("fit");
   const [width, setWidth] = useState(0);
   const box = useRef<HTMLDivElement>(null);
   const current = useRef<PdfDoc | null>(null);
+  /** The place shown, before rounding to whole pixels. */
+  const here = useRef<PdfPlace | null>(null);
+  /** Where a scroll of our own ended; the event it causes is not the user's. */
+  const quiet = useRef<number | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -94,15 +183,51 @@ export function PdfView({ bytes, target, onPick, pointRef }: Props) {
   const failed = error?.bytes === bytes ? error.message : null;
   const pageCount = shown?.pages.length ?? 0;
 
-  // Scroll to a SyncTeX place once its page is there.
+  useEffect(() => {
+    if (shown) onScale?.(scale);
+  }, [shown, scale, onScale]);
+
+  const goTo = (place: PdfPlace) => {
+    const el = box.current;
+    if (!el) return;
+    here.current = place;
+    const before = el.scrollTop;
+    scrollToPlace(el, place);
+    if (el.scrollTop !== before) quiet.current = el.scrollTop;
+  };
+
+  // New pages or another zoom: back to the same place on the page.
+  useLayoutEffect(() => {
+    const place = here.current ?? memoryRef.current.place;
+    if (shown && place) goTo(place);
+  }, [shown, scale, memoryRef]);
+
+  useImperativeHandle(handleRef, () => ({ place: () => here.current ?? memoryRef.current.place, goTo }), [memoryRef]);
+
+  const moved = () => {
+    const el = box.current;
+    if (!el) return;
+    const ours = quiet.current !== null && Math.abs(el.scrollTop - quiet.current) < 2;
+    quiet.current = null;
+    if (ours) return;
+    const place = placeOf(el);
+    if (!place) return;
+    here.current = place;
+    memoryRef.current.place = place;
+    onPlace?.(place);
+  };
+
+  // Scroll to a new SyncTeX place once its page is there.
   useEffect(() => {
     const el = box.current;
-    if (!el || !target || target.spot.page > pageCount) return;
+    if (!el || !target || target.seq === memoryRef.current.seq || target.spot.page > pageCount) return;
     const wrap = el.querySelector<HTMLElement>(`[data-page="${target.spot.page}"]`);
     if (!wrap) return;
+    memoryRef.current.seq = target.seq;
     const top = wrap.offsetTop + (target.spot.v - target.spot.height) * scale;
-    el.scrollTo?.({ top: Math.max(0, top - el.clientHeight / 3) });
-  }, [target, pageCount, scale]);
+    // Counted as the user's own scroll, so a linked PDF follows.
+    el.scrollTop = Math.max(0, top - el.clientHeight / 3);
+  }, [target, pageCount, scale, memoryRef]);
 
   useEffect(() => {
     if (!pointRef) return;
@@ -128,52 +253,51 @@ export function PdfView({ bytes, target, onPick, pointRef }: Props) {
   };
 
   return (
-    <div className="pdf-view">
-      <div className="pdf-zoom" role="toolbar" aria-label={t("compile.zoom", { percent: Math.round(scale * 100) })}>
-        <button type="button" className="tbtn" aria-label={t("compile.zoomOut")} title={t("compile.zoomOut")} onClick={() => setZoom(stepZoom(scale, -1))}>
-          <Icon name="minus" />
-        </button>
-        <span className="zoom-value">{Math.round(scale * 100)}%</span>
-        <button type="button" className="tbtn" aria-label={t("compile.zoomIn")} title={t("compile.zoomIn")} onClick={() => setZoom(stepZoom(scale, 1))}>
-          <Icon name="plus" />
-        </button>
-        <button type="button" className="mini" aria-pressed={zoom === "fit"} onClick={() => setZoom("fit")}>
-          {t("compile.fitWidth")}
-        </button>
-      </div>
-      <div className="pdf-pages" ref={box}>
-        {failed && (
-          <p className="notice" role="alert">
-            {t("compile.pdfFailed", { message: failed })}
-          </p>
-        )}
-        {shown?.pages.map((page, i) => (
-          <div
-            key={i}
-            className="pdf-page-wrap"
-            data-page={i + 1}
-            onDoubleClick={pick(i + 1)}
-          >
-            <PageCanvas page={page} scale={scale} n={i + 1} />
-            {target && target.spot.page === i + 1 && (
-              <SyncMark key={target.seq} spot={target.spot} scale={scale} pageWidth={page.width} />
-            )}
-          </div>
-        ))}
-      </div>
+    <div className="pdf-pages" ref={box} onScroll={moved}>
+      {failed && (
+        <p className="notice" role="alert">
+          {t("compile.pdfFailed", { message: failed })}
+        </p>
+      )}
+      {shown?.pages.map((page, i) => (
+        <div key={i} className="pdf-page-wrap" data-page={i + 1} onDoubleClick={pick(i + 1)}>
+          <PageCanvas page={page} scale={scale} n={i + 1} />
+          {target && target.spot.page === i + 1 && (
+            <SyncMark key={target.seq} spot={target.spot} scale={scale} pageWidth={page.width} />
+          )}
+        </div>
+      ))}
     </div>
   );
 }
 
+/** One page, drawn only while it is within a screen of the visible part: two long papers
+ *  side by side would otherwise hold every page's pixels at once. */
 function PageCanvas({ page, scale, n }: { page: PdfPage; scale: number; n: number }) {
   const { t } = useTranslation();
   const canvas = useRef<HTMLCanvasElement>(null);
+  const [near, setNear] = useState(typeof IntersectionObserver === "undefined");
   useEffect(() => {
-    if (!canvas.current) return;
-    const run = page.render(canvas.current, scale);
+    const el = canvas.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => setNear(entries.at(-1)?.isIntersecting ?? false),
+      { root: el.closest(".pdf-pages"), rootMargin: "100% 0px" },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    const el = canvas.current;
+    if (!el) return;
+    if (!near) {
+      el.width = 0;
+      return;
+    }
+    const run = page.render(el, scale);
     run.done.catch(() => {});
     return () => run.cancel();
-  }, [page, scale]);
+  }, [page, scale, near]);
   return (
     <canvas
       ref={canvas}

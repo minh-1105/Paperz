@@ -166,6 +166,7 @@ vi.mock("./api/commands", () => ({
   compileProject: vi.fn(),
   setProjectEngine: vi.fn(),
   projectPreview: () => Promise.resolve(null),
+  projectOriginal: vi.fn(),
   readProjectBytes: vi.fn(),
   exportProjectPdf: vi.fn(),
   pickSavePdf: vi.fn(),

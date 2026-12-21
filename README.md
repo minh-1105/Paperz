@@ -70,6 +70,7 @@ The script is [`install.ps1`](install.ps1) in this repository; read it before ru
   - **Translate in the figure**: each translation takes the place of the original word, at a size that fits. One that does not fit goes into a short key after the caption.
   - **Key only**: figures stay as they are, and all translations go into the key.
   - **Keep figures as they are**: only captions are translated.
+- The translated PDF and the original side by side, scrolling together page by page.
 - A built-in LaTeX workspace: file tree, editor, compile, PDF preview and an error list that jumps to the line.
 
 ## Translate with Claude, without an API key

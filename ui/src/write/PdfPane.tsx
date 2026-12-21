@@ -7,12 +7,16 @@ import { Icon } from "../shell/icons";
 import { useAsync } from "../useAsync";
 import { CompileLog } from "./CompileLog";
 import { PdfView, type PagePoint } from "./PdfView";
+import { PdfViews } from "./PdfViews";
+import { loadPdfChoice, savePdfChoice, type PdfChoice } from "./pdfPlace";
 import type { Compile } from "./useCompile";
 
 /** What the pane reads; App passes the Tauri commands. */
 export interface PdfPaneApi {
   /** The last good PDF, or `null` before one. */
   preview: (projectId: string) => Promise<Uint8Array | null>;
+  /** The untranslated paper; rejects with a code when there is none. */
+  original: (projectId: string) => Promise<Uint8Array>;
   readBytes: (projectId: string, path: string) => Promise<Uint8Array>;
   /** Whether a TeX was found on this machine. */
   texFound: () => Promise<boolean>;
@@ -63,12 +67,16 @@ interface Props {
   onPick?: (point: PagePoint) => void;
   /** SyncTeX: reads the visible point of the compiled PDF. */
   pointRef?: RefObject<(() => PagePoint | null) | null>;
+  /** The source is hidden and the PDF has the whole width. */
+  wide?: boolean;
+  onWide?: (wide: boolean) => void;
   /** A short message about the last jump (nothing found there, say). */
   note?: string | null;
 }
 
 /** Write mode's right pane: compile controls, the compiled PDF (the last good one stays after
- *  a failed compile), the log, or a project image or PDF. */
+ *  a failed compile), the log, or a project image or PDF. A project in a paper's own layout
+ *  can show the original too. Give it the project's id as `key`: its view is per project. */
 export function PdfPane(props: Props) {
   const { t } = useTranslation();
   const { api, project, compile, viewing } = props;
@@ -77,6 +85,29 @@ export function PdfPane(props: Props) {
     `preview:${project.id}:${compile.previewVersion}`,
   );
   const [tex] = useAsync(api.texFound, "tex");
+  const comparable = Boolean(project.original_pdf);
+  const [view, setView] = useState<PdfChoice>(() =>
+    comparable ? loadPdfChoice(project.id) : "translated",
+  );
+  // Asked for once it is first looked at, then kept: making it can take a compile.
+  const [wanted, setWanted] = useState(view !== "translated");
+  const [attempt, setAttempt] = useState(0);
+  const [original] = useAsync<Uint8Array | null>(
+    () => (wanted ? api.original(project.id) : Promise.resolve(null)),
+    `original:${project.id}:${wanted ? attempt : "no"}`,
+  );
+  const choose = (next: PdfChoice) => {
+    setView(next);
+    if (next !== "translated") setWanted(true);
+    savePdfChoice(project.id, next);
+  };
+  // A jump from the source goes to the translation: bring it back into view.
+  const seq = props.syncTarget?.seq;
+  const [seenSeq, setSeenSeq] = useState(seq);
+  if (seq !== seenSeq) {
+    setSeenSeq(seq);
+    if (view === "original") setView("translated");
+  }
   const [saveError, setSaveError] = useState<string | null>(null);
   const { run } = compile;
   const result = run.status === "done" ? run.result : run.status === "running" ? run.last : null;
@@ -88,6 +119,11 @@ export function PdfPane(props: Props) {
     setSaveError(null);
     api.savePdf(project.id, `${project.id}.pdf`).catch((e: unknown) => setSaveError(String(e)));
   };
+
+  const empty = preview.status !== "loading" && !noTex && (
+    <Blank icon="tex" title={run.status === "idle" ? t("compile.never") : t("compile.noPdfYet")} />
+  );
+  const sync = { target: props.syncTarget, onPick: props.onPick, pointRef: props.pointRef };
 
   if (viewing) {
     return (
@@ -148,21 +184,22 @@ export function PdfPane(props: Props) {
         </p>
       )}
       <div className="pdf-body">
-        {bytes ? (
-          <PdfView
-            bytes={bytes}
-            target={props.syncTarget}
-            onPick={props.onPick}
-            pointRef={props.pointRef}
+        {comparable ? (
+          <PdfViews
+            view={view}
+            onView={choose}
+            translated={bytes}
+            empty={empty}
+            original={original}
+            onRetry={() => setAttempt((n) => n + 1)}
+            wide={props.wide}
+            onWide={props.onWide}
+            {...sync}
           />
+        ) : bytes ? (
+          <PdfView bytes={bytes} {...sync} />
         ) : (
-          preview.status !== "loading" &&
-          !noTex && (
-            <Blank
-              icon="tex"
-              title={run.status === "idle" ? t("compile.never") : t("compile.noPdfYet")}
-            />
-          )
+          empty
         )}
       </div>
       {result && <CompileLog result={result} onOpen={props.onOpenAt} />}

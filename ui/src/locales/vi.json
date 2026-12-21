@@ -383,6 +383,28 @@
     "viewing": "Đang xem {{name}}",
     "fileFailed": "Không mở được tệp: {{message}}"
   },
+  "compare": {
+    "view": "Bản PDF đang xem",
+    "translated": "Bản dịch",
+    "original": "Bản gốc",
+    "both": "Song song",
+    "linked": "Cuộn cùng nhau",
+    "linkedHint": "Hai bản luôn ở cùng một trang",
+    "hideSource": "Ẩn mã nguồn",
+    "showSource": "Hiện mã nguồn",
+    "loading": "Đang chuẩn bị bản gốc…",
+    "none": "Không có bản gốc",
+    "retry": "Thử lại",
+    "why": {
+      "paper_missing": "Tệp gốc của bài không còn trong thư viện.",
+      "no_tex": "Cần TeX để dựng bản gốc từ mã nguồn của bài, mà máy này chưa có.",
+      "does_not_compile": "Mã nguồn gốc của bài không biên dịch được trên máy này.",
+      "timed_out": "Dựng bản gốc quá thời gian cho phép. Có thể tăng thời gian trong Cài đặt.",
+      "tool_missing": "Bản TeX trên máy không có {{program}}.",
+      "refused": "Mã nguồn chạy Lua hoặc đọc tệp bên ngoài ({{where}}).",
+      "other": "{{message}}"
+    }
+  },
   "agent": {
     "title": "Dịch bằng Claude của bạn",
     "hint": "Với gói Claude (Pro, Max…), Claude Desktop hoặc Claude Code có thể tự dịch bài trong thư viện này rồi lưu bản dịch vào PaperZ, không cần API key. PaperZ vẫn kiểm tra từng bản dịch và không ghi đè bản bạn đã sửa tay.",

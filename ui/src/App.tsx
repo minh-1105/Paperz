@@ -44,6 +44,7 @@ import {
   pickUpload,
   compileProject,
   setProjectEngine,
+  projectOriginal,
   projectPreview,
   readProjectBytes,
   exportProjectPdf,
@@ -133,6 +134,7 @@ const FILE_API: FileApi = { read: readProjectFile, write: writeProjectFile };
 const COMPILE_API: CompileApi = { compile: compileProject };
 const PDF_PANE_API: PdfPaneApi = {
   preview: projectPreview,
+  original: projectOriginal,
   readBytes: readProjectBytes,
   texFound: () => texSettings().then((s) => Boolean(s.status.install)),
   savePdf: async (projectId, name) => {
@@ -821,6 +823,7 @@ export function App() {
               right={
                 projectMeta ? (
                   <PdfPane
+                    key={projectMeta.id}
                     api={PDF_PANE_API}
                     project={projectMeta}
                     compile={compile}
@@ -841,6 +844,8 @@ export function App() {
                     syncTarget={syncTarget}
                     onPick={synctexReady ? toSource : undefined}
                     pointRef={pdfPoint}
+                    wide={shell.layout === "right"}
+                    onWide={(wide) => update({ layout: wide ? "right" : "both" })}
                     note={syncNote}
                   />
                 ) : null

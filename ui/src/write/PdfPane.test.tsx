@@ -1,9 +1,10 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../i18n";
-import type { ProjectCompile, ProjectMeta } from "../api/generated";
+import type { PdfSpot, ProjectCompile, ProjectMeta } from "../api/generated";
 import { PdfPane, previewKind, type PdfPaneApi } from "./PdfPane";
 import { stepZoom } from "./PdfView";
+import { PDF_VIEW_KEY } from "./pdfPlace";
 import type { Compile, CompileRun } from "./useCompile";
 
 const render1 = vi.fn(() => ({ done: Promise.resolve(), cancel: vi.fn() }));
@@ -37,6 +38,7 @@ const failed: ProjectCompile = {
 function api(over: Partial<PdfPaneApi> = {}): PdfPaneApi {
   return {
     preview: vi.fn().mockResolvedValue(new Uint8Array([37, 80, 68, 70])),
+    original: vi.fn().mockResolvedValue(new Uint8Array([2])),
     readBytes: vi.fn().mockResolvedValue(new Uint8Array([1])),
     texFound: vi.fn().mockResolvedValue(true),
     savePdf: vi.fn().mockResolvedValue(true),
@@ -44,24 +46,124 @@ function api(over: Partial<PdfPaneApi> = {}): PdfPaneApi {
   };
 }
 
-function mount(run: CompileRun, a = api(), extra: { viewing?: string | null } = {}) {
+type Target = { spot: PdfSpot; seq: number };
+
+/** A project in the paper's own layout. */
+const translatedPaper: ProjectMeta = { ...project, source_doc: "arxiv:1", original_pdf: "compiled" };
+const choice = (name: string) => screen.getByRole("radio", { name });
+
+function mount(run: CompileRun, a = api(), extra: { viewing?: string | null; project?: ProjectMeta; syncTarget?: Target } = {}) {
   const compile: Compile = { run, previewVersion: 0, compile: vi.fn() };
   const handlers = { onEngine: vi.fn(), onAuto: vi.fn(), onOpenAt: vi.fn(), onSettings: vi.fn(), onBack: vi.fn() };
-  render(
+  const pane = (syncTarget?: Target) => (
     <PdfPane
       api={a}
-      project={project}
+      project={extra.project ?? project}
       compile={compile}
       auto={false}
       viewing={extra.viewing ?? null}
+      syncTarget={syncTarget}
       {...handlers}
-    />,
+    />
   );
-  return { compile, handlers, api: a };
+  const { rerender } = render(pane(extra.syncTarget));
+  return { compile, handlers, api: a, jump: (to: Target) => rerender(pane(to)) };
 }
 
 describe("PdfPane", () => {
-  beforeEach(() => render1.mockClear());
+  beforeEach(() => {
+    render1.mockClear();
+    localStorage.clear();
+  });
+
+  it("has no switch for a project not made in a paper's layout", async () => {
+    const { api: a } = mount({ status: "idle" });
+    await screen.findByRole("img", { name: "Trang 1" });
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(a.original).not.toHaveBeenCalled();
+  });
+
+  it("shows the translation first, then the original beside it, and remembers that", async () => {
+    const { api: a } = mount({ status: "idle" }, api(), { project: translatedPaper });
+    await screen.findByRole("img", { name: "Trang 1" });
+    expect(choice("Bản dịch").getAttribute("aria-checked")).toBe("true");
+    expect(a.original).not.toHaveBeenCalled();
+
+    fireEvent.click(choice("Song song"));
+    const original = screen.getByRole("region", { name: "Bản gốc" });
+    expect(await within(original).findByRole("img", { name: "Trang 2" })).toBeTruthy();
+    const both = screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"));
+    expect(both).toEqual(["Bản gốc", "Bản dịch"]);
+    expect(screen.getAllByRole("toolbar")).toHaveLength(1);
+
+    fireEvent.click(choice("Bản gốc"));
+    expect(screen.queryByRole("region", { name: "Bản dịch" })).toBeNull();
+    expect(a.original).toHaveBeenCalledTimes(1);
+
+    cleanup();
+    mount({ status: "idle" }, api(), { project: translatedPaper });
+    expect(choice("Bản gốc").getAttribute("aria-checked")).toBe("true");
+    cleanup();
+    mount({ status: "idle" }, api(), { project: { ...translatedPaper, id: "other" } });
+    expect(choice("Bản dịch").getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("scrolls both to the same page until unlinked", async () => {
+    localStorage.setItem(PDF_VIEW_KEY, JSON.stringify({ paper: "both" }));
+    mount({ status: "idle" }, api(), { project: translatedPaper });
+    const boxes = await Promise.all(
+      // The original's pages are shorter than the translation's.
+      [["Bản gốc", 100] as const, ["Bản dịch", 200] as const].map(async ([name, height]) => {
+        const side = screen.getByRole("region", { name });
+        await within(side).findByRole("img", { name: "Trang 2" });
+        side.querySelectorAll<HTMLElement>("[data-page]").forEach((page, i) => {
+          Object.defineProperty(page, "offsetHeight", { value: height });
+          Object.defineProperty(page, "offsetTop", { value: i * height });
+        });
+        const box = side.querySelector<HTMLElement>(".pdf-pages");
+        if (!box) throw new Error("no pages");
+        return box;
+      }),
+    );
+    const [original, translated] = boxes as [HTMLElement, HTMLElement];
+    const scroll = (el: HTMLElement, top: number) => {
+      el.scrollTop = top;
+      fireEvent.scroll(el);
+    };
+    scroll(translated, 300); // halfway down page 2
+    expect(original.scrollTop).toBe(150);
+    fireEvent.scroll(original); // the event of that move must not push the other back
+    expect(translated.scrollTop).toBe(300);
+    scroll(original, 50);
+    expect(translated.scrollTop).toBe(100);
+    fireEvent.scroll(translated);
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Cuộn cùng nhau" }));
+    scroll(translated, 300);
+    expect(original.scrollTop).toBe(50);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Cuộn cùng nhau" }));
+    expect(original.scrollTop).toBe(150);
+  });
+
+  it("says why there is no original, and tries again", async () => {
+    const original = vi.fn().mockRejectedValueOnce("does_not_compile").mockResolvedValue(new Uint8Array([2]));
+    mount({ status: "idle" }, api({ original }), { project: translatedPaper });
+    fireEvent.click(choice("Bản gốc"));
+    expect(await screen.findByText("Không có bản gốc")).toBeTruthy();
+    expect(screen.getByText(/không biên dịch được trên máy này/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
+    expect(await screen.findByRole("img", { name: "Trang 1" })).toBeTruthy();
+    expect(original).toHaveBeenCalledTimes(2);
+  });
+
+  it("brings the translation back for a jump from the source", async () => {
+    const { jump } = mount({ status: "idle" }, api(), { project: translatedPaper });
+    fireEvent.click(choice("Bản gốc"));
+    const spot: PdfSpot = { page: 1, x: 0, y: 0, h: 0, v: 20, width: 10, height: 10 };
+    jump({ spot, seq: 1 });
+    expect(choice("Bản dịch").getAttribute("aria-checked")).toBe("true");
+    expect(await screen.findByRole("img", { name: "Trang 1" })).toBeTruthy();
+  });
 
   it("shows the preview's pages and compiles on the button", async () => {
     const { compile } = mount({ status: "idle" });

@@ -383,6 +383,28 @@
     "viewing": "Viewing {{name}}",
     "fileFailed": "Could not open the file: {{message}}"
   },
+  "compare": {
+    "view": "PDF shown",
+    "translated": "Translated",
+    "original": "Original",
+    "both": "Side by side",
+    "linked": "Scroll together",
+    "linkedHint": "Both stay on the same page",
+    "hideSource": "Hide source",
+    "showSource": "Show source",
+    "loading": "Getting the original ready…",
+    "none": "Original not available",
+    "retry": "Try again",
+    "why": {
+      "paper_missing": "The paper's own file is no longer in the library.",
+      "no_tex": "The original is made from the paper's source, which needs TeX, and this machine has none.",
+      "does_not_compile": "The paper's own source does not compile on this machine.",
+      "timed_out": "Making the original took longer than allowed. You can raise the limit in Settings.",
+      "tool_missing": "The TeX on this machine has no {{program}}.",
+      "refused": "The source runs Lua or reads files outside it ({{where}}).",
+      "other": "{{message}}"
+    }
+  },
   "agent": {
     "title": "Translate with your own Claude",
     "hint": "With a Claude plan (Pro, Max…), Claude Desktop or Claude Code can translate papers in this library itself and store the translations in PaperZ, with no API key. PaperZ still checks every translation and never replaces one you edited.",
