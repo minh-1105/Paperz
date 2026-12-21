@@ -74,6 +74,31 @@ The script is [`install.ps1`](install.ps1) in this repository; read it before ru
 - The translated PDF and the original side by side while you read, scrolling together page by page.
 - A built-in LaTeX workspace: file tree, editor, compile, PDF preview and an error list that jumps to the line.
 
+## Using the glossary and the notes
+
+### Glossary: decide how terms are translated
+
+The glossary holds your choice for each term, and applies to every paper in the library. Open it with the **Glossary** button in the left rail; the number on the button is how many terms wait for your decision.
+
+1. **Get terms.** A new library starts with a few common ones to decide on. To get more, open a section and press **Propose terms for this section** at the bottom of the panel: the model you chose in Settings reads the section and suggests terms. To add your own, type the English term and its Vietnamese translation at the top and press **Add**. Tick **Keep in English** for names that should not be translated, such as *Transformer*.
+2. **Decide.** Press **Approve** or **Reject** on each proposed term. Only approved terms are used, and a rejected one is not proposed again. Terms you add yourself are approved at once. To change a term, delete it and add it again.
+3. **Translate.** Press **Translate this section**. Each block is translated with the approved terms that occur in it. The first time a term appears, the translation gives the English term in parentheses after it.
+
+Approving a term does not change blocks that are already translated. To apply it to them, choose **Translate the whole section again** from the arrow beside **Translate this section**. If you edited blocks in that section, PaperZ asks whether to keep your edits.
+
+### Notes: what to check
+
+PaperZ writes these notes; they never become part of the translation or the PDF.
+
+| Where | What it tells you |
+|---|---|
+| **?** under a translation | An automatic check found something to look at: numbers that differ from the original, a glossary term that was not used, a translation much longer or shorter than the original, text left in English, colloquial words, or wrong spacing. |
+| **!** beside a block with a dashed outline | A formula or citation was lost in the translation, or its review did not finish properly. Read it against the original before you rely on it. |
+| Under a term in the glossary | A short explanation of the term's meaning or of the suggested translation, and who proposed it. |
+| Under a figure | The words in the figure, the translation of each, and whether it goes into the figure or into a key after the caption. |
+
+To correct a translation, double-click it, edit, and press **Ctrl+Enter** to save. A note goes away once its cause is fixed.
+
 ## Translate with Claude, without an API key
 
 PaperZ includes an [MCP](https://modelcontextprotocol.io) server. Claude Desktop or Claude Code can connect to it, read the papers in your library, translate them with your own Claude plan, and save the results back. PaperZ checks every translation it receives the same way it checks its own, and never replaces a translation you wrote.
