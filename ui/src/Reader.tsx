@@ -4,12 +4,15 @@ import { useTranslation } from "react-i18next";
 import type {
   Block,
   CheckIssue,
+  LabelMode,
+  LabelView,
   SectionSummary,
   SectionView,
   StoredTranslation,
 } from "./api/generated";
 import { BlockEditor } from "./edit/BlockEditor";
 import type { EditTarget } from "./read/editing";
+import { FigureLabels } from "./read/FigureLabels";
 import { ReplaceBar } from "./read/ReplaceBar";
 import type { TranslateProgress } from "./read/translate";
 import { AssetContext, type AssetLoader, FigureView } from "./read/FigureView";
@@ -58,6 +61,11 @@ interface Props {
   question?: { blockId: string; message: string; onReplace: () => void; onCancel: () => void };
   /** Gets a figure's file; without it figures show as boxes. */
   loadAsset?: AssetLoader;
+  /** The paper's choice for the words in its figures, to say where each label goes. */
+  labelMode?: LabelMode;
+  /** Keep a figure label's original words, or translate it again. */
+  onKeepLabel?: (labelId: string, kept: boolean) => void;
+  labelError?: { labelId: string; message: string } | null;
 }
 
 /** A failed save, in the user's language; `set_aside_not_found` comes as a code. */
@@ -88,6 +96,9 @@ export function Reader({
   question,
   focus,
   loadAsset,
+  labelMode = "place",
+  onKeepLabel,
+  labelError,
 }: Props) {
   const { t } = useTranslation();
   const [selected, setSelected] = useState<string | null>(null);
@@ -171,16 +182,20 @@ export function Reader({
         onDoubleClick={translatable && !open ? () => onEdit?.(id) : undefined}
       >
         {open ? editor(editing) : content}
-        {!open && question?.blockId === id && (
-          <ReplaceBar
-            message={question.message}
-            onReplace={question.onReplace}
-            onCancel={question.onCancel}
-          />
-        )}
+        {!open && asked(id)}
       </div>
     );
   };
+
+  /** The question asked under unit `id`, if there is one. */
+  const asked = (id: string) =>
+    question?.blockId === id && (
+      <ReplaceBar
+        message={question.message}
+        onReplace={question.onReplace}
+        onCancel={question.onCancel}
+      />
+    );
 
   const editor = (target: EditTarget) => (
     <>
@@ -212,6 +227,27 @@ export function Reader({
   /** A unit the running translation has not reached yet. */
   const waiting = (id: string, translatable: boolean) =>
     translatable && progress?.running === true && !progress.finished.includes(id);
+
+  const figureLabels = (block: Block, labels: LabelView[]) =>
+    block.type === "figure" && (
+      <FigureLabels
+        block={block}
+        labels={labels}
+        view={view}
+        mode={labelMode}
+        selected={selected}
+        waiting={(id) => waiting(id, true)}
+        open={(id) => ({
+          editor: editing?.blockId === id ? editor(editing) : undefined,
+          question: asked(id),
+        })}
+        onEdit={(id) => onEdit?.(id)}
+        onKeep={onKeepLabel}
+        onPick={picking ? onPick : undefined}
+        error={labelError}
+        checks={(issues) => <Checks issues={issues} />}
+      />
+    );
 
   const row = (id: string, original: ReactNode, translation: ReactNode, translatable: boolean) => {
     const [left, right] = byPosition<["original" | "translation", ReactNode]>(
@@ -325,7 +361,7 @@ export function Reader({
             </Translated>,
             true,
           )}
-        {view.blocks.map(({ block, translation, checks }) =>
+        {view.blocks.map(({ block, translation, checks, labels }) =>
           row(
             block.id,
             <Original block={block} view={view} />,
@@ -334,6 +370,7 @@ export function Reader({
               translation={translation ?? null}
               view={view}
               checks={checks}
+              labels={figureLabels(block, labels ?? [])}
             />,
             translatable(block),
           ),
@@ -400,11 +437,14 @@ function TranslatedBlock({
   translation,
   view,
   checks,
+  labels,
 }: {
   block: Block;
   translation: StoredTranslation | null;
   view: SectionView;
   checks: CheckIssue[];
+  /** The list of a figure's labels. */
+  labels: ReactNode;
 }) {
   switch (block.type) {
     case "equation":
@@ -425,6 +465,7 @@ function TranslatedBlock({
               {(text) => <figcaption>{text}</figcaption>}
             </Translated>
           )}
+          {labels}
         </figure>
       );
     case "table":
@@ -466,14 +507,21 @@ function Translated({
       )}
       {human && <span className="mark dot" title={t("reader.human")} />}
       {children(<RichText text={translation.text} view={view} />)}
-      {checks.length > 0 && (
-        <ul className="checks" aria-label={t("reader.checks.title")}>
-          {checks.map((issue, i) => (
-            <li key={i}>{checkText(issue, t)}</li>
-          ))}
-        </ul>
-      )}
+      <Checks issues={checks} />
     </div>
+  );
+}
+
+/** What the automatic checks found in one translation. */
+function Checks({ issues }: { issues: CheckIssue[] }) {
+  const { t } = useTranslation();
+  if (issues.length === 0) return null;
+  return (
+    <ul className="checks" aria-label={t("reader.checks.title")}>
+      {issues.map((issue, i) => (
+        <li key={i}>{checkText(issue, t)}</li>
+      ))}
+    </ul>
   );
 }
 

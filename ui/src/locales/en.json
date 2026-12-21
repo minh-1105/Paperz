@@ -39,6 +39,19 @@
       "spaceBeforePunctuation": "Space before punctuation",
       "spaceInParentheses": "Space just inside parentheses",
       "headingPeriod": "Headings should not end with a period"
+    },
+    "labels": {
+      "title": "Words in the figure",
+      "figure": "in the figure",
+      "key": "in the key",
+      "kept": "kept",
+      "figureHint": "In the translated PDF, the translation takes the original's place in the figure",
+      "keyHint": "In the translated PDF, the translation is in a key after the caption; the figure keeps the original words",
+      "keptHint": "In the translated PDF, the figure keeps the original words",
+      "doKeep": "Keep",
+      "doKeepHint": "Leave the original words in the figure; do not translate this label",
+      "doTranslate": "Translate",
+      "doTranslateHint": "Bring back this label's last translation"
     }
   },
   "add": {
@@ -274,7 +287,16 @@
     "layoutPdfHint": "Sets the translation into the paper's own PDF pages, where the English text was; figures, tables and formulas stay as they are, and the font shrinks where Vietnamese needs more room. Untranslated passages stay in English. With TeX installed it compiles right away.",
     "makingLayoutPdf": "Taking the text off the pages and setting the translation…",
     "notPdf": "This paper was not read from a PDF.",
-    "noLayout": "This PDF was imported before PaperZ kept where its text sits. Import the PDF again, then try once more."
+    "noLayout": "This PDF was imported before PaperZ kept where its text sits. Import the PDF again, then try once more.",
+    "labels": {
+      "title": "Words in figures",
+      "place": "Translate in the figure",
+      "key_only": "Key only",
+      "keep": "Keep figures as they are",
+      "placeHint": "Translations replace the original words in the figure; those without room go into a key after the caption.",
+      "key_onlyHint": "Figures stay as they are; every translation goes into a key after the caption.",
+      "keepHint": "Figures stay as they are; only captions are translated."
+    }
   },
   "projects": {
     "label": "LaTeX projects",

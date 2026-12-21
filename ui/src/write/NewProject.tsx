@@ -1,6 +1,15 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { Engine, ExportLanguage, FromPaper, FromPdf, FromSource, ProjectMeta } from "../api/generated";
+import type {
+  Engine,
+  ExportLanguage,
+  FromPaper,
+  FromPdf,
+  FromSource,
+  LabelMode,
+  ProjectMeta,
+} from "../api/generated";
+import { LABEL_MODES, saveLabelMode, savedLabelMode } from "../read/labelMode";
 
 const ENGINES: { engine: Engine; label: string }[] = [
   { engine: "xe_latex", label: "newProject.xelatex" },
@@ -25,9 +34,9 @@ interface Props {
   onCreate: (name: string, engine: Engine) => Promise<ProjectMeta>;
   onCreateFromPaper: (docId: string, name: string, language: ExportLanguage) => Promise<FromPaper>;
   /** In the paper's own LaTeX source; only offered when `paper.latex`. */
-  onCreateFromSource?: (docId: string, name: string) => Promise<FromSource>;
+  onCreateFromSource?: (docId: string, name: string, labels: LabelMode) => Promise<FromSource>;
   /** Over the pages of the paper's PDF; only offered when `paper.pdf`. */
-  onCreateFromPdf?: (docId: string, name: string) => Promise<FromPdf>;
+  onCreateFromPdf?: (docId: string, name: string, labels: LabelMode) => Promise<FromPdf>;
   /** The project exists: open it. */
   onDone: (meta: ProjectMeta) => void;
 }
@@ -51,6 +60,9 @@ export function NewProject({
   const fromPdf = Boolean(paper?.pdf && onCreateFromPdf);
   const layoutOffered = fromSource || fromPdf;
   const [language, setLanguage] = useState<PaperChoice>(layoutOffered ? "layout" : "translated");
+  const [labels, setLabels] = useState<LabelMode>(() =>
+    paper ? savedLabelMode(paper.docId) : "place",
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const usePaper = start === "paper" && paper !== null;
@@ -64,9 +76,9 @@ export function NewProject({
     const made = !usePaper
       ? onCreate(name.trim(), engine)
       : language === "layout" && fromSource && onCreateFromSource
-        ? onCreateFromSource(paper.docId, name.trim()).then((r) => r.project)
+        ? onCreateFromSource(paper.docId, name.trim(), labels).then((r) => r.project)
         : language === "layout" && fromPdf && onCreateFromPdf
-          ? onCreateFromPdf(paper.docId, name.trim()).then((r) => r.project)
+          ? onCreateFromPdf(paper.docId, name.trim(), labels).then((r) => r.project)
           : onCreateFromPaper(paper.docId, name.trim(), language === "layout" ? "translated" : language).then(
             (r) => r.project,
           );
@@ -154,6 +166,31 @@ export function NewProject({
                 ? t("newProject.layoutHint")
                 : t("newProject.layoutPdfHint")}
           </p>
+          {language === "layout" && (
+            <>
+              <label className="field-label" htmlFor="project-labels">
+                {t("newProject.labels.title")}
+              </label>
+              <select
+                id="project-labels"
+                className="tsel"
+                value={labels}
+                disabled={busy}
+                onChange={(e) => {
+                  const mode = e.target.value as LabelMode;
+                  setLabels(mode);
+                  saveLabelMode(paper.docId, mode);
+                }}
+              >
+                {LABEL_MODES.map((mode) => (
+                  <option key={mode} value={mode}>
+                    {t(`newProject.labels.${mode}`)}
+                  </option>
+                ))}
+              </select>
+              <p className="hint">{t(`newProject.labels.${labels}Hint`)}</p>
+            </>
+          )}
         </section>
       ) : (
         <section>

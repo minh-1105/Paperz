@@ -16,6 +16,7 @@ import {
   paperAsset,
   translateSection,
   saveTranslation,
+  keepLabel,
   setAsideList,
   reuseDraft,
   dropSetAside,
@@ -65,6 +66,7 @@ import type {
 } from "./api/generated";
 import { ContentsPanel } from "./read/ContentsPanel";
 import { applySave, startEdit, type EditTarget } from "./read/editing";
+import { savedLabelMode } from "./read/labelMode";
 import { LibraryPanel } from "./read/LibraryPanel";
 import { OverwriteBar } from "./read/OverwriteBar";
 import { SetAsidePanel } from "./read/SetAsidePanel";
@@ -188,6 +190,8 @@ export function App() {
   // The unit whose translation is open in the editor, and the text last sent to be saved.
   const [editing, setEditing] = useState<EditTarget | null>(null);
   const lastSaved = useRef("");
+  // Why the last keep/translate switch of a figure label failed.
+  const [labelError, setLabelError] = useState<{ labelId: string; message: string } | null>(null);
   // Dùng lại: the set-aside translation waiting for a block to be picked, and the question
   // asked when the picked block holds a translation you wrote.
   const [reusing, setReusing] = useState<{ docId: string; entry: SetAside } | null>(null);
@@ -454,7 +458,9 @@ export function App() {
   const edited =
     view.status === "done" && view.value
       ? (view.value.heading_translation?.origin === "human" ? 1 : 0) +
-        view.value.blocks.filter((b) => b.translation?.origin === "human").length
+        view.value.blocks
+          .flatMap((b) => [b, ...(b.labels ?? [])])
+          .filter((u) => u.translation?.origin === "human").length
       : 0;
   const translateAgain = () => {
     if (!docId || !sectionId) return;
@@ -481,6 +487,17 @@ export function App() {
       },
       (error: unknown) =>
         setEditing((e) => (same(e) && e ? { ...e, saving: false, error: String(error) } : e)),
+    );
+  };
+  const switchLabel = (labelId: string, kept: boolean) => {
+    if (!docId) return;
+    setLabelError(null);
+    keepLabel(docId, labelId, kept).then(
+      () => {
+        reloadView();
+        reloadPapers();
+      },
+      (error: unknown) => setLabelError({ labelId, message: String(error) }),
     );
   };
   const editAt = (blockId: string) => {
@@ -879,6 +896,9 @@ export function App() {
               progress={shownProgress}
               editing={shownEditing}
               onEdit={editAt}
+              labelMode={docId ? savedLabelMode(docId) : undefined}
+              onKeepLabel={switchLabel}
+              labelError={labelError}
               onSave={(text) => editing && save(editing, text, editing.replaces)}
               onCancelEdit={() => setEditing(null)}
               picking={shownReusing !== null}

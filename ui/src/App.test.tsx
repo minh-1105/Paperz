@@ -13,6 +13,7 @@ import {
   newProjectFromPaper,
   newProjectFromSource,
   dropSetAside,
+  keepLabel,
   reuseDraft,
   saveTranslation,
   translateSection,
@@ -131,6 +132,7 @@ vi.mock("./api/commands", () => ({
   importDoi: vi.fn(),
   importPdf: vi.fn(),
   saveTranslation: vi.fn(),
+  keepLabel: vi.fn(() => Promise.resolve()),
   setAsideList: () => Promise.resolve(asides),
   reuseDraft: vi.fn(),
   dropSetAside: vi.fn(),
@@ -210,6 +212,43 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Mục lục" }));
     expect(await screen.findByRole("button", { name: "Background" })).toBeTruthy();
     expect(await screen.findByText("Recurrent models.")).toBeTruthy();
+  });
+
+  it("keeping a figure label saves it and reads the section again", async () => {
+    const figure = (text: string, origin: "human" | "machine"): SectionView => ({
+      ...view,
+      blocks: [
+        {
+          block: {
+            type: "figure",
+            id: "s1.b1",
+            caption: "Loss.",
+            labels: [{ id: "s1.b1.l1", text: "Epoch", kind: "tikz" }],
+          },
+          checks: [],
+          labels: [
+            {
+              id: "s1.b1.l1",
+              checks: [],
+              translation: { origin, status: "ok", text },
+              placement: origin === "human" ? "kept" : "figure",
+            },
+          ],
+        },
+      ],
+    });
+    saved = figure("Số vòng", "machine");
+    vi.mocked(keepLabel).mockImplementation(() => {
+      saved = figure("Epoch", "human");
+      return Promise.resolve();
+    });
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Thư viện" }));
+    fireEvent.click(await screen.findByText("Attention Is All You Need"));
+    fireEvent.click(await screen.findByRole("button", { name: "Giữ nguyên" }));
+    expect(keepLabel).toHaveBeenCalledWith("d1", "s1.b1.l1", true);
+    expect(await screen.findByTitle("Trong PDF dịch, hình giữ chữ gốc")).toBeTruthy();
+    expect(screen.queryByText("Số vòng")).toBeNull();
   });
 
   it("Ctrl+B hides and shows the side panel", async () => {
@@ -730,7 +769,7 @@ describe("App", () => {
       fireEvent.click(screen.getByRole("button", { name: "Tạo" }));
       await vi.waitFor(() => expect(savedShell().mode).toBe("write"));
       // The paper is from arXiv LaTeX, so it keeps its own layout by default.
-      expect(newProjectFromSource).toHaveBeenCalledWith(overview.doc_id, "");
+      expect(newProjectFromSource).toHaveBeenCalledWith(overview.doc_id, "", "place");
       expect(newProjectFromPaper).not.toHaveBeenCalled();
     });
   });

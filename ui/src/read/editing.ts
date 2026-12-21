@@ -21,7 +21,18 @@ export interface EditTarget {
   error: string | null;
 }
 
-/** The text a unit is translated from: a titled heading, a paragraph or a caption.
+/** The words of a figure label by its ID, with the block's translations of its labels. */
+function labelOf(view: SectionView, id: string) {
+  for (const { block, labels } of view.blocks) {
+    if (block.type !== "figure") continue;
+    const label = block.labels?.find((l) => l.id === id);
+    if (label) return { text: label.text, view: labels?.find((l) => l.id === id) };
+  }
+  return null;
+}
+
+/** The text a unit is translated from: a titled heading, a paragraph, a caption or the
+ *  words of a figure label.
  *  Null for equations, code, figures and tables without a caption, and unknown IDs. */
 export function sourceOf(view: SectionView, blockId: string): string | null {
   if (blockId === `${view.section_id}.h`) return view.heading.trim() !== "" ? view.heading : null;
@@ -32,6 +43,8 @@ export function sourceOf(view: SectionView, blockId: string): string | null {
     case "figure":
     case "table":
       return block.caption ?? null;
+    case undefined:
+      return labelOf(view, blockId)?.text ?? null;
     default:
       return null;
   }
@@ -43,7 +56,8 @@ export function startEdit(view: SectionView, blockId: string): EditTarget | null
   const translation =
     blockId === `${view.section_id}.h`
       ? view.heading_translation
-      : view.blocks.find((b) => b.block.id === blockId)?.translation;
+      : (view.blocks.find((b) => b.block.id === blockId) ?? labelOf(view, blockId)?.view)
+          ?.translation;
   return {
     docId: view.doc_id,
     sectionId: view.section_id,

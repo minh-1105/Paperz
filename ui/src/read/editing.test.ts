@@ -20,7 +20,25 @@ const view: SectionView = {
       checks: [],
       translation: { origin: "machine", status: "ok", text: "Con mèo." },
     },
-    { block: { type: "figure", id: "s1.b4" }, checks: [] },
+    {
+      block: {
+        type: "figure",
+        id: "s1.b4",
+        labels: [
+          { id: "s1.b4.l1", text: "Epoch", kind: "vector" },
+          { id: "s1.b4.l2", text: "Loss", kind: "vector" },
+        ],
+      },
+      checks: [],
+      labels: [
+        {
+          id: "s1.b4.l1",
+          checks: [],
+          translation: { origin: "human", status: "ok", text: "Vòng" },
+        },
+        { id: "s1.b4.l2", checks: [] },
+      ],
+    },
   ],
   placeholders: { M1: { kind: "math_inline", value: "x" } },
   placeholder_text: {},
@@ -33,12 +51,23 @@ describe("sourceOf", () => {
     expect(sourceOf(view, "s1.b3")).toBe("A cat.");
     expect(sourceOf(view, "s1.b2")).toBeNull();
     expect(sourceOf(view, "s1.b4")).toBeNull();
+    expect(sourceOf(view, "s1.b4.l1")).toBe("Epoch");
+    expect(sourceOf(view, "s1.b4.l9")).toBeNull();
     expect(sourceOf(view, "s9.b1")).toBeNull();
     expect(sourceOf({ ...view, heading: " " }, "s1.h")).toBeNull();
   });
 });
 
 describe("startEdit", () => {
+  it("opens a figure label like any unit", () => {
+    expect(startEdit(view, "s1.b4.l1")).toMatchObject({
+      source: "Epoch",
+      initial: "Vòng",
+      replaces: "Vòng",
+    });
+    expect(startEdit(view, "s1.b4.l2")).toMatchObject({ initial: "", replaces: null });
+  });
+
   it("cannot edit equations or unknown units", () => {
     expect(startEdit(view, "s1.b2")).toBeNull();
     expect(startEdit(view, "nope")).toBeNull();

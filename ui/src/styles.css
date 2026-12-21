@@ -410,6 +410,94 @@ button {
   font-weight: 600;
 }
 
+/* The words inside a figure, under its caption. Where each translation goes reads by the
+   shape of its tag: full outline in the figure, dashed in the key, none when kept. */
+.flabels {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--ink);
+  font-family: var(--sans);
+  font-size: 12.5px;
+}
+
+.flabels h4 {
+  margin: 0 0 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.flabels > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.flabels > ul > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  padding: 4px;
+}
+
+.flabels > ul > li + li {
+  border-top: 1px dotted var(--ink);
+}
+
+.flabels > ul > li.on {
+  outline: 1px solid var(--ink);
+}
+
+.flabels > ul > li.waiting {
+  outline: 1.5px dotted var(--ink);
+}
+
+.flabels > ul > li.needs-review {
+  outline: 1.5px dashed var(--ink);
+}
+
+.sheet.picking .flabels > ul > li:hover {
+  outline: 1px dashed var(--ink);
+}
+
+.flabel-source {
+  color: var(--muted);
+}
+
+.flabel-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.flabel-mark {
+  margin-right: 4px;
+  font-weight: 600;
+}
+
+.flabel-place {
+  padding: 0 5px;
+  border: 1px solid var(--ink);
+  border-radius: 3px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.flabel-place.key {
+  border-style: dashed;
+}
+
+.flabel-place.kept {
+  border-color: transparent;
+}
+
+.flabels .checks,
+.flabels .block-editor,
+.flabels .notice {
+  flex-basis: 100%;
+}
+
 .btn.solid {
   background: var(--ink);
   color: var(--paper);

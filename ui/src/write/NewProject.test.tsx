@@ -95,7 +95,7 @@ describe("NewProject", () => {
     );
     expect((screen.getByLabelText("Ngôn ngữ") as HTMLSelectElement).value).toBe("layout");
     fireEvent.click(screen.getByRole("button", { name: "Tạo" }));
-    expect(onCreateFromSource).toHaveBeenCalledWith("sha256:p", "");
+    expect(onCreateFromSource).toHaveBeenCalledWith("sha256:p", "", "place");
     expect(onCreateFromPaper).not.toHaveBeenCalled();
     expect((await screen.findByRole("alert")).textContent).toContain("main.tex:3");
   });
@@ -133,8 +133,38 @@ describe("NewProject", () => {
     expect((screen.getByLabelText("Ngôn ngữ") as HTMLSelectElement).value).toBe("layout");
     expect(screen.getByText(/chính các trang PDF/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Tạo" }));
-    expect(onCreateFromPdf).toHaveBeenCalledWith("sha256:p", "");
+    expect(onCreateFromPdf).toHaveBeenCalledWith("sha256:p", "", "place");
     expect(onCreateFromSource).not.toHaveBeenCalled();
     expect((await screen.findByRole("alert")).textContent).toContain("nhập lại file PDF");
+  });
+
+  it("remembers per paper what to do with the words in figures", () => {
+    localStorage.clear();
+    const onCreateFromPdf = vi.fn(() => new Promise<never>(() => {}));
+    const open = (docId: string) =>
+      render(
+        <NewProject
+          paper={{ docId, title: "Attention", pdf: true }}
+          fromPaper
+          onCreate={vi.fn()}
+          onCreateFromPaper={vi.fn()}
+          onCreateFromPdf={onCreateFromPdf}
+          onDone={() => {}}
+        />,
+      );
+    const select = () => screen.getByLabelText("Chữ trong hình") as HTMLSelectElement;
+    const first = open("sha256:p");
+    fireEvent.change(select(), { target: { value: "key_only" } });
+    fireEvent.click(screen.getByRole("button", { name: "Tạo" }));
+    expect(onCreateFromPdf).toHaveBeenCalledWith("sha256:p", "", "key_only");
+    first.unmount();
+    const again = open("sha256:p");
+    expect(select().value).toBe("key_only");
+    // A regenerated project has no such choice.
+    fireEvent.change(screen.getByLabelText("Ngôn ngữ"), { target: { value: "translated" } });
+    expect(screen.queryByLabelText("Chữ trong hình")).toBeNull();
+    again.unmount();
+    open("sha256:other");
+    expect(select().value).toBe("place");
   });
 });

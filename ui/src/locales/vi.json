@@ -39,6 +39,19 @@
       "spaceBeforePunctuation": "Có dấu cách trước dấu câu",
       "spaceInParentheses": "Có dấu cách ngay trong ngoặc",
       "headingPeriod": "Tiêu đề không nên kết thúc bằng dấu chấm"
+    },
+    "labels": {
+      "title": "Chữ trong hình",
+      "figure": "trong hình",
+      "key": "ở chú giải",
+      "kept": "giữ nguyên",
+      "figureHint": "Trong PDF dịch, bản dịch nằm đúng chỗ chữ gốc trong hình",
+      "keyHint": "Trong PDF dịch, bản dịch nằm trong chú giải sau chú thích hình; hình giữ chữ gốc",
+      "keptHint": "Trong PDF dịch, hình giữ chữ gốc",
+      "doKeep": "Giữ nguyên",
+      "doKeepHint": "Để chữ gốc trong hình, không dịch nhãn này",
+      "doTranslate": "Dịch",
+      "doTranslateHint": "Dùng lại bản dịch trước đó của nhãn này"
     }
   },
   "add": {
@@ -274,7 +287,16 @@
     "layoutPdfHint": "Đặt bản dịch vào chính các trang PDF của paper, đúng chỗ đoạn tiếng Anh; hình, bảng và công thức giữ nguyên, chữ được thu nhỏ khi tiếng Việt cần thêm chỗ. Đoạn chưa dịch vẫn để tiếng Anh. Nếu đã cài TeX thì biên dịch luôn.",
     "makingLayoutPdf": "Đang gỡ chữ khỏi trang và đặt bản dịch vào…",
     "notPdf": "Paper này không được đọc từ PDF.",
-    "noLayout": "PDF này được nhập trước khi PaperZ lưu vị trí của chữ. Hãy nhập lại file PDF rồi thử lại."
+    "noLayout": "PDF này được nhập trước khi PaperZ lưu vị trí của chữ. Hãy nhập lại file PDF rồi thử lại.",
+    "labels": {
+      "title": "Chữ trong hình",
+      "place": "Dịch trong hình",
+      "key_only": "Chỉ chú giải",
+      "keep": "Giữ nguyên hình",
+      "placeHint": "Bản dịch thay chữ gốc ngay trong hình; chữ nào không đủ chỗ thì vào chú giải sau chú thích hình.",
+      "key_onlyHint": "Hình giữ nguyên; mọi bản dịch nằm trong chú giải sau chú thích hình.",
+      "keepHint": "Hình giữ nguyên, chỉ dịch chú thích hình."
+    }
   },
   "projects": {
     "label": "Dự án LaTeX",
