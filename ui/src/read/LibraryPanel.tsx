@@ -1,3 +1,4 @@
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { PaperSummary, ProjectMeta } from "../api/generated";
 import { Icon } from "../shell/icons";
@@ -16,6 +17,9 @@ interface Props {
   project: string | null;
   onProject: (id: string) => void;
   onNewProject: () => void;
+  /** Deletes for good; asked for in the row first. */
+  onDeletePaper: (docId: string) => Promise<void>;
+  onDeleteProject: (id: string) => Promise<void>;
 }
 
 /** The papers in the library and the way to add one, then the LaTeX projects and the way to
@@ -30,6 +34,8 @@ export function LibraryPanel({
   project,
   onProject,
   onNewProject,
+  onDeletePaper,
+  onDeleteProject,
 }: Props) {
   const { t } = useTranslation();
   return (
@@ -44,7 +50,16 @@ export function LibraryPanel({
       {papers.status === "done" && (
         <ul className="side-list">
           {papers.value.map((paper) => (
-            <li key={paper.doc_id}>
+            <Deletable
+              key={paper.doc_id}
+              name={paper.title}
+              question={
+                paper.translated_blocks > 0
+                  ? t("sidebar.deletePaperTranslated", { count: paper.translated_blocks })
+                  : t("sidebar.deletePaper")
+              }
+              onDelete={() => onDeletePaper(paper.doc_id)}
+            >
               <button
                 type="button"
                 className={paper.doc_id === selected ? "side-item paper on" : "side-item paper"}
@@ -70,7 +85,7 @@ export function LibraryPanel({
                 </span>
                 <ProgressMark done={paper.translated_blocks} total={paper.translatable_blocks} />
               </button>
-            </li>
+            </Deletable>
           ))}
         </ul>
       )}
@@ -95,7 +110,12 @@ export function LibraryPanel({
       {projects.status === "done" && (
         <ul className="side-list">
           {projects.value.map((p) => (
-            <li key={p.id}>
+            <Deletable
+              key={p.id}
+              name={p.name}
+              question={t("projects.deleteAsk")}
+              onDelete={() => onDeleteProject(p.id)}
+            >
               <button
                 type="button"
                 className={p.id === project ? "side-item on" : "side-item"}
@@ -105,11 +125,88 @@ export function LibraryPanel({
                 <Icon name="tex" size={14} />
                 <span className="side-name">{p.name}</span>
               </button>
-            </li>
+            </Deletable>
           ))}
         </ul>
       )}
     </>
+  );
+}
+
+/** A row with a delete button (shown on hover and focus) that asks under the row first. */
+function Deletable({
+  name,
+  question,
+  onDelete,
+  children,
+}: {
+  name: string;
+  question: string;
+  onDelete: () => Promise<void>;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const close = () => {
+    setAsking(false);
+    setError(null);
+  };
+  const run = () => {
+    setBusy(true);
+    setError(null);
+    onDelete().then(
+      () => setBusy(false),
+      (e: unknown) => {
+        setBusy(false);
+        setError(String(e));
+      },
+    );
+  };
+  return (
+    <li>
+      <div className="side-row">
+        {children}
+        <button
+          type="button"
+          className="ibtn side-delete"
+          aria-label={t("sidebar.delete", { name })}
+          title={t("files.deleteShort")}
+          aria-expanded={asking}
+          onClick={() => (asking ? close() : setAsking(true))}
+        >
+          <Icon name="x" size={13} />
+        </button>
+      </div>
+      {asking && (
+        <div
+          className="notice confirm inline"
+          role="group"
+          aria-label={t("sidebar.delete", { name })}
+          onKeyDown={(e) => {
+            if (e.key !== "Escape") return;
+            e.stopPropagation();
+            close();
+          }}
+        >
+          <p>{question}</p>
+          {error && (
+            <p className="error" role="alert">
+              {error === "busy" ? t("sidebar.deleteBusy") : t("sidebar.deleteFailed", { message: error })}
+            </p>
+          )}
+          <div className="confirm-actions">
+            <button type="button" className="tbtn solid" disabled={busy} onClick={run}>
+              {t("files.deleteShort")}
+            </button>
+            <button type="button" className="tbtn ghost" autoFocus onClick={close}>
+              {t("files.cancel")}
+            </button>
+          </div>
+        </div>
+      )}
+    </li>
   );
 }
 

@@ -1,5 +1,11 @@
 {
   "sidebar": {
+    "delete": "Xoá {{name}}",
+    "deletePaper": "Xoá bài này khỏi thư viện? Không hoàn tác được. Dự án LaTeX đã xuất vẫn còn.",
+    "deletePaperTranslated_one": "Xoá bài này cùng {{count}} đoạn đã dịch? Không hoàn tác được. Dự án LaTeX đã xuất vẫn còn.",
+    "deletePaperTranslated_other": "Xoá bài này cùng {{count}} đoạn đã dịch? Không hoàn tác được. Dự án LaTeX đã xuất vẫn còn.",
+    "deleteBusy": "Đang nhập hoặc dịch bài. Đợi xong rồi xoá.",
+    "deleteFailed": "Không xoá được: {{message}}",
     "empty": "Chưa có paper nào.",
     "progress": "{{done}}/{{total}} đoạn đã dịch",
     "loadFailed": "Không đọc được thư viện: {{message}}",
@@ -311,6 +317,7 @@
     }
   },
   "projects": {
+    "deleteAsk": "Xoá dự án này cùng mọi tệp và PDF trong đó? Không hoàn tác được. Bài báo vẫn còn trong thư viện.",
     "label": "Dự án LaTeX",
     "new": "Dự án mới",
     "empty": "Chưa có dự án nào.",

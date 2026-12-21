@@ -340,6 +340,13 @@ async fn a_project_over_pdf_pages_shows_the_papers_own_file() {
     let source = ok(f.library.paths().source_dir(DOC_ID));
     ok(fs::write(source.join("source.pdf"), "%PDF paper"));
     assert_eq!(ok(f.original(None, &meta.id).await), b"%PDF paper");
+    // The paper is deleted: the project still has the copy its pages come from.
+    ok(fs::write(
+        f.projects.dir(&meta.id).join("original.pdf"),
+        "%PDF copy",
+    ));
+    ok(f.library.remove_paper(DOC_ID).await);
+    assert_eq!(ok(f.original(None, &meta.id).await), b"%PDF copy");
 }
 
 #[tokio::test]

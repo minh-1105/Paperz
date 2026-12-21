@@ -285,6 +285,17 @@ export function renameProjectPath(projectId: string, from: string, to: string): 
   return invoke("rename_project_path", { projectId, from, to });
 }
 
+/** Deletes a paper with its translations; ask the user first. Rejects with `busy` while
+ *  something is imported or translated. */
+export function deletePaper(docId: string): Promise<void> {
+  return invoke("delete_paper", { docId });
+}
+
+/** Deletes a project with all its files; ask the user first. */
+export function deleteProject(projectId: string): Promise<void> {
+  return invoke("delete_project", { projectId });
+}
+
 /** Deletes a file or folder; ask the user first. */
 export function deleteProjectPath(projectId: string, path: string): Promise<void> {
   return invoke("delete_project_path", { projectId, path });

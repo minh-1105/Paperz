@@ -234,6 +234,14 @@ pub async fn import_pdf(
         .map_err(message)
 }
 
+/// Deletes a paper with its translations; the UI asks the user first. Rejects with `busy`
+/// while something is imported or translated.
+#[tauri::command]
+pub async fn delete_paper(state: State<'_, AppState>, doc_id: String) -> Result<(), String> {
+    let _one_at_a_time = state.writing.try_lock().map_err(|_| "busy".to_owned())?;
+    state.library.remove_paper(&doc_id).await.map_err(message)
+}
+
 /// A missing setting, as a code the UI turns into its own text: `model_not_set:<mode>` or
 /// `missing_key:<provider>`. `None` for other errors, which reach the UI as their message.
 fn config_error_code(error: &ConfigError) -> Option<String> {
@@ -640,6 +648,17 @@ pub async fn new_project(
     engine: Engine,
 ) -> Result<ProjectMeta, String> {
     create_project(&state.projects, &name, engine).map_err(project_error)
+}
+
+/// Deletes a project with all its files; the UI asks the user first. A compile of it stops.
+#[tauri::command]
+pub async fn delete_project(state: State<'_, AppState>, project_id: String) -> Result<(), String> {
+    state
+        .compiles
+        .run(&project_id, async { state.projects.remove(&project_id) })
+        .await
+        .ok_or_else(|| "busy".to_owned())?
+        .map_err(project_error)
 }
 
 /// The files and folders of a project.

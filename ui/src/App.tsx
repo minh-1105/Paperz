@@ -39,6 +39,8 @@ import {
   createProjectFile,
   createProjectDir,
   renameProjectPath,
+  deletePaper,
+  deleteProject,
   deleteProjectPath,
   importProjectFile,
   pickUpload,
@@ -88,6 +90,7 @@ import { PdfPane, previewKind, type PdfPaneApi } from "./write/PdfPane";
 import type { PagePoint } from "./write/PdfView";
 import { useAutoCompile, useCompile, type CompileApi } from "./write/useCompile";
 import {
+  NO_PROJECT,
   loadProjectState,
   parentDirs,
   saveProjectState,
@@ -690,6 +693,16 @@ export function App() {
     </>
   );
 
+  const removePaper = (id: string) =>
+    deletePaper(id).then(() => {
+      if (docId === id) setDocId(null);
+      reloadPapers();
+    });
+  const removeProject = (id: string) =>
+    deleteProject(id).then(() => {
+      setProject((p) => (p.projectId === id ? NO_PROJECT : p));
+      setProjectsVersion((n) => n + 1);
+    });
   const startProject = () => {
     setNewFromPaper(false);
     setScreen("newProject");
@@ -713,6 +726,8 @@ export function App() {
             project={reading ? null : project.projectId}
             onProject={(id) => openProject(id)}
             onNewProject={startProject}
+            onDeletePaper={removePaper}
+            onDeleteProject={removeProject}
           />
         );
       case "contents":

@@ -13,6 +13,8 @@ import {
   newProjectFromPaper,
   newProjectFromSource,
   projectOriginal,
+  deletePaper,
+  deleteProject,
   dropSetAside,
   keepLabel,
   reuseDraft,
@@ -161,6 +163,8 @@ vi.mock("./api/commands", () => ({
   createProjectFile: vi.fn(),
   createProjectDir: vi.fn(),
   renameProjectPath: vi.fn(),
+  deletePaper: vi.fn(() => Promise.resolve()),
+  deleteProject: vi.fn(() => Promise.resolve()),
   deleteProjectPath: vi.fn(),
   importProjectFile: vi.fn(),
   pickUpload: vi.fn(),
@@ -777,6 +781,29 @@ describe("App", () => {
       expect(newProjectFromSource).toHaveBeenCalledWith(overview.doc_id, "", "place");
       expect(newProjectFromPaper).not.toHaveBeenCalled();
     });
+  });
+
+  it("deleting the open paper closes it; deleting the open project leaves none open", async () => {
+    projects = [thesis];
+    localStorage.setItem(
+      "paperz.project",
+      JSON.stringify({ projectId: "luan-van", file: null, open: [] }),
+    );
+    vi.mocked(deleteProject).mockImplementation(() => {
+      projects = [];
+      return Promise.resolve();
+    });
+    await openPaper();
+    fireEvent.click(screen.getByRole("button", { name: "Xoá Luận văn" }));
+    fireEvent.click(screen.getByRole("button", { name: "Xoá" }));
+    await vi.waitFor(() =>
+      expect(JSON.parse(localStorage.getItem("paperz.project") ?? "{}").projectId).toBeNull(),
+    );
+    expect(deleteProject).toHaveBeenCalledWith("luan-van");
+    fireEvent.click(screen.getByRole("button", { name: "Xoá Attention Is All You Need" }));
+    fireEvent.click(screen.getByRole("button", { name: "Xoá" }));
+    await vi.waitFor(() => expect(screen.queryByText("Recurrent models.")).toBeNull());
+    expect(deletePaper).toHaveBeenCalledWith("d1");
   });
 
   describe("the paper's PDFs in read mode", () => {

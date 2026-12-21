@@ -1,5 +1,11 @@
 {
   "sidebar": {
+    "delete": "Delete {{name}}",
+    "deletePaper": "Delete this paper from the library? This cannot be undone. Exported LaTeX projects stay.",
+    "deletePaperTranslated_one": "Delete this paper and its {{count}} translated block? This cannot be undone. Exported LaTeX projects stay.",
+    "deletePaperTranslated_other": "Delete this paper and its {{count}} translated blocks? This cannot be undone. Exported LaTeX projects stay.",
+    "deleteBusy": "A paper is being added or translated. Delete when that is done.",
+    "deleteFailed": "Could not delete it: {{message}}",
     "empty": "No papers yet.",
     "progress": "{{done}}/{{total}} blocks translated",
     "loadFailed": "Cannot read the library: {{message}}",
@@ -311,6 +317,7 @@
     }
   },
   "projects": {
+    "deleteAsk": "Delete this project with all its files and PDFs? This cannot be undone. The paper stays in the library.",
     "label": "LaTeX projects",
     "new": "New project",
     "empty": "No projects yet.",

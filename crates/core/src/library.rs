@@ -65,6 +65,17 @@ pub enum LibraryError {
     },
 }
 
+/// Where a paper's files are on their way out, in the data directory.
+const REMOVING_DIR: &str = "removing-paper";
+
+/// Deletes the folder `dir` if there is one.
+fn clear(dir: &Path) -> Result<(), LibraryError> {
+    match std::fs::remove_dir_all(dir) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(io_error(dir)(e)),
+        _ => Ok(()),
+    }
+}
+
 fn io_error(path: &Path) -> impl FnOnce(std::io::Error) -> LibraryError + '_ {
     move |source| LibraryError::Io {
         path: path.to_owned(),
@@ -153,6 +164,40 @@ impl Library {
             Err(e) => return Err(io_error(&path)(e)),
         };
         serde_json::from_slice(&bytes).map_err(|source| LibraryError::Json { path, source })
+    }
+
+    /// Deletes a paper: its files, translations with their history, and set-aside
+    /// translations. Glossary terms, usage records, caches and LaTeX projects stay.
+    pub async fn remove_paper(&self, doc_id: &str) -> Result<(), LibraryError> {
+        let dir = self.paths.paper_dir(doc_id)?;
+        let mut tx = self.store.pool().begin_with("BEGIN IMMEDIATE").await?;
+        let deleted = sqlx::query("DELETE FROM papers WHERE doc_id = ?1")
+            .bind(doc_id)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+        if deleted == 0 {
+            return Err(LibraryError::PaperNotFound(doc_id.to_owned()));
+        }
+        // Moved aside first: a rename is all or nothing, so a file still in use fails here
+        // and the paper stays whole.
+        let gone = self.paths.root().join(REMOVING_DIR);
+        let moved = dir.is_dir();
+        if moved {
+            clear(&gone)?;
+            std::fs::rename(&dir, &gone).map_err(io_error(&dir))?;
+        }
+        if let Err(e) = tx.commit().await {
+            if moved && let Err(back) = std::fs::rename(&gone, &dir) {
+                tracing::error!(error = %back, "could not put a paper's files back");
+            }
+            return Err(e.into());
+        }
+        if let Err(error) = clear(&gone) {
+            // Tried again when the next paper is deleted.
+            tracing::warn!(%error, "could not delete a removed paper's files");
+        }
+        Ok(())
     }
 
     /// A paper's metadata and table of contents with per-section progress.

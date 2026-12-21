@@ -707,3 +707,57 @@ fn library_futures_are_send(library: &Library, doc: &Document) {
     assert_send(library.section_view(DOC_ID, "s1"));
     assert_send(edits::set_label_kept(library.store(), DOC_ID, "l", true));
 }
+
+#[tokio::test]
+async fn remove_paper_deletes_its_rows_and_files_only() {
+    let (_dir, library) = open().await;
+    let mut other = document();
+    other.doc_id = "sha256:other".into();
+    for doc in [&document(), &other] {
+        library
+            .save_document(doc)
+            .await
+            .unwrap_or_else(|e| panic!("save: {e}"));
+        library::save_machine_translation(
+            library.store(),
+            &MachineTranslation {
+                doc_id: &doc.doc_id,
+                ..machine("s1.b1", "Một ⟦M1⟧.", TranslationStatus::Ok)
+            },
+            false,
+        )
+        .await
+        .unwrap_or_else(|e| panic!("translate: {e}"));
+    }
+
+    library
+        .remove_paper(DOC_ID)
+        .await
+        .unwrap_or_else(|e| panic!("remove: {e}"));
+
+    let left = library::list_papers(library.store())
+        .await
+        .unwrap_or_else(|e| panic!("list: {e}"));
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].doc_id, other.doc_id);
+    assert_eq!(left[0].translated_blocks, 1);
+    let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM translations")
+        .fetch_one(library.store().pool())
+        .await
+        .unwrap_or_else(|e| panic!("count: {e}"));
+    assert_eq!(rows, 1);
+    let entries = std::fs::read_dir(library.paths().papers())
+        .unwrap_or_else(|e| panic!("read dir: {e}"))
+        .count();
+    assert_eq!(entries, 1);
+    assert!(!library.paths().root().join("removing-paper").exists());
+    assert!(matches!(
+        library.remove_paper(DOC_ID).await,
+        Err(LibraryError::PaperNotFound(_))
+    ));
+    // It can be added again.
+    library
+        .save_document(&document())
+        .await
+        .unwrap_or_else(|e| panic!("save again: {e}"));
+}

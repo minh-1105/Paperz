@@ -255,7 +255,16 @@ impl Projects {
     /// Deletes a whole project folder.
     pub fn remove(&self, id: &str) -> Result<(), ProjectError> {
         let dir = self.project_dir(id)?;
-        fs::remove_dir_all(dir)?;
+        // Moved aside first: a rename is all or nothing, so a file still in use fails here
+        // and the project stays whole. The name is no valid project id.
+        let gone = self.root.join(format!(".removing-{id}"));
+        if gone.exists() {
+            fs::remove_dir_all(&gone)?;
+        }
+        fs::rename(&dir, &gone)?;
+        if let Err(error) = fs::remove_dir_all(&gone) {
+            tracing::warn!(%id, %error, "could not delete all files of a removed project");
+        }
         Ok(())
     }
 

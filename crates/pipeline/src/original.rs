@@ -17,6 +17,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use paperz_core::export::overlay::ORIGINAL_PDF;
 use paperz_core::latex::inplace::{InPlaceOptions, translate_in_place};
 use paperz_core::latex::{DirSource, LatexError};
 use paperz_core::library::{Library, LibraryError};
@@ -80,10 +81,13 @@ pub async fn original_pdf(
     match kind {
         OriginalPdf::Paper => {
             let file = library.paths().source_dir(doc_id)?.join("source.pdf");
-            fs::read(file).map_err(|e| match e.kind() {
-                io::ErrorKind::NotFound => OriginalError::PaperMissing,
-                _ => e.into(),
-            })
+            match fs::read(file) {
+                // The paper was deleted: the project lays its text over a copy.
+                Err(e) if e.kind() == io::ErrorKind::NotFound => projects
+                    .read_bytes(id, ORIGINAL_PDF)
+                    .map_err(|_| OriginalError::PaperMissing),
+                other => Ok(other?),
+            }
         }
         OriginalPdf::Compiled => {
             if let Some(bytes) = projects.read_original(id)? {

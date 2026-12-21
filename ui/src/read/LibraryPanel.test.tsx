@@ -26,6 +26,8 @@ const base = {
   project: null,
   onProject: () => {},
   onNewProject: () => {},
+  onDeletePaper: () => Promise.resolve(),
+  onDeleteProject: () => Promise.resolve(),
 };
 
 const thesis: ProjectMeta = {
@@ -56,6 +58,26 @@ describe("LibraryPanel", () => {
     render(<LibraryPanel {...base} papers={{ status: "done", value: [] }} onAdd={onAdd} />);
     fireEvent.click(screen.getByRole("button", { name: "Thêm paper" }));
     expect(onAdd).toHaveBeenCalledTimes(1);
+  });
+
+  it("deletes a paper only after asking, and says why it could not", async () => {
+    const onDeletePaper = vi.fn(() => Promise.reject("busy"));
+    render(
+      <LibraryPanel
+        {...base}
+        papers={{ status: "done", value: [paper] }}
+        onDeletePaper={onDeletePaper}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Xoá Attention Is All You Need" }));
+    expect(screen.getByText(/cùng 12 đoạn đã dịch/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Huỷ" }));
+    expect(screen.queryByText(/cùng 12 đoạn đã dịch/)).toBeNull();
+    expect(onDeletePaper).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Xoá Attention Is All You Need" }));
+    fireEvent.click(screen.getByRole("button", { name: "Xoá" }));
+    expect(onDeletePaper).toHaveBeenCalledWith("arxiv-1706.03762v7");
+    expect(await screen.findByText(/Đợi xong rồi xoá/)).toBeTruthy();
   });
 
   it("lists the LaTeX projects, opens one and starts a new one", () => {

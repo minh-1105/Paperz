@@ -62,6 +62,7 @@ The script is [`install.ps1`](install.ps1) in this repository; read it before ru
 - The original and the translation side by side, block by block.
 - Edit any translation in place. Your own edits are never overwritten by a later run.
 - Under each figure, a list of its words shows the translation of each and where it will go. Edit one, or keep the original word.
+- Delete papers and LaTeX projects you no longer need, each on its own.
 - After a re-import, translations whose source text changed are set aside for you to review, not silently reused.
 
 **Publish**
@@ -70,7 +71,7 @@ The script is [`install.ps1`](install.ps1) in this repository; read it before ru
   - **Translate in the figure**: each translation takes the place of the original word, at a size that fits. One that does not fit goes into a short key after the caption.
   - **Key only**: figures stay as they are, and all translations go into the key.
   - **Keep figures as they are**: only captions are translated.
-- The translated PDF and the original side by side, scrolling together page by page.
+- The translated PDF and the original side by side while you read, scrolling together page by page.
 - A built-in LaTeX workspace: file tree, editor, compile, PDF preview and an error list that jumps to the line.
 
 ## Translate with Claude, without an API key

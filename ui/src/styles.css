@@ -202,6 +202,36 @@ button {
   background: var(--wash);
 }
 
+/* The delete button takes the place of the progress mark while the row is pointed at. */
+.side-row {
+  position: relative;
+}
+
+.side-delete {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  width: 24px;
+  height: 24px;
+  opacity: 0;
+}
+
+.side-row:hover .side-delete,
+.side-row:focus-within .side-delete,
+.side-delete[aria-expanded="true"] {
+  opacity: 1;
+}
+
+.side-row:hover .pmark,
+.side-row:focus-within .pmark {
+  visibility: hidden;
+}
+
+.side-row:hover .side-name,
+.side-row:focus-within .side-name {
+  padding-right: 22px;
+}
+
 .side-item.on {
   background: var(--wash-strong);
   font-weight: 600;
