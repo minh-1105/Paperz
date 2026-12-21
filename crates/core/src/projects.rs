@@ -252,6 +252,17 @@ impl Projects {
         Ok(meta)
     }
 
+    /// Gives a project another name; its folder keeps its own. An empty one changes nothing.
+    pub fn set_name(&self, id: &str, name: &str) -> Result<(), ProjectError> {
+        let mut meta = self.meta(id)?;
+        let name = name.trim();
+        if !name.is_empty() {
+            meta.name = name.to_owned();
+            self.save_meta(&meta)?;
+        }
+        Ok(())
+    }
+
     /// Deletes a whole project folder.
     pub fn remove(&self, id: &str) -> Result<(), ProjectError> {
         let dir = self.project_dir(id)?;

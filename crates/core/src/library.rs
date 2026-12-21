@@ -166,6 +166,17 @@ impl Library {
         serde_json::from_slice(&bytes).map_err(|source| LibraryError::Json { path, source })
     }
 
+    /// Gives a paper another title, until it is imported again. An empty one changes nothing.
+    pub async fn rename_paper(&self, doc_id: &str, title: &str) -> Result<(), LibraryError> {
+        let mut doc = self.load_document(doc_id).await?;
+        let title = title.trim();
+        if !title.is_empty() && title != doc.title {
+            doc.title = title.to_owned();
+            self.save_document(&doc).await?;
+        }
+        Ok(())
+    }
+
     /// Deletes a paper: its files, translations with their history, and set-aside
     /// translations. Glossary terms, usage records, caches and LaTeX projects stay.
     pub async fn remove_paper(&self, doc_id: &str) -> Result<(), LibraryError> {

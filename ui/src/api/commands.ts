@@ -285,6 +285,16 @@ export function renameProjectPath(projectId: string, from: string, to: string): 
   return invoke("rename_project_path", { projectId, from, to });
 }
 
+/** Gives a paper another title; an empty one changes nothing. May reject with `busy`. */
+export function renamePaper(docId: string, title: string): Promise<void> {
+  return invoke("rename_paper", { docId, title });
+}
+
+/** Gives a project another name; an empty one changes nothing. */
+export function renameProject(projectId: string, name: string): Promise<void> {
+  return invoke("rename_project", { projectId, name });
+}
+
 /** Deletes a paper with its translations; ask the user first. Rejects with `busy` while
  *  something is imported or translated. */
 export function deletePaper(docId: string): Promise<void> {

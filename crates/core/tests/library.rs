@@ -761,3 +761,32 @@ async fn remove_paper_deletes_its_rows_and_files_only() {
         .await
         .unwrap_or_else(|e| panic!("save again: {e}"));
 }
+
+#[tokio::test]
+async fn rename_paper_keeps_its_translations() {
+    let (_dir, library) = open().await;
+    library
+        .save_document(&document())
+        .await
+        .unwrap_or_else(|e| panic!("save: {e}"));
+    let t = machine("s1.b1", "Một ⟦M1⟧.", TranslationStatus::Ok);
+    library::save_machine_translation(library.store(), &t, false)
+        .await
+        .unwrap_or_else(|e| panic!("translate: {e}"));
+    for title in [" Tên khác ", " "] {
+        library
+            .rename_paper(DOC_ID, title)
+            .await
+            .unwrap_or_else(|e| panic!("rename: {e}"));
+    }
+    let papers = library::list_papers(library.store())
+        .await
+        .unwrap_or_else(|e| panic!("list: {e}"));
+    assert_eq!(papers[0].title, "Tên khác");
+    assert_eq!(papers[0].translated_blocks, 1);
+    let overview = library
+        .paper_overview(DOC_ID)
+        .await
+        .unwrap_or_else(|e| panic!("overview: {e}"));
+    assert_eq!(overview.title, "Tên khác");
+}

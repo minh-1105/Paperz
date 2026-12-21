@@ -62,7 +62,7 @@ The script is [`install.ps1`](install.ps1) in this repository; read it before ru
 - The original and the translation side by side, block by block.
 - Edit any translation in place. Your own edits are never overwritten by a later run.
 - Under each figure, a list of its words shows the translation of each and where it will go. Edit one, or keep the original word.
-- Delete papers and LaTeX projects you no longer need, each on its own.
+- Rename or delete papers and LaTeX projects you no longer need, each on its own.
 - After a re-import, translations whose source text changed are set aside for you to review, not silently reused.
 
 **Publish**

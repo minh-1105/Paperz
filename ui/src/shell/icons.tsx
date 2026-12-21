@@ -19,6 +19,7 @@ export type IconName =
   | "glossary"
   | "check"
   | "x"
+  | "more"
   | "tex"
   | "folder"
   | "fileAdd"
@@ -45,6 +46,7 @@ const PATHS: Record<IconName, React.ReactNode> = {
       <path d="m9 11 2-5 2 5M9.7 9.4h2.6" />
     </>
   ),
+  more: <path strokeWidth={2.5} d="M5 12h.01M12 12h.01M19 12h.01" />,
   check: <path d="m5 12 5 5 9-10" />,
   tex: (
     <>

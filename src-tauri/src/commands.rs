@@ -234,6 +234,21 @@ pub async fn import_pdf(
         .map_err(message)
 }
 
+/// Gives a paper another title. Rejects with `busy` like `delete_paper`.
+#[tauri::command]
+pub async fn rename_paper(
+    state: State<'_, AppState>,
+    doc_id: String,
+    title: String,
+) -> Result<(), String> {
+    let _one_at_a_time = state.writing.try_lock().map_err(|_| "busy".to_owned())?;
+    state
+        .library
+        .rename_paper(&doc_id, &title)
+        .await
+        .map_err(message)
+}
+
 /// Deletes a paper with its translations; the UI asks the user first. Rejects with `busy`
 /// while something is imported or translated.
 #[tauri::command]
@@ -649,6 +664,19 @@ pub async fn new_project(
     engine: Engine,
 ) -> Result<ProjectMeta, String> {
     create_project(&state.projects, &name, engine).map_err(project_error)
+}
+
+/// Gives a project another name.
+#[tauri::command]
+pub async fn rename_project(
+    state: State<'_, AppState>,
+    project_id: String,
+    name: String,
+) -> Result<(), String> {
+    state
+        .projects
+        .set_name(&project_id, &name)
+        .map_err(project_error)
 }
 
 /// Deletes a project with all its files; the UI asks the user first. A compile of it stops.

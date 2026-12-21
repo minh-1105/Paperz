@@ -356,6 +356,16 @@ fn older_projects_get_the_place_of_their_original() {
 }
 
 #[test]
+fn a_new_name_keeps_the_folder() {
+    let (_dir, projects, id) = setup();
+    ok(projects.set_name(&id, "  Tên mới "));
+    ok(projects.set_name(&id, "  "));
+    let meta = ok(projects.meta(&id));
+    assert_eq!(meta.name, "Tên mới");
+    assert_eq!(meta.id, id);
+}
+
+#[test]
 fn remove_deletes_the_project() {
     let (_dir, projects, id) = setup();
     ok(projects.remove(&id));

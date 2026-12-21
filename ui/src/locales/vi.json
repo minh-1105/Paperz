@@ -1,11 +1,14 @@
 {
   "sidebar": {
-    "delete": "Xoá {{name}}",
+    "more": "Đổi tên hoặc xoá {{name}}",
+    "moreShort": "Đổi tên, xoá",
+    "rename": "Đổi tên",
+    "newName": "Tên mới",
     "deletePaper": "Xoá bài này khỏi thư viện? Không hoàn tác được. Dự án LaTeX đã xuất vẫn còn.",
     "deletePaperTranslated_one": "Xoá bài này cùng {{count}} đoạn đã dịch? Không hoàn tác được. Dự án LaTeX đã xuất vẫn còn.",
     "deletePaperTranslated_other": "Xoá bài này cùng {{count}} đoạn đã dịch? Không hoàn tác được. Dự án LaTeX đã xuất vẫn còn.",
-    "deleteBusy": "Đang nhập hoặc dịch bài. Đợi xong rồi xoá.",
-    "deleteFailed": "Không xoá được: {{message}}",
+    "busy": "Đang nhập hoặc dịch bài. Đợi xong rồi thử lại.",
+    "changeFailed": "Không làm được: {{message}}",
     "empty": "Chưa có paper nào.",
     "progress": "{{done}}/{{total}} đoạn đã dịch",
     "loadFailed": "Không đọc được thư viện: {{message}}",

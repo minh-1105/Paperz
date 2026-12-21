@@ -163,6 +163,8 @@ vi.mock("./api/commands", () => ({
   createProjectFile: vi.fn(),
   createProjectDir: vi.fn(),
   renameProjectPath: vi.fn(),
+  renamePaper: vi.fn(),
+  renameProject: vi.fn(),
   deletePaper: vi.fn(() => Promise.resolve()),
   deleteProject: vi.fn(() => Promise.resolve()),
   deleteProjectPath: vi.fn(),
@@ -794,13 +796,15 @@ describe("App", () => {
       return Promise.resolve();
     });
     await openPaper();
-    fireEvent.click(screen.getByRole("button", { name: "Xoá Luận văn" }));
+    fireEvent.click(screen.getByRole("button", { name: "Đổi tên hoặc xoá Luận văn" }));
+    fireEvent.click(screen.getByRole("button", { name: "Xoá" }));
     fireEvent.click(screen.getByRole("button", { name: "Xoá" }));
     await vi.waitFor(() =>
       expect(JSON.parse(localStorage.getItem("paperz.project") ?? "{}").projectId).toBeNull(),
     );
     expect(deleteProject).toHaveBeenCalledWith("luan-van");
-    fireEvent.click(screen.getByRole("button", { name: "Xoá Attention Is All You Need" }));
+    fireEvent.click(screen.getByRole("button", { name: "Đổi tên hoặc xoá Attention Is All You Need" }));
+    fireEvent.click(screen.getByRole("button", { name: "Xoá" }));
     fireEvent.click(screen.getByRole("button", { name: "Xoá" }));
     await vi.waitFor(() => expect(screen.queryByText("Recurrent models.")).toBeNull());
     expect(deletePaper).toHaveBeenCalledWith("d1");

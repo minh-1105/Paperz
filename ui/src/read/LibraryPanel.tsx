@@ -17,6 +17,8 @@ interface Props {
   project: string | null;
   onProject: (id: string) => void;
   onNewProject: () => void;
+  onRenamePaper: (docId: string, title: string) => Promise<void>;
+  onRenameProject: (id: string, name: string) => Promise<void>;
   /** Deletes for good; asked for in the row first. */
   onDeletePaper: (docId: string) => Promise<void>;
   onDeleteProject: (id: string) => Promise<void>;
@@ -34,6 +36,8 @@ export function LibraryPanel({
   project,
   onProject,
   onNewProject,
+  onRenamePaper,
+  onRenameProject,
   onDeletePaper,
   onDeleteProject,
 }: Props) {
@@ -50,7 +54,7 @@ export function LibraryPanel({
       {papers.status === "done" && (
         <ul className="side-list">
           {papers.value.map((paper) => (
-            <Deletable
+            <Editable
               key={paper.doc_id}
               name={paper.title}
               question={
@@ -58,6 +62,7 @@ export function LibraryPanel({
                   ? t("sidebar.deletePaperTranslated", { count: paper.translated_blocks })
                   : t("sidebar.deletePaper")
               }
+              onRename={(title) => onRenamePaper(paper.doc_id, title)}
               onDelete={() => onDeletePaper(paper.doc_id)}
             >
               <button
@@ -85,7 +90,7 @@ export function LibraryPanel({
                 </span>
                 <ProgressMark done={paper.translated_blocks} total={paper.translatable_blocks} />
               </button>
-            </Deletable>
+            </Editable>
           ))}
         </ul>
       )}
@@ -110,10 +115,11 @@ export function LibraryPanel({
       {projects.status === "done" && (
         <ul className="side-list">
           {projects.value.map((p) => (
-            <Deletable
+            <Editable
               key={p.id}
               name={p.name}
               question={t("projects.deleteAsk")}
+              onRename={(name) => onRenameProject(p.id, name)}
               onDelete={() => onDeleteProject(p.id)}
             >
               <button
@@ -125,7 +131,7 @@ export function LibraryPanel({
                 <Icon name="tex" size={14} />
                 <span className="side-name">{p.name}</span>
               </button>
-            </Deletable>
+            </Editable>
           ))}
         </ul>
       )}
@@ -133,77 +139,135 @@ export function LibraryPanel({
   );
 }
 
-/** A row with a delete button (shown on hover and focus) that asks under the row first. */
-function Deletable({
+/** A row with a "more" button; rename and delete open under the row, delete asks first. */
+function Editable({
   name,
   question,
+  onRename,
   onDelete,
   children,
 }: {
   name: string;
   question: string;
+  onRename: (name: string) => Promise<void>;
   onDelete: () => Promise<void>;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
-  const [asking, setAsking] = useState(false);
+  const [open, setOpen] = useState<"actions" | "rename" | "delete" | null>(null);
+  const [text, setText] = useState(name);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const close = () => {
-    setAsking(false);
+  const show = (next: typeof open) => {
+    setOpen(next);
     setError(null);
   };
-  const run = () => {
+  const run = (work: Promise<void>) => {
     setBusy(true);
     setError(null);
-    onDelete().then(
-      () => setBusy(false),
+    work.then(
+      () => {
+        setBusy(false);
+        setOpen(null);
+      },
       (e: unknown) => {
         setBusy(false);
         setError(String(e));
       },
     );
   };
+  const cancel = (
+    <button type="button" className="tbtn ghost" onClick={() => show(null)}>
+      {t("files.cancel")}
+    </button>
+  );
   return (
     <li>
       <div className="side-row">
         {children}
         <button
           type="button"
-          className="ibtn side-delete"
-          aria-label={t("sidebar.delete", { name })}
-          title={t("files.deleteShort")}
-          aria-expanded={asking}
-          onClick={() => (asking ? close() : setAsking(true))}
+          className="ibtn"
+          aria-label={t("sidebar.more", { name })}
+          title={t("sidebar.moreShort")}
+          aria-expanded={open !== null}
+          onClick={() => show(open ? null : "actions")}
         >
-          <Icon name="x" size={13} />
+          <Icon name="more" size={14} />
         </button>
       </div>
-      {asking && (
+      {open && (
         <div
-          className="notice confirm inline"
+          className="side-edit"
           role="group"
-          aria-label={t("sidebar.delete", { name })}
+          aria-label={t("sidebar.more", { name })}
           onKeyDown={(e) => {
             if (e.key !== "Escape") return;
             e.stopPropagation();
-            close();
+            show(null);
           }}
         >
-          <p>{question}</p>
+          {open === "actions" && (
+            <div className="confirm-actions">
+              <button
+                type="button"
+                className="tbtn"
+                autoFocus
+                onClick={() => {
+                  setText(name);
+                  show("rename");
+                }}
+              >
+                <Icon name="edit" size={13} /> {t("sidebar.rename")}
+              </button>
+              <button type="button" className="tbtn" onClick={() => show("delete")}>
+                <Icon name="x" size={13} /> {t("files.deleteShort")}
+              </button>
+            </div>
+          )}
+          {open === "rename" && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (text.trim() !== "" && !busy) run(onRename(text.trim()));
+              }}
+            >
+              <input
+                className="input"
+                aria-label={t("sidebar.newName")}
+                autoFocus
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+              />
+              <div className="confirm-actions">
+                <button type="submit" className="tbtn solid" disabled={busy || text.trim() === ""}>
+                  {t("settings.save")}
+                </button>
+                {cancel}
+              </div>
+            </form>
+          )}
+          {open === "delete" && (
+            <>
+              <p>{question}</p>
+              <div className="confirm-actions">
+                <button
+                  type="button"
+                  className="tbtn solid"
+                  disabled={busy}
+                  onClick={() => run(onDelete())}
+                >
+                  {t("files.deleteShort")}
+                </button>
+                {cancel}
+              </div>
+            </>
+          )}
           {error && (
             <p className="error" role="alert">
-              {error === "busy" ? t("sidebar.deleteBusy") : t("sidebar.deleteFailed", { message: error })}
+              {error === "busy" ? t("sidebar.busy") : t("sidebar.changeFailed", { message: error })}
             </p>
           )}
-          <div className="confirm-actions">
-            <button type="button" className="tbtn solid" disabled={busy} onClick={run}>
-              {t("files.deleteShort")}
-            </button>
-            <button type="button" className="tbtn ghost" autoFocus onClick={close}>
-              {t("files.cancel")}
-            </button>
-          </div>
         </div>
       )}
     </li>

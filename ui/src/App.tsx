@@ -41,6 +41,8 @@ import {
   renameProjectPath,
   deletePaper,
   deleteProject,
+  renamePaper,
+  renameProject,
   deleteProjectPath,
   importProjectFile,
   pickUpload,
@@ -726,6 +728,15 @@ export function App() {
             project={reading ? null : project.projectId}
             onProject={(id) => openProject(id)}
             onNewProject={startProject}
+            onRenamePaper={(id, title) =>
+              renamePaper(id, title).then(() => {
+                reloadPapers();
+                reloadOverview();
+              })
+            }
+            onRenameProject={(id, name) =>
+              renameProject(id, name).then(() => setProjectsVersion((n) => n + 1))
+            }
             onDeletePaper={removePaper}
             onDeleteProject={removeProject}
           />

@@ -26,6 +26,8 @@ const base = {
   project: null,
   onProject: () => {},
   onNewProject: () => {},
+  onRenamePaper: () => Promise.resolve(),
+  onRenameProject: () => Promise.resolve(),
   onDeletePaper: () => Promise.resolve(),
   onDeleteProject: () => Promise.resolve(),
 };
@@ -69,15 +71,41 @@ describe("LibraryPanel", () => {
         onDeletePaper={onDeletePaper}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Xoá Attention Is All You Need" }));
+    const more = () =>
+      fireEvent.click(
+        screen.getByRole("button", { name: "Đổi tên hoặc xoá Attention Is All You Need" }),
+      );
+    more();
+    fireEvent.click(screen.getByRole("button", { name: "Xoá" }));
     expect(screen.getByText(/cùng 12 đoạn đã dịch/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Huỷ" }));
     expect(screen.queryByText(/cùng 12 đoạn đã dịch/)).toBeNull();
     expect(onDeletePaper).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Xoá Attention Is All You Need" }));
+    more();
+    fireEvent.click(screen.getByRole("button", { name: "Xoá" }));
     fireEvent.click(screen.getByRole("button", { name: "Xoá" }));
     expect(onDeletePaper).toHaveBeenCalledWith("arxiv-1706.03762v7");
-    expect(await screen.findByText(/Đợi xong rồi xoá/)).toBeTruthy();
+    expect(await screen.findByText(/Đợi xong rồi thử lại/)).toBeTruthy();
+  });
+
+  it("renames a project", async () => {
+    const onRenameProject = vi.fn(() => Promise.resolve());
+    render(
+      <LibraryPanel
+        {...base}
+        papers={{ status: "done", value: [] }}
+        projects={{ status: "done", value: [thesis] }}
+        onRenameProject={onRenameProject}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Đổi tên hoặc xoá Luận văn" }));
+    fireEvent.click(screen.getByRole("button", { name: "Đổi tên" }));
+    const field = screen.getByRole("textbox", { name: "Tên mới" }) as HTMLInputElement;
+    expect(field.value).toBe("Luận văn");
+    fireEvent.change(field, { target: { value: " Chương 1 " } });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+    expect(onRenameProject).toHaveBeenCalledWith("luan-van", "Chương 1");
+    await vi.waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
   });
 
   it("lists the LaTeX projects, opens one and starts a new one", () => {

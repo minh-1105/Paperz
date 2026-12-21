@@ -111,6 +111,8 @@ fn main() -> anyhow::Result<()> {
             commands::import_arxiv,
             commands::import_doi,
             commands::import_pdf,
+            commands::rename_paper,
+            commands::rename_project,
             commands::delete_paper,
             commands::delete_project,
             commands::translate_section,
