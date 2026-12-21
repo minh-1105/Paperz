@@ -386,8 +386,9 @@ export function setProjectEngine(projectId: string, engine: Engine): Promise<Pro
 
 /** The last PDF that compiled without errors, or `null` before the first one. */
 export async function projectPreview(projectId: string): Promise<Uint8Array | null> {
-  const bytes = await invoke<ArrayBuffer>("project_preview", { projectId });
-  return bytes.byteLength > 0 ? new Uint8Array(bytes) : null;
+  // Measured after the copy: Tauri may hand over a plain array of numbers instead.
+  const bytes = new Uint8Array(await invoke<ArrayBuffer>("project_preview", { projectId }));
+  return bytes.length > 0 ? bytes : null;
 }
 
 /** The untranslated paper of a project in its own layout, compiled first if need be. Rejects

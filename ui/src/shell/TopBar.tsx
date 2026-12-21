@@ -18,6 +18,8 @@ interface Props {
   onLayout: (layout: Layout) => void;
   paneNames: [string, string];
   onSwap?: () => void;
+  /** The mode's own view switch, beside the mode switch. */
+  view?: ReactNode;
   /** Shown before the Layout button, e.g. the PDF tag of a paper read from a PDF. */
   tag?: ReactNode;
   /** The mode's actions, before the Layout button. */
@@ -37,6 +39,7 @@ export function TopBar({
   onLayout,
   paneNames,
   onSwap,
+  view,
   tag,
   actions,
   windowActions,
@@ -59,9 +62,6 @@ export function TopBar({
           <Icon name="panel" />
         </button>
       </Tooltip>
-      <span className="topbar-title" data-tauri-drag-region title={title}>
-        {title}
-      </span>
       <SegmentedControl<Mode>
         className="topbar-mode"
         variant="tray"
@@ -69,10 +69,22 @@ export function TopBar({
         value={mode}
         onChange={onMode}
         options={[
-          { value: "read", label: t("shell.read"), icon: <Icon name="read" /> },
-          { value: "write", label: t("shell.write"), icon: <Icon name="write" /> },
+          {
+            value: "read",
+            label: <span className="mode-label">{t("shell.read")}</span>,
+            icon: <Icon name="read" />,
+          },
+          {
+            value: "write",
+            label: <span className="mode-label">{t("shell.write")}</span>,
+            icon: <Icon name="write" />,
+          },
         ]}
       />
+      {view}
+      <span className="topbar-title" data-tauri-drag-region title={title}>
+        {title}
+      </span>
       <span className="grow" data-tauri-drag-region />
       {tag}
       {actions}

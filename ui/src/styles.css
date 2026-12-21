@@ -163,16 +163,21 @@ button {
 .topbar-title {
   flex: 0 1 auto;
   min-width: 0;
-  padding: 0 8px 0 2px;
+  padding: 0 8px;
   font-weight: 600;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-/* The mode switch keeps its size; the title gives way first. */
-.topbar-mode {
+/* The switches come before the title, so that neither its length nor the actions of a mode
+   move them. Only the title gives way: a squeezed switch would hide what it switches to. */
+.topbar > :not(.topbar-title, .grow) {
   flex: none;
+}
+
+.topbar .tag {
+  white-space: nowrap;
 }
 
 .workspace {
@@ -372,6 +377,13 @@ button {
   flex: 1;
   min-width: 0;
   overflow-y: auto;
+}
+
+/* The PDF view fits the window: its panes scroll, not the page. */
+.reader:has(> .pdf-pane) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .muted {
@@ -2436,12 +2448,27 @@ button.log-item:hover {
 }
 
 /* Narrow windows: secondary actions keep their icon; the name stays for screen readers. */
-@media (max-width: 1120px) {
+@media (max-width: 1279px) {
   .tbtn-label {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
+  }
+}
+
+/* The narrowest windows: the mode switch too, and the app's name gives way to the paper's. */
+@media (max-width: 1080px) {
+  .mode-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .brand-name {
+    display: none;
   }
 }

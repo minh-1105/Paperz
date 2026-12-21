@@ -646,30 +646,33 @@ export function App() {
 
   const shownProgress =
     progress && progress.docId === docId && progress.sectionId === sectionId ? progress : undefined;
-  const writeActions = !reading && projectId && (
-    <SegmentedControl<"code" | "visual">
+  const viewSwitch = reading ? (
+    <SegmentedControl<"text" | "pdf">
       variant="tray"
-      aria-label={t("write.view")}
-      value={writeView}
-      onChange={chooseWriteView}
+      aria-label={t("reader.view")}
+      value={readView}
+      onChange={chooseReadView}
       options={[
-        { value: "code", label: t("write.code") },
-        { value: "visual", label: t("write.visual") },
+        { value: "text", label: t("reader.viewText") },
+        { value: "pdf", label: t("reader.viewPdf") },
       ]}
     />
-  );
-  const actions = !reading ? writeActions : (
-    <>
-      <SegmentedControl<"text" | "pdf">
+  ) : (
+    projectId && (
+      <SegmentedControl<"code" | "visual">
         variant="tray"
-        aria-label={t("reader.view")}
-        value={readView}
-        onChange={chooseReadView}
+        aria-label={t("write.view")}
+        value={writeView}
+        onChange={chooseWriteView}
         options={[
-          { value: "text", label: t("reader.viewText") },
-          { value: "pdf", label: t("reader.viewPdf") },
+          { value: "code", label: t("write.code") },
+          { value: "visual", label: t("write.visual") },
         ]}
       />
+    )
+  );
+  const actions = reading && (
+    <>
       {!readingPdf && (
         <TranslateActions
           onTranslate={() => translate({ retranslate: false, overwriteHuman: false })}
@@ -801,6 +804,7 @@ export function App() {
         onLayout={(layout: Layout) => update({ layout })}
         paneNames={paneNames}
         onSwap={reading && !readingPdf ? swap : undefined}
+        view={viewSwitch}
         tag={pdfTag}
         actions={actions}
         windowActions={windowActions}
