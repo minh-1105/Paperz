@@ -12,6 +12,7 @@ import {
   compileProject,
   newProjectFromPaper,
   newProjectFromSource,
+  projectOriginal,
   dropSetAside,
   keepLabel,
   reuseDraft,
@@ -775,6 +776,70 @@ describe("App", () => {
       // The paper is from arXiv LaTeX, so it keeps its own layout by default.
       expect(newProjectFromSource).toHaveBeenCalledWith(overview.doc_id, "", "place");
       expect(newProjectFromPaper).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("the paper's PDFs in read mode", () => {
+    const translated: ProjectMeta = {
+      ...thesis,
+      id: "ban-dich",
+      source_doc: "d1",
+      original_pdf: "paper",
+    };
+
+    it("offers the export when there is no translated PDF yet", async () => {
+      projects = [thesis];
+      await openPaper();
+      fireEvent.click(screen.getByRole("radio", { name: "PDF song song" }));
+      expect(await screen.findByText("Bài này chưa có PDF dịch")).toBeTruthy();
+      expect(screen.queryByText("Recurrent models.")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Mục lục" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Introduction" }));
+      expect(await screen.findByText("Recurrent models.")).toBeTruthy();
+    });
+
+    it("shows the newest one beside the original, even if the text showed one side", async () => {
+      projects = [
+        { ...translated, id: "cu", created_at: "2026-12-15T00:00:00.000Z" },
+        translated,
+        thesis,
+      ];
+      vi.mocked(projectOriginal).mockReset().mockRejectedValue("paper_missing");
+      localStorage.setItem("paperz.shell", JSON.stringify({ layout: "right" }));
+      render(<App />);
+      fireEvent.click(screen.getByRole("button", { name: "Thư viện" }));
+      fireEvent.click(await screen.findByText("Attention Is All You Need"));
+      fireEvent.click(screen.getByRole("radio", { name: "PDF song song" }));
+      expect(await screen.findByRole("region", { name: "Bản gốc" })).toBeTruthy();
+      expect(screen.getByRole("region", { name: "Bản dịch" })).toBeTruthy();
+      expect(projectOriginal).toHaveBeenCalledWith("ban-dich");
+      expect(savedShell().layout).toBe("both");
+      fireEvent.click(screen.getByRole("radio", { name: "Bản dịch" }));
+      expect(screen.queryByRole("region", { name: "Bản gốc" })).toBeNull();
+    });
+
+    it("opens after a translated PDF was made", async () => {
+      vi.mocked(newProjectFromSource).mockImplementation(() => {
+        projects = [translated];
+        return Promise.resolve({
+          project: translated,
+          units: [],
+          translated: 0,
+          culprits: [],
+          compile: null,
+          original_fails: false,
+        });
+      });
+      vi.mocked(projectOriginal).mockReset().mockRejectedValue("paper_missing");
+      await openPaper();
+      const make = await screen.findByRole("button", { name: "Xuất PDF dịch" });
+      await vi.waitFor(() => expect((make as HTMLButtonElement).disabled).toBe(false));
+      fireEvent.click(make);
+      fireEvent.click(screen.getByRole("button", { name: "Tạo" }));
+      expect(await screen.findByRole("region", { name: "Bản gốc" })).toBeTruthy();
+      expect(savedShell().mode).toBe("read");
+      fireEvent.click(screen.getByRole("button", { name: "Mở LaTeX" }));
+      expect(savedShell().mode).toBe("write");
     });
   });
 

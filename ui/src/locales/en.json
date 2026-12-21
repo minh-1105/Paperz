@@ -15,10 +15,13 @@
     "nonePicked": "No paper open"
   },
   "topbar": {
-    "pdf": "PDF",
+    "pdf": "From PDF",
     "pdfHint": "This paper was read from a PDF: layout and formulas may be imperfect."
   },
   "reader": {
+    "view": "How to show the paper",
+    "viewText": "Text",
+    "viewPdf": "PDFs side by side",
     "original": "Original",
     "translation": "Translation",
     "count": "{{done}}/{{total}} blocks",
@@ -406,6 +409,12 @@
     "failed": "Could not update: {{message}}"
   },
   "compare": {
+    "noPdf": "This paper has no translated PDF yet",
+    "noPdfHint": "Export the translated PDF to see it beside the original, page by page.",
+    "made": "Translated PDF made {{time}}; anything translated since is not in it",
+    "again": "Export again",
+    "openProject": "Open LaTeX",
+    "notCompiled": "Open the LaTeX to compile it and see what went wrong.",
     "view": "PDF shown",
     "translated": "Translated",
     "original": "Original",

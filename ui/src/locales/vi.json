@@ -15,10 +15,13 @@
     "nonePicked": "Chưa mở paper nào"
   },
   "topbar": {
-    "pdf": "PDF",
+    "pdf": "Từ PDF",
     "pdfHint": "Paper này được đọc từ PDF: bố cục và công thức có thể chưa chuẩn."
   },
   "reader": {
+    "view": "Cách xem bài",
+    "viewText": "Văn bản",
+    "viewPdf": "PDF song song",
     "original": "Bản gốc",
     "translation": "Bản dịch",
     "count": "{{done}}/{{total}} đoạn",
@@ -406,6 +409,12 @@
     "failed": "Không cập nhật được: {{message}}"
   },
   "compare": {
+    "noPdf": "Bài này chưa có PDF dịch",
+    "noPdfHint": "Xuất PDF dịch để xem PDF gốc và PDF dịch cạnh nhau, cùng trang.",
+    "made": "PDF dịch tạo lúc {{time}}; bản dịch thêm sau đó chưa có trong này",
+    "again": "Xuất lại",
+    "openProject": "Mở LaTeX",
+    "notCompiled": "Mở LaTeX để biên dịch và xem lỗi.",
     "view": "Bản PDF đang xem",
     "translated": "Bản dịch",
     "original": "Bản gốc",

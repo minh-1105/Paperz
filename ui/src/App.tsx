@@ -98,6 +98,7 @@ import { useOpenFile, type FileApi } from "./write/useOpenFile";
 import { WritePanes } from "./write/WritePanes";
 import { useGlossary, type GlossaryApi } from "./panels/useGlossary";
 import { needsSettings, settingsMessage } from "./settingsErrors";
+import { PaperPdf, comparableProject } from "./read/PaperPdf";
 import { TranslateActions } from "./read/TranslateActions";
 import {
   applyEvent,
@@ -157,6 +158,8 @@ const PDF_PANE_API: PdfPaneApi = {
     return true;
   },
 };
+/** "text" or "pdf": how read mode shows the paper. */
+const READ_VIEW_KEY = "paperz.readView";
 /** "code" or "visual": how write mode shows the open file. */
 const WRITE_VIEW_KEY = "paperz.writeView";
 /** Auto compile on or off ("1" = on); off unless the user turned it on. */
@@ -327,6 +330,16 @@ export function App() {
   const [writeView, setWriteView] = useState<"code" | "visual">(() =>
     localStorage.getItem(WRITE_VIEW_KEY) === "visual" ? "visual" : "code",
   );
+  // Read mode shows the paper as text, or its PDFs beside each other, remembered.
+  const [readView, setReadView] = useState<"text" | "pdf">(() =>
+    localStorage.getItem(READ_VIEW_KEY) === "pdf" ? "pdf" : "text",
+  );
+  const chooseReadView = (view: "text" | "pdf") => {
+    localStorage.setItem(READ_VIEW_KEY, view);
+    setReadView(view);
+    // The PDFs are there to be compared, whatever the text was set to.
+    if (view === "pdf") update({ layout: "both" });
+  };
   const chooseWriteView = (view: "code" | "visual") => {
     localStorage.setItem(WRITE_VIEW_KEY, view);
     setWriteView(view);
@@ -533,6 +546,7 @@ export function App() {
     setScreen(null);
     if (shell.mode !== "read") setMode("read");
     setDocId(hit.doc_id);
+    chooseReadView("text");
     setChosenSection(hit.section_id ?? null);
     setFocus(hit.block_id ? { blockId: hit.block_id, seq: (focus?.seq ?? 0) + 1 } : null);
   };
@@ -542,6 +556,7 @@ export function App() {
     setAskReuse(null);
     setScreen(null);
     setReusing({ docId, entry });
+    chooseReadView("text");
     if (entry.section_id) setChosenSection(entry.section_id);
   };
   /** Opens the editor on `target` with the set-aside text prepared for it. */
@@ -596,6 +611,9 @@ export function App() {
       : overview;
 
   const reading = shell.mode === "read";
+  const readingPdf = reading && readView === "pdf";
+  const pdfProject =
+    docId && projects.status === "done" ? comparableProject(projects.value, docId) : null;
   const original = t("reader.original");
   const translation = t("reader.translation");
   const paneNames: [string, string] = reading
@@ -637,13 +655,25 @@ export function App() {
   );
   const actions = !reading ? writeActions : (
     <>
-      <TranslateActions
-        onTranslate={() => translate({ retranslate: false, overwriteHuman: false })}
-        onRetranslate={translateAgain}
-        onStop={() => void cancelTranslation()}
-        running={progress?.running === true}
-        disabled={screen !== null || !docId || !sectionId}
+      <SegmentedControl<"text" | "pdf">
+        variant="tray"
+        aria-label={t("reader.view")}
+        value={readView}
+        onChange={chooseReadView}
+        options={[
+          { value: "text", label: t("reader.viewText") },
+          { value: "pdf", label: t("reader.viewPdf") },
+        ]}
       />
+      {!readingPdf && (
+        <TranslateActions
+          onTranslate={() => translate({ retranslate: false, overwriteHuman: false })}
+          onRetranslate={translateAgain}
+          onStop={() => void cancelTranslation()}
+          running={progress?.running === true}
+          disabled={screen !== null || !docId || !sectionId}
+        />
+      )}
       <button
         type="button"
         className="tbtn"
@@ -692,6 +722,8 @@ export function App() {
             section={sectionId}
             onSection={(id) => {
               setAdding(false);
+              // Sections are places in the text.
+              chooseReadView("text");
               setChosenSection(id);
               setFocus(null);
             }}
@@ -742,7 +774,7 @@ export function App() {
         layout={shell.layout}
         onLayout={(layout: Layout) => update({ layout })}
         paneNames={paneNames}
-        onSwap={reading ? swap : undefined}
+        onSwap={reading && !readingPdf ? swap : undefined}
         tag={pdfTag}
         actions={actions}
         windowActions={windowActions}
@@ -802,7 +834,14 @@ export function App() {
               onCreateFromPdf={newProjectFromPdf}
               onDone={(meta) => {
                 setProjectsVersion((n) => n + 1);
-                openProject(meta.id, meta.main_file);
+                // A translated PDF is made to be read; its LaTeX is one click away there.
+                if (meta.original_pdf && meta.source_doc === docId) {
+                  setScreen(null);
+                  if (!reading) setMode("read");
+                  chooseReadView("pdf");
+                } else {
+                  openProject(meta.id, meta.main_file);
+                }
               }}
             />
           )}
@@ -898,6 +937,7 @@ export function App() {
             )
           )}
           {reading &&
+            !readingPdf &&
             !screen &&
             docId !== null &&
             (overview.status === "loading" || view.status === "loading") && <ReaderSkeleton />}
@@ -934,7 +974,36 @@ export function App() {
           {reading && !screen && view.status === "failed" && (
             <p className="muted center">{view.message}</p>
           )}
-          {reading && !screen && view.status === "done" && view.value && (
+          {readingPdf && !screen && docId !== null && projects.status !== "loading" && (
+            <PaperPdf
+              api={PDF_PANE_API}
+              project={pdfProject}
+              // The Layout menu says the same, by side: `left` is whichever pane is on the left.
+              view={
+                shell.layout === "both"
+                  ? "both"
+                  : (shell.layout === "left") === (side === "left")
+                    ? "translated"
+                    : "original"
+              }
+              onView={(choice) =>
+                update({
+                  layout:
+                    choice === "both"
+                      ? "both"
+                      : (choice === "translated") === (side === "left")
+                        ? "left"
+                        : "right",
+                })
+              }
+              onExport={() => {
+                setNewFromPaper(true);
+                setScreen("newProject");
+              }}
+              onOpenProject={(meta) => openProject(meta.id, meta.main_file)}
+            />
+          )}
+          {reading && !readingPdf && !screen && view.status === "done" && view.value && (
             <Reader
               key={view.value.section_id}
               view={view.value}
