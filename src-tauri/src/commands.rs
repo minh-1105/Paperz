@@ -21,6 +21,7 @@ use paperz_pipeline::arxiv::{ArxivImportError, import_arxiv as import_from_arxiv
 use paperz_pipeline::config::{self, ConfigError, LlmSettings};
 use paperz_pipeline::connect::{self, AgentConnection};
 use paperz_pipeline::doi::{DoiImportError, import_doi as import_from_doi};
+use paperz_pipeline::original::{OriginalError, original_pdf};
 use paperz_pipeline::pdf::{
     PageProgress, PdfError, Sidecar, SidecarError, import_pdf as import_file,
 };
@@ -950,6 +951,58 @@ pub async fn project_preview(
     Ok(Response::new(bytes.unwrap_or_default()))
 }
 
+/// Why the original paper cannot be shown, as a code the UI words itself.
+fn original_error(error: OriginalError) -> String {
+    match error {
+        OriginalError::Project(e) => project_error(e),
+        OriginalError::PaperMissing => "paper_missing".to_owned(),
+        OriginalError::NoTex => "no_tex".to_owned(),
+        OriginalError::DoesNotCompile => "does_not_compile".to_owned(),
+        OriginalError::TimedOut => "timed_out".to_owned(),
+        OriginalError::Compile(CompileError::ToolMissing(program)) => {
+            format!("tool_missing:{program}")
+        }
+        OriginalError::Refused(findings) => {
+            let first = findings
+                .first()
+                .map(|f| format!("{}:{}", f.file, f.line))
+                .unwrap_or_default();
+            format!("refused:{first}")
+        }
+        other => message(other),
+    }
+}
+
+/// The untranslated paper of a project in its own layout, as raw bytes; compiled now when
+/// that was not done yet. Rejects with `paper_missing`, `no_tex`, `does_not_compile`,
+/// `timed_out`, `tool_missing:<program>`, `refused:<file>:<line>`, or `cancelled` when a
+/// newer request for the same project started.
+#[tauri::command]
+pub async fn project_original(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<Response, String> {
+    let tex = tex_install(&state, false).await;
+    let secs = tex_config::compile_timeout(state.library.store())
+        .await
+        .map_err(message)?;
+    let work = original_pdf(
+        &state.library,
+        &state.projects,
+        tex.as_ref(),
+        &project_id,
+        Duration::from_secs(secs),
+    );
+    // Its own slot: a compile of the translation does not stop it, nor the other way round.
+    let bytes = state
+        .compiles
+        .run(&format!("original:{project_id}"), work)
+        .await
+        .ok_or_else(|| CANCELLED.to_owned())?
+        .map_err(original_error)?;
+    Ok(Response::new(bytes))
+}
+
 /// A file of a project as raw bytes, for an image or a PDF shown in the preview pane.
 #[tauri::command]
 pub async fn read_project_bytes(
@@ -988,11 +1041,12 @@ mod tests {
     use paperz_core::glossary::storage::GlossaryError;
 
     use paperz_core::projects::ProjectError;
+    use paperz_pipeline::original::OriginalError;
     use paperz_pipeline::tex::compile::CompileError;
 
     use super::{
-        CANCELLED, compile_failure, config_error_code, edit_error, glossary_error, project_error,
-        until_cancelled,
+        CANCELLED, compile_failure, config_error_code, edit_error, glossary_error, original_error,
+        project_error, until_cancelled,
     };
 
     #[test]
@@ -1017,6 +1071,21 @@ mod tests {
         assert_eq!(compile_failure(tool.into()), "tool_missing:xelatex");
         let project = ProjectError::NotFound("p".into());
         assert_eq!(compile_failure(project.into()), "not_found");
+    }
+
+    #[test]
+    fn a_missing_original_says_why() {
+        assert_eq!(original_error(OriginalError::NoTex), "no_tex");
+        assert_eq!(original_error(OriginalError::PaperMissing), "paper_missing");
+        assert_eq!(
+            original_error(OriginalError::DoesNotCompile),
+            "does_not_compile"
+        );
+        assert_eq!(original_error(OriginalError::TimedOut), "timed_out");
+        let tool = CompileError::ToolMissing("bibtex".into());
+        assert_eq!(original_error(tool.into()), "tool_missing:bibtex");
+        let project = ProjectError::NotFound("p".into());
+        assert_eq!(original_error(project.into()), "not_found");
     }
 
     #[test]

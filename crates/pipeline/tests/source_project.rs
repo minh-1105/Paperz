@@ -8,9 +8,10 @@ use std::time::Duration;
 use paperz_core::labels::LabelMode;
 use paperz_core::latex::{DirSource, LatexMeta, parse_project};
 use paperz_core::library::{self, Library, MachineTranslation};
-use paperz_core::projects::{Engine, Projects};
+use paperz_core::projects::{Engine, OriginalPdf, ProjectMeta, Projects};
 use paperz_core::schema::{Document, SourceKind};
 use paperz_core::translation::{TranslationMode, TranslationStatus};
+use paperz_pipeline::original::{OriginalError, original_pdf};
 use paperz_pipeline::pdf::{Sidecar, SidecarError};
 use paperz_pipeline::source_project::{FromSourceError, project_from_source};
 use paperz_pipeline::tex::compile::CompileStatus;
@@ -117,17 +118,20 @@ async fn fixture_with(
 impl Fixture {
     /// A fake `xelatex` running `script`.
     fn tex(&self, script: Value) -> TexInstall {
+        self.tex_of(json!({ "xelatex": [script] }))
+    }
+
+    /// Fake engines, each running its own script.
+    fn tex_of(&self, scripts: Value) -> TexInstall {
         let bin = self.root.join("bin");
         ok(fs::create_dir_all(&bin));
-        let name = if cfg!(windows) {
-            "xelatex.exe"
-        } else {
-            "xelatex"
-        };
-        ok(fs::copy(env!("CARGO_BIN_EXE_fake-tex"), bin.join(name)));
+        for name in scripts.as_object().into_iter().flat_map(|s| s.keys()) {
+            let name = format!("{name}{}", std::env::consts::EXE_SUFFIX);
+            ok(fs::copy(env!("CARGO_BIN_EXE_fake-tex"), bin.join(name)));
+        }
         ok(fs::write(
             self.root.join("fake-tex.json"),
-            json!({ "xelatex": [script] }).to_string(),
+            scripts.to_string(),
         ));
         TexInstall {
             bin_dir: bin,
@@ -135,6 +139,33 @@ impl Fixture {
             version: "test".to_owned(),
             cache_dir: None,
         }
+    }
+
+    /// The project made from the paper's source.
+    async fn make(&self, tex: Option<&TexInstall>) -> ProjectMeta {
+        ok(project_from_source(
+            &self.library,
+            &self.projects,
+            tex,
+            DOC_ID,
+            "",
+            LabelMode::Place,
+            Duration::from_secs(30),
+            no_sidecar,
+        )
+        .await)
+        .project
+    }
+
+    async fn original(&self, tex: Option<&TexInstall>, id: &str) -> Result<Vec<u8>, OriginalError> {
+        original_pdf(
+            &self.library,
+            &self.projects,
+            tex,
+            id,
+            Duration::from_secs(30),
+        )
+        .await
     }
 
     fn calls(&self) -> usize {
@@ -209,6 +240,106 @@ async fn writes_translations_into_the_papers_own_source() {
     // The paper's own copy is untouched.
     let source = ok(f.library.paths().source_dir(DOC_ID));
     assert_eq!(ok(fs::read_to_string(source.join("main.tex"))), MAIN);
+}
+
+/// Fails unless the main file is the paper's own, as pdfLaTeX gets it.
+fn pdflatex_of_the_paper() -> Value {
+    json!({
+        "fail_if_contains": { "file": "main.tex", "text": "PaperZ", "log": ERROR_LOG },
+        "write": { "main.log": CLEAN_LOG, "main.pdf": "%PDF original" }
+    })
+}
+
+#[tokio::test]
+async fn the_paper_itself_is_compiled_beside_the_translation() {
+    let f = fixture(MAIN, vietnamese).await;
+    let tex = f.tex_of(json!({
+        "xelatex": [{ "write": { "main.log": CLEAN_LOG, "main.pdf": "%PDF translated" } }],
+        "pdflatex": [pdflatex_of_the_paper()],
+    }));
+    let made = f.make(Some(&tex)).await;
+    assert_eq!(made.original_pdf, Some(OriginalPdf::Compiled));
+    assert_eq!(
+        ok(f.projects.read_original(&made.id)),
+        Some(b"%PDF original".to_vec())
+    );
+    assert_eq!(
+        ok(f.projects.read_preview(&made.id)),
+        Some(b"%PDF translated".to_vec())
+    );
+    // The project keeps its translated files, and nothing is left of the other build.
+    let main = ok(f.projects.read_text(&made.id, "main.tex"));
+    assert!(main.contains("Đoạn ba."), "{main}");
+    assert!(!f.projects.dir(&made.id).join(".paperz/original").exists());
+    // Kept: no TeX and no compile needed to read it again.
+    let calls = f.calls();
+    assert_eq!(ok(f.original(None, &made.id).await), b"%PDF original");
+    assert_eq!(f.calls(), calls);
+}
+
+#[tokio::test]
+async fn an_original_pdflatex_cannot_compile_is_left_to_xelatex() {
+    let f = fixture(MAIN, vietnamese).await;
+    // XeLaTeX gets the paper with the shim, but in English and without Vietnamese names.
+    let tex = f.tex_of(json!({
+        "pdflatex": [{ "write": { "main.log": ERROR_LOG }, "code": 1 }],
+        "xelatex": [
+            { "write": { "main.log": CLEAN_LOG, "main.pdf": "%PDF translated" } },
+            {
+                "fail_if_contains": { "file": "main.tex", "text": "Hình", "log": ERROR_LOG },
+                "write": { "main.log": CLEAN_LOG, "main.pdf": "%PDF original" }
+            }
+        ],
+    }));
+    let made = f.make(Some(&tex)).await;
+    assert_eq!(ok(f.original(None, &made.id).await), b"%PDF original");
+}
+
+#[tokio::test]
+async fn an_original_missing_from_the_project_is_made_when_asked_for() {
+    let f = fixture(MAIN, vietnamese).await;
+    let made = f.make(None).await;
+    assert!(matches!(
+        f.original(None, &made.id).await,
+        Err(OriginalError::NoTex)
+    ));
+    let tex = f.tex_of(json!({ "pdflatex": [pdflatex_of_the_paper()] }));
+    assert_eq!(ok(f.original(Some(&tex), &made.id).await), b"%PDF original");
+
+    let broken = f.make(None).await;
+    let tex = f.tex(json!({ "write": { "main.log": ERROR_LOG }, "code": 1 }));
+    // Only XeLaTeX here: the fake pdfLaTeX above is gone.
+    let _ = fs::remove_file(tex.program("pdflatex"));
+    assert!(matches!(
+        f.original(Some(&tex), &broken.id).await,
+        Err(OriginalError::DoesNotCompile)
+    ));
+
+    ok(fs::remove_dir_all(ok(f.library.paths().source_dir(DOC_ID))));
+    assert!(matches!(
+        f.original(Some(&tex), &broken.id).await,
+        Err(OriginalError::PaperMissing)
+    ));
+}
+
+#[tokio::test]
+async fn a_project_over_pdf_pages_shows_the_papers_own_file() {
+    let f = fixture(MAIN, vietnamese).await;
+    let mut meta = ok(f.projects.create("Pages", Engine::XeLatex));
+    assert!(matches!(
+        f.original(None, &meta.id).await,
+        Err(OriginalError::NotFromLayout)
+    ));
+    meta.source_doc = Some(DOC_ID.into());
+    meta.original_pdf = Some(OriginalPdf::Paper);
+    ok(f.projects.save_meta(&meta));
+    assert!(matches!(
+        f.original(None, &meta.id).await,
+        Err(OriginalError::PaperMissing)
+    ));
+    let source = ok(f.library.paths().source_dir(DOC_ID));
+    ok(fs::write(source.join("source.pdf"), "%PDF paper"));
+    assert_eq!(ok(f.original(None, &meta.id).await), b"%PDF paper");
 }
 
 #[tokio::test]
@@ -416,6 +547,8 @@ async fn real_tex_compiles_translated_drawings() {
         assert!(written.contains(expected), "{expected:?} in\n{written}");
     }
     assert!(ok(f.projects.read_preview(&made.project.id)).is_some());
+    let original = ok(f.projects.read_original(&made.project.id)).unwrap_or_default();
+    assert!(original.starts_with(b"%PDF"), "no original");
 }
 
 #[tokio::test]

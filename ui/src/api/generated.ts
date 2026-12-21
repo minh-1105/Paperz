@@ -275,6 +275,13 @@ export type Engine = ("pdf_latex" | "xe_latex" | "lua_latex")
  */
 export type ExportLanguage = ("original" | "translated" | "bilingual")
 /**
+ * Where the PDF of the untranslated paper is, for a project in the paper's own layout.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "OriginalPdf".
+ */
+export type OriginalPdf = ("paper" | "compiled")
+/**
  * This interface was referenced by `Api`'s JSON-Schema
  * via the `definition` "EntryKind".
  */
@@ -892,6 +899,11 @@ source_language?: (ExportLanguage | null)
  * them for Lua and for paths outside the project.
  */
 untrusted?: boolean
+/**
+ * Where the original paper's PDF is, to compare with; only for a project in the
+ * paper's own layout.
+ */
+original_pdf?: (OriginalPdf | null)
 }
 /**
  * A file or folder of a project.

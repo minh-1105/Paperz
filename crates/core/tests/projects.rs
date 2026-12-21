@@ -1,6 +1,9 @@
 //! LaTeX project folders and their files (`paperz_core::projects`).
 
-use paperz_core::projects::{Engine, EntryKind, MAX_TEXT_BYTES, ProjectError, Projects};
+use paperz_core::export::ExportLanguage;
+use paperz_core::projects::{
+    Engine, EntryKind, MAX_TEXT_BYTES, OriginalPdf, ProjectError, Projects,
+};
 
 fn ok<T, E: std::fmt::Display>(result: Result<T, E>) -> T {
     result.unwrap_or_else(|e| panic!("{e}"))
@@ -308,6 +311,47 @@ fn preview_round_trip() {
         ok(projects.tree(&id))
             .iter()
             .all(|e| !e.path.contains("preview"))
+    );
+}
+
+#[test]
+fn original_round_trip() {
+    let (dir, projects, id) = setup();
+    assert_eq!(ok(projects.read_original(&id)), None);
+    let pdf = dir.path().join("main.pdf");
+    ok(std::fs::write(&pdf, b"%PDF original"));
+    ok(projects.save_original(&id, &pdf));
+    assert_eq!(
+        ok(projects.read_original(&id)),
+        Some(b"%PDF original".to_vec())
+    );
+    assert_eq!(ok(projects.read_preview(&id)), None);
+}
+
+#[test]
+fn older_projects_get_the_place_of_their_original() {
+    let (_dir, projects, id) = setup();
+    assert_eq!(ok(projects.meta(&id)).original_pdf, None);
+    let mut meta = ok(projects.meta(&id));
+    meta.source_doc = Some("sha256:x".into());
+    // Generated from a paper, not in its layout.
+    meta.source_language = Some(ExportLanguage::Translated);
+    ok(projects.save_meta(&meta));
+    assert_eq!(ok(projects.meta(&id)).original_pdf, None);
+    meta.source_language = None;
+    meta.untrusted = true;
+    ok(projects.save_meta(&meta));
+    assert_eq!(
+        ok(projects.meta(&id)).original_pdf,
+        Some(OriginalPdf::Compiled)
+    );
+    ok(std::fs::write(
+        projects.dir(&id).join("original.pdf"),
+        b"%PDF",
+    ));
+    assert_eq!(
+        ok(projects.meta(&id)).original_pdf,
+        Some(OriginalPdf::Paper)
     );
 }
 

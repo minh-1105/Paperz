@@ -17,6 +17,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::export::ExportLanguage;
+use crate::export::overlay::ORIGINAL_PDF;
 
 /// The app's folder inside a project; hidden from the file tree and closed to file commands.
 pub const APP_DIR: &str = ".paperz";
@@ -31,6 +32,10 @@ pub const MAX_FILE_BYTES: u64 = 50 * 1024 * 1024;
 /// The last PDF that compiled without errors, relative to the project folder. The preview
 /// shows it, so a failed compile does not take the page away.
 pub const PREVIEW_FILE: &str = ".paperz/preview.pdf";
+
+/// The paper itself, compiled from its source without translations, relative to the project
+/// folder; only for projects with [`OriginalPdf::Compiled`].
+pub const ORIGINAL_FILE: &str = ".paperz/original.pdf";
 
 const MAX_ID_LEN: usize = 40;
 
@@ -54,6 +59,16 @@ impl Engine {
     }
 }
 
+/// Where the PDF of the untranslated paper is, for a project in the paper's own layout.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum OriginalPdf {
+    /// The PDF the paper was imported from (`source/source.pdf` in the library).
+    Paper,
+    /// [`ORIGINAL_FILE`] in the project, compiled from the paper's source.
+    Compiled,
+}
+
 /// A project's `.paperz/project.json`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ProjectMeta {
@@ -75,6 +90,10 @@ pub struct ProjectMeta {
     /// them for Lua and for paths outside the project.
     #[serde(default)]
     pub untrusted: bool,
+    /// Where the original paper's PDF is, to compare with; only for a project in the
+    /// paper's own layout.
+    #[serde(default)]
+    pub original_pdf: Option<OriginalPdf>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -159,6 +178,7 @@ impl Projects {
             source_doc: None,
             source_language: None,
             untrusted: false,
+            original_pdf: None,
         };
         self.save_meta(&meta)?;
         Ok(meta)
@@ -207,6 +227,20 @@ impl Projects {
         let mut meta: ProjectMeta = serde_json::from_slice(&bytes)?;
         // The folder name is the id, whatever the file says.
         meta.id = id.to_owned();
+        // Projects made before `original_pdf` was recorded: only those in a paper's own
+        // layout are untrusted and have no language.
+        if meta.original_pdf.is_none()
+            && meta.untrusted
+            && meta.source_doc.is_some()
+            && meta.source_language.is_none()
+        {
+            let over_pages = meta.main_file == "main.tex" && dir.join(ORIGINAL_PDF).is_file();
+            meta.original_pdf = Some(if over_pages {
+                OriginalPdf::Paper
+            } else {
+                OriginalPdf::Compiled
+            });
+        }
         Ok(meta)
     }
 
@@ -270,18 +304,35 @@ impl Projects {
 
     /// Makes `pdf` (a compile's output) the project's preview, atomically.
     pub fn save_preview(&self, id: &str, pdf: &Path) -> Result<(), ProjectError> {
+        self.save_app_pdf(id, pdf, PREVIEW_FILE)
+    }
+
+    /// Makes `pdf` the project's [`ORIGINAL_FILE`], atomically.
+    pub fn save_original(&self, id: &str, pdf: &Path) -> Result<(), ProjectError> {
+        self.save_app_pdf(id, pdf, ORIGINAL_FILE)
+    }
+
+    fn save_app_pdf(&self, id: &str, pdf: &Path, file: &str) -> Result<(), ProjectError> {
         let dir = self.project_dir(id)?;
         let app = dir.join(APP_DIR);
         fs::create_dir_all(&app)?;
         let bytes = fs::read(pdf).map_err(|e| not_found(e, &pdf.display().to_string()))?;
-        write_atomic(&app, &dir.join(PREVIEW_FILE), &bytes)?;
+        write_atomic(&app, &dir.join(file), &bytes)?;
         Ok(())
     }
 
     /// The preview PDF, or `None` before the first good compile.
     pub fn read_preview(&self, id: &str) -> Result<Option<Vec<u8>>, ProjectError> {
-        let file = self.project_dir(id)?.join(PREVIEW_FILE);
-        match fs::read(file) {
+        self.read_app_pdf(id, PREVIEW_FILE)
+    }
+
+    /// The compiled original ([`ORIGINAL_FILE`]), or `None` when it was not made yet.
+    pub fn read_original(&self, id: &str) -> Result<Option<Vec<u8>>, ProjectError> {
+        self.read_app_pdf(id, ORIGINAL_FILE)
+    }
+
+    fn read_app_pdf(&self, id: &str, file: &str) -> Result<Option<Vec<u8>>, ProjectError> {
+        match fs::read(self.project_dir(id)?.join(file)) {
             Ok(bytes) => Ok(Some(bytes)),
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(e.into()),

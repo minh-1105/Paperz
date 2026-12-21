@@ -599,7 +599,7 @@ mod overlay_project {
     use std::time::Duration;
 
     use paperz_core::library::{self, MachineTranslation};
-    use paperz_core::projects::Projects;
+    use paperz_core::projects::{OriginalPdf, Projects};
     use paperz_core::translation::{TranslationMode, TranslationStatus};
     use paperz_pipeline::pdf_project::{FromPdfError, project_from_pdf};
 
@@ -645,6 +645,7 @@ mod overlay_project {
         assert_eq!(made.compile, None);
         assert!(made.project.untrusted);
         assert_eq!(made.project.source_doc.as_deref(), Some(doc_id.as_str()));
+        assert_eq!(made.project.original_pdf, Some(OriginalPdf::Paper));
         let dir = projects.dir(&made.project.id);
         assert_eq!(
             std::fs::read(dir.join("original.pdf")).ok().as_deref(),

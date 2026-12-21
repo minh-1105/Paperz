@@ -2012,6 +2012,18 @@
           "type": "boolean",
           "description": "The files came from elsewhere (a paper's own source): every compile first checks\nthem for Lua and for paths outside the project.",
           "default": false
+        },
+        "original_pdf": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OriginalPdf"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where the original paper's PDF is, to compare with; only for a project in the\npaper's own layout.",
+          "default": null
         }
       },
       "required": [
@@ -2042,6 +2054,21 @@
         }
       ],
       "description": "Which text to export."
+    },
+    "OriginalPdf": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "paper",
+          "description": "The PDF the paper was imported from (`source/source.pdf` in the library)."
+        },
+        {
+          "type": "string",
+          "const": "compiled",
+          "description": "[`ORIGINAL_FILE`] in the project, compiled from the paper's source."
+        }
+      ],
+      "description": "Where the PDF of the untranslated paper is, for a project in the paper's own layout."
     },
     "FileEntry": {
       "type": "object",

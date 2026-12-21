@@ -27,7 +27,7 @@ use paperz_core::labels::LabelMode;
 use paperz_core::layout::Layout;
 use paperz_core::library::{self, Library, LibraryError, StoredTranslation};
 use paperz_core::paths::InvalidDocId;
-use paperz_core::projects::{Engine, ProjectError, ProjectMeta, Projects};
+use paperz_core::projects::{Engine, OriginalPdf, ProjectError, ProjectMeta, Projects};
 use paperz_core::schema::{Document, LabelKind, SourceKind};
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -120,6 +120,7 @@ where
     MAIN.clone_into(&mut meta.main_file);
     meta.source_doc = Some(doc_id.to_owned());
     meta.untrusted = true;
+    meta.original_pdf = Some(OriginalPdf::Paper);
     // Without OCR, labels read from pictures cannot be painted over; a key needs no paint.
     let unpatched = if sidecar.ocr() || labels == LabelMode::KeyOnly {
         BTreeSet::new()

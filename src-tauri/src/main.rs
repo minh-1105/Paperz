@@ -148,6 +148,7 @@ fn main() -> anyhow::Result<()> {
             commands::sync_to_source,
             commands::set_project_engine,
             commands::project_preview,
+            commands::project_original,
             commands::read_project_bytes,
             commands::paper_asset,
             commands::export_project_pdf,

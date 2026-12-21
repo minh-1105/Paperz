@@ -12,6 +12,9 @@
 //! not compile but the same source without translations does, [`crate::tex::bisect`] finds
 //! the units to blame (at most five), which are then left in English.
 //!
+//! Once the translated paper compiles, the paper itself is compiled too
+//! ([`crate::original`]), to be read beside it.
+//!
 //! The words of included PDF figures (read at import, [`crate::figure_files`]) are set over
 //! copies of the figure files without them, which the PDF parser makes each time the
 //! source is written. Without the parser those figures keep their words.
@@ -30,11 +33,12 @@ use paperz_core::latex::{DirSource, LatexError};
 use paperz_core::layout::Layout;
 use paperz_core::library::{self, Library, LibraryError, StoredTranslation};
 use paperz_core::paths::InvalidDocId;
-use paperz_core::projects::{Engine, ProjectError, ProjectMeta, Projects};
+use paperz_core::projects::{Engine, OriginalPdf, ProjectError, ProjectMeta, Projects};
 use paperz_core::schema::{Document, SourceKind};
 use schemars::JsonSchema;
 use serde::Serialize;
 
+use crate::original::compile_original;
 use crate::pdf::{Sidecar, SidecarError};
 use crate::tex::TexInstall;
 use crate::tex::bisect::{MAX_CULPRITS, find_culprits};
@@ -203,6 +207,7 @@ where
     meta.main_file = main.clone();
     meta.source_doc = Some(doc_id.to_owned());
     meta.untrusted = true;
+    meta.original_pdf = Some(OriginalPdf::Compiled);
     let mut builder = Builder {
         source_dir,
         project_dir: projects.dir(&meta.id),
@@ -246,6 +251,22 @@ where
         sidecar.close().await;
     }
     outcome?;
+    if let Some(tex) = tex
+        && result.compile == Some(CompileStatus::Success)
+        && let Err(error) = compile_original(
+            projects,
+            tex,
+            &meta.id,
+            &builder.source_dir,
+            &builder.main,
+            &builder.doc,
+            timeout,
+        )
+        .await
+    {
+        // The translated paper is there; the original is tried again when it is asked for.
+        tracing::warn!(project = %meta.id, %error, "could not compile the paper's own source");
+    }
     Ok(result)
 }
 
@@ -436,13 +457,13 @@ impl Builder {
 }
 
 /// `rel` (parts joined by `/`) under `dir`.
-fn rel_path(dir: &Path, rel: &str) -> PathBuf {
+pub(crate) fn rel_path(dir: &Path, rel: &str) -> PathBuf {
     rel.split('/')
         .fold(dir.to_path_buf(), |p, part| p.join(part))
 }
 
 /// The main `.tex` file of a source folder, as the arXiv import chose it.
-fn main_file(dir: &Path) -> io::Result<Option<String>> {
+pub(crate) fn main_file(dir: &Path) -> io::Result<Option<String>> {
     let mut files = Vec::new();
     list_files(dir, "", &mut files)?;
     Ok(find_main_tex(dir, &files))
@@ -468,7 +489,7 @@ fn list_files(dir: &Path, prefix: &str, out: &mut Vec<String>) -> io::Result<()>
 }
 
 /// Copies the files and folders of `from` into `to` (links are not followed).
-fn copy_dir(from: &Path, to: &Path) -> io::Result<()> {
+pub(crate) fn copy_dir(from: &Path, to: &Path) -> io::Result<()> {
     fs::create_dir_all(to)?;
     for entry in fs::read_dir(from)? {
         let entry = entry?;

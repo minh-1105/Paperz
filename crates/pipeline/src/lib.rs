@@ -26,6 +26,7 @@ pub mod connect;
 pub mod doi;
 pub mod figure_files;
 pub mod latest;
+pub mod original;
 pub mod pdf;
 pub mod pdf_project;
 pub mod projects;
