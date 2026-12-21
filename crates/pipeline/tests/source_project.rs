@@ -1,6 +1,9 @@
 //! A project made from a paper's own source with translations written in place
 //! (`paperz_pipeline::source_project`), compiled with `fake-tex`.
 
+#[path = "support/place.rs"]
+mod place;
+
 use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -17,6 +20,8 @@ use paperz_pipeline::source_project::{FromSourceError, project_from_source};
 use paperz_pipeline::tex::compile::CompileStatus;
 use paperz_pipeline::tex::{Distribution, TexInstall};
 use serde_json::{Value, json};
+
+use place::place;
 
 const DOC_ID: &str = "sha256:source";
 
@@ -127,7 +132,7 @@ impl Fixture {
         ok(fs::create_dir_all(&bin));
         for name in scripts.as_object().into_iter().flat_map(|s| s.keys()) {
             let name = format!("{name}{}", std::env::consts::EXE_SUFFIX);
-            ok(fs::copy(env!("CARGO_BIN_EXE_fake-tex"), bin.join(name)));
+            ok(place(env!("CARGO_BIN_EXE_fake-tex"), bin.join(name)));
         }
         ok(fs::write(
             self.root.join("fake-tex.json"),

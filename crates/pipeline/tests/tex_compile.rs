@@ -1,6 +1,9 @@
 //! The compile runner (`paperz_pipeline::tex::compile`), driven against `fake-tex`
 //! (tests/support/fake_tex.rs), plus one ignored test with the real XeLaTeX.
 
+#[path = "support/place.rs"]
+mod place;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -11,6 +14,8 @@ use paperz_pipeline::tex::compile::{
 use paperz_pipeline::tex::log::Severity;
 use paperz_pipeline::tex::{Distribution, Engine, TexInstall};
 use serde_json::{Value, json};
+
+use place::place;
 
 fn ok<T, E: std::fmt::Display>(result: Result<T, E>) -> T {
     result.unwrap_or_else(|e| panic!("{e}"))
@@ -40,7 +45,7 @@ impl Setup {
             if cfg!(windows) {
                 name.push_str(".exe");
             }
-            ok(fs::copy(env!("CARGO_BIN_EXE_fake-tex"), bin.join(name)));
+            ok(place(env!("CARGO_BIN_EXE_fake-tex"), bin.join(name)));
         }
         ok(fs::write(root.join("fake-tex.json"), script.to_string()));
         let project = root.join(project_name);

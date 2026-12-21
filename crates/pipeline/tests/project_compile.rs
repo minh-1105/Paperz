@@ -1,5 +1,8 @@
 //! Compiling a project (`paperz_pipeline::projects::compile_project`) with `fake-tex`.
 
+#[path = "support/place.rs"]
+mod place;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -10,6 +13,8 @@ use paperz_pipeline::tex::compile::{CompileError, CompileStatus};
 use paperz_pipeline::tex::log::Severity;
 use paperz_pipeline::tex::{Distribution, Engine, TexInstall};
 use serde_json::{Value, json};
+
+use place::place;
 
 fn ok<T, E: std::fmt::Display>(result: Result<T, E>) -> T {
     result.unwrap_or_else(|e| panic!("{e}"))
@@ -39,7 +44,7 @@ impl Setup {
             } else {
                 program.to_owned()
             };
-            ok(fs::copy(env!("CARGO_BIN_EXE_fake-tex"), bin.join(name)));
+            ok(place(env!("CARGO_BIN_EXE_fake-tex"), bin.join(name)));
         }
         ok(fs::write(root.join("fake-tex.json"), script.to_string()));
         let projects = Projects::new(root.join("projects"));
