@@ -109,6 +109,7 @@ import {
   applyEvent,
   finishProgress,
   startProgress,
+  type PaperRun,
   type TranslateProgress,
 } from "./read/translate";
 import { cachedLoader } from "./read/FigureView";
@@ -207,6 +208,11 @@ export function App() {
   const [side, setSide] = useState<Side>(savedSide);
   // The one translation running (or the last one, with its result) and its section.
   const [progress, setProgress] = useState<TranslateProgress | null>(null);
+  // The last run over a whole paper, and whether it was asked to stop: `progress` follows the
+  // section it is at.
+  const [paperRun, setPaperRun] = useState<PaperRun | null>(null);
+  const stopPaper = useRef(false);
+  const translating = progress?.running === true || paperRun?.running === true;
   // Translate again was asked for a section holding your own edits: keep or replace them?
   const [askOverwrite, setAskOverwrite] = useState<{ docId: string; sectionId: string } | null>(
     null,
@@ -305,7 +311,7 @@ export function App() {
   const compile = useCompile(COMPILE_API, projectId, openFile.save);
   // Work a restart would lose: a translation, an import or a project being made, an edit.
   const busy =
-    progress?.running === true ||
+    translating ||
     editing !== null ||
     screen === "add" ||
     screen === "newProject" ||
@@ -468,14 +474,19 @@ export function App() {
     reloadPapers();
     setImports((n) => n + 1);
   };
-  const translate = (options: TranslateOptions) => {
-    if (!docId || !sectionId || progress?.running) return;
-    const [doc, section] = [docId, sectionId];
+  /** Translates one section; resolves with why it ended early, if it did. */
+  const runSection = (
+    doc: string,
+    section: string,
+    options: TranslateOptions,
+  ): Promise<{ stopped: boolean; error?: string }> => {
     setAskOverwrite(null);
     setProgress(startProgress(doc, section));
-    translateSection(doc, section, "careful", options, (event) => {
+    return translateSection(doc, section, "careful", options, (event) => {
       setProgress((p) => (p ? applyEvent(p, event) : p));
       if (event.event === "block_finished") {
+        if (event.report.result.result === "failed")
+          setPaperRun((r) => (r?.running ? { ...r, failed: r.failed + 1 } : r));
         reloadView();
         reloadOverview();
       }
@@ -483,19 +494,48 @@ export function App() {
       () => {
         setProgress((p) => (p ? finishProgress(p) : p));
         reloadPapers();
+        return { stopped: false };
       },
       (error: unknown) => {
         const text = String(error);
+        const stopped = text === "cancelled";
         setProgress((p) =>
           p
-            ? text === "cancelled"
+            ? stopped
               ? finishProgress(p, undefined, true)
               : finishProgress(p, text)
             : p,
         );
         reloadPapers();
+        return stopped ? { stopped } : { stopped, error: text };
       },
     );
+  };
+  const translate = (options: TranslateOptions) => {
+    if (!docId || !sectionId || translating) return;
+    setPaperRun(null);
+    void runSection(docId, sectionId, options);
+  };
+  const unitsDone = sections.reduce((n, s) => n + s.translated_blocks, 0);
+  const unitsTotal = sections.reduce((n, s) => n + s.translatable_blocks, 0);
+  /** Translates what the open paper still lacks, section by section. */
+  const translatePaper = async () => {
+    if (!docId || translating) return;
+    const doc = docId;
+    const missing = sections.filter((s) => s.translated_blocks < s.translatable_blocks);
+    stopPaper.current = false;
+    setPaperRun({ docId: doc, running: true, failed: 0, stopped: false });
+    let end: { stopped: boolean; error?: string } = { stopped: false };
+    for (const section of missing) {
+      end = await runSection(doc, section.id, { retranslate: false, overwriteHuman: false });
+      if (stopPaper.current) end = { stopped: true };
+      if (end.stopped || end.error !== undefined) break;
+    }
+    setPaperRun((r) => (r ? { ...r, ...end, running: false } : r));
+  };
+  const stopTranslating = () => {
+    stopPaper.current = true;
+    void cancelTranslation();
   };
   // Translations you wrote in the section on screen.
   const edited =
@@ -646,6 +686,20 @@ export function App() {
 
   const shownProgress =
     progress && progress.docId === docId && progress.sectionId === sectionId ? progress : undefined;
+  const shownRun = paperRun && paperRun.docId === docId ? paperRun : undefined;
+  const runError = shownProgress?.error ?? shownRun?.error;
+  const runCount = { done: unitsDone, total: unitsTotal };
+  const runStatus =
+    shownRun &&
+    [
+      shownRun.running
+        ? t("translate.running", runCount)
+        : shownRun.stopped || shownRun.error !== undefined
+          ? t("translate.stoppedAt", runCount)
+          : t("sidebar.progress", runCount),
+      ...(shownRun.failed > 0 ? [t("translate.failed", { count: shownRun.failed })] : []),
+      ...(shownRun.running ? [] : [t("compare.exportToSee")]),
+    ].join(" · ");
   const viewSwitch = reading ? (
     <SegmentedControl<"text" | "pdf">
       variant="tray"
@@ -673,12 +727,25 @@ export function App() {
   );
   const actions = reading && (
     <>
-      {!readingPdf && (
+      {readingPdf ? (
+        <TranslateActions
+          scope="paper"
+          hint={
+            unitsTotal > 0 && unitsDone >= unitsTotal
+              ? t("translate.paperDone")
+              : t("translate.paperHint")
+          }
+          onTranslate={() => void translatePaper()}
+          onStop={stopTranslating}
+          running={translating}
+          disabled={screen !== null || !docId || unitsDone >= unitsTotal}
+        />
+      ) : (
         <TranslateActions
           onTranslate={() => translate({ retranslate: false, overwriteHuman: false })}
           onRetranslate={translateAgain}
-          onStop={() => void cancelTranslation()}
-          running={progress?.running === true}
+          onStop={stopTranslating}
+          running={translating}
           disabled={screen !== null || !docId || !sectionId}
         />
       )}
@@ -983,10 +1050,10 @@ export function App() {
                 onCancel={() => setAskOverwrite(null)}
               />
             )}
-          {reading && !screen && shownProgress?.error && (
+          {reading && !screen && runError !== undefined && (
             <div className="notice" role="alert">
-              <p>{translateError(shownProgress.error, t)}</p>
-              {needsSettings(shownProgress.error) && (
+              <p>{translateError(runError, t)}</p>
+              {needsSettings(runError) && (
                 <button type="button" className="tbtn" onClick={() => setScreen("settings")}>
                   {t("translate.openSettings")}
                 </button>
@@ -1008,6 +1075,7 @@ export function App() {
             <PaperPdf
               api={PDF_PANE_API}
               project={pdfProject}
+              status={runStatus}
               // The Layout menu says the same, by side: `left` is whichever pane is on the left.
               view={
                 shell.layout === "both"

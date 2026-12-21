@@ -38,6 +38,18 @@ export function applyEvent(p: TranslateProgress, e: TranslateEvent): TranslatePr
   }
 }
 
+/** A run over every section of a paper that still has units to translate. How far it is comes
+ *  from the paper's own counts, so only what those do not say is kept here. */
+export interface PaperRun {
+  docId: string;
+  running: boolean;
+  /** Units for which no usable translation came back. */
+  failed: number;
+  stopped: boolean;
+  /** Why the run stopped early, as the command reported it. */
+  error?: string;
+}
+
 export function finishProgress(
   p: TranslateProgress,
   error?: string,

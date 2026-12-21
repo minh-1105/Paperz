@@ -25,17 +25,19 @@ interface Props {
   /** Makes the translated PDF, again if there is one. */
   onExport: () => void;
   onOpenProject: (project: ProjectMeta) => void;
+  /** How the translation of the whole paper is going, or how it ended. */
+  status?: string;
 }
 
 /** Read mode's PDF view: the paper's own PDF beside the translated one. */
-export function PaperPdf({ project, onExport, ...rest }: Props) {
+export function PaperPdf({ project, onExport, status, ...rest }: Props) {
   const { t } = useTranslation();
   if (!project) {
     return (
       <Blank
         icon="read"
         title={t("compare.noPdf")}
-        text={t("compare.noPdfHint")}
+        text={status ?? t("compare.noPdfHint")}
         action={
           <button type="button" className="btn solid" onClick={onExport}>
             {t("translate.makeLatex")}
@@ -44,7 +46,7 @@ export function PaperPdf({ project, onExport, ...rest }: Props) {
       />
     );
   }
-  return <Pdfs key={project.id} project={project} onExport={onExport} {...rest} />;
+  return <Pdfs key={project.id} project={project} onExport={onExport} status={status} {...rest} />;
 }
 
 function Pdfs({
@@ -54,6 +56,7 @@ function Pdfs({
   onView,
   onExport,
   onOpenProject,
+  status,
 }: Props & { project: ProjectMeta }) {
   const { t, i18n } = useTranslation();
   const [translated] = useAsync(() => api.preview(project.id), `preview:${project.id}`);
@@ -74,7 +77,9 @@ function Pdfs({
   return (
     <div className="pdf-pane">
       <div className="pane-tools">
-        <span className="pane-note">{t("compare.made", { time: made })}</span>
+        <span className="pane-note" role="status">
+          {status ?? t("compare.made", { time: made })}
+        </span>
         <span className="spacer" />
         <button type="button" className="mini" onClick={onExport}>
           {t("compare.again")}

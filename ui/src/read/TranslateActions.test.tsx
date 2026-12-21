@@ -37,6 +37,16 @@ describe("TranslateActions", () => {
     ).toBe(true);
   });
 
+  it("covers the whole paper, without the section's menu", () => {
+    const onTranslate = vi.fn();
+    render(
+      <TranslateActions scope="paper" onTranslate={onTranslate} onStop={() => {}} running={false} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Dịch" }));
+    expect(onTranslate).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Thêm cách dịch" })).toBeNull();
+  });
+
   it("offers Translate again in its menu", () => {
     const onRetranslate = vi.fn();
     render(<TranslateActions {...base} onRetranslate={onRetranslate} />);

@@ -154,6 +154,9 @@
   },
   "translate": {
     "run": "Translate this section",
+    "runPaper": "Translate",
+    "paperHint": "Translate every block of the paper that has no translation yet",
+    "paperDone": "The whole paper is translated",
     "running": "Translating {{done}}/{{total}}",
     "failed_one": "{{count}} block could not be translated",
     "failed_other": "{{count}} blocks could not be translated",
@@ -424,6 +427,7 @@
     "noPdfHint": "Export the translated PDF to see it beside the original, page by page.",
     "made": "Translated PDF made {{time}}; anything translated since is not in it",
     "again": "Export again",
+    "exportToSee": "export the PDF to see the new translations",
     "openProject": "Open LaTeX",
     "notCompiled": "Open the LaTeX to compile it and see what went wrong.",
     "view": "PDF shown",

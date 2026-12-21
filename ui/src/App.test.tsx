@@ -849,6 +849,50 @@ describe("App", () => {
       expect(screen.queryByRole("region", { name: "Bản gốc" })).toBeNull();
     });
 
+    const openPdfs = async () => {
+      await openPaper();
+      fireEvent.click(screen.getByRole("radio", { name: "PDF song song" }));
+      const run = await screen.findByRole("button", { name: "Dịch" });
+      await vi.waitFor(() => expect((run as HTMLButtonElement).disabled).toBe(false));
+      fireEvent.click(run);
+    };
+    const asked = () => vi.mocked(translateSection).mock.calls.map((call) => call[1]);
+
+    it("Dịch translates every section that lacks translations", async () => {
+      vi.mocked(translateSection).mockResolvedValue([]);
+      await openPdfs();
+      expect(await screen.findByText(/xuất PDF để thấy bản dịch mới/)).toBeTruthy();
+      expect(asked()).toEqual(["s1", "s2"]);
+      expect(vi.mocked(translateSection).mock.calls[0]?.[3]).toEqual({
+        retranslate: false,
+        overwriteHuman: false,
+      });
+      expect(screen.getByRole("button", { name: "Dịch" })).toBeTruthy();
+    });
+
+    it("Dừng ends the whole run, not only the section it is at", async () => {
+      let end: () => void = () => {};
+      // The section finishes just as Stop is pressed, so nothing is rejected.
+      vi.mocked(translateSection).mockImplementation(
+        () => new Promise((resolve) => (end = () => resolve([]))),
+      );
+      vi.mocked(cancelTranslation).mockImplementation(() => {
+        end();
+        return Promise.resolve();
+      });
+      await openPdfs();
+      fireEvent.click(screen.getByRole("button", { name: "Dừng" }));
+      expect(await screen.findByText(/Đã dừng ở 0\/2/)).toBeTruthy();
+      expect(asked()).toEqual(["s1"]);
+    });
+
+    it("an error ends the run and is shown", async () => {
+      vi.mocked(translateSection).mockRejectedValue("model_not_set:careful");
+      await openPdfs();
+      expect(await screen.findByText(/Chưa chọn model dịch/)).toBeTruthy();
+      expect(asked()).toEqual(["s1"]);
+    });
+
     it("opens after a translated PDF was made", async () => {
       vi.mocked(newProjectFromSource).mockImplementation(() => {
         projects = [translated];

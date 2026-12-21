@@ -154,6 +154,9 @@
   },
   "translate": {
     "run": "Dịch mục này",
+    "runPaper": "Dịch",
+    "paperHint": "Dịch mọi đoạn chưa dịch của cả bài",
+    "paperDone": "Cả bài đã được dịch",
     "running": "Đang dịch {{done}}/{{total}}",
     "failed_one": "{{count}} đoạn không dịch được",
     "failed_other": "{{count}} đoạn không dịch được",
@@ -424,6 +427,7 @@
     "noPdfHint": "Xuất PDF dịch để xem PDF gốc và PDF dịch cạnh nhau, cùng trang.",
     "made": "PDF dịch tạo lúc {{time}}; bản dịch thêm sau đó chưa có trong này",
     "again": "Xuất lại",
+    "exportToSee": "xuất PDF để thấy bản dịch mới",
     "openProject": "Mở LaTeX",
     "notCompiled": "Mở LaTeX để biên dịch và xem lỗi.",
     "view": "Bản PDF đang xem",
