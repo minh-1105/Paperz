@@ -9,6 +9,7 @@
 
 #![allow(clippy::print_stdout)]
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -37,7 +38,7 @@ async fn sidecar() -> Result<Sidecar, SidecarError> {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let usage = "usage: pdf_project <data-dir> <file.pdf> [--keep] [--labels=place|key_only|keep]";
+    let usage = "usage: pdf_project <data-dir> <file.pdf> [--keep] [--labels=place|key_only|keep] [--words=<file.json>]";
     let (flags, mut args): (Vec<String>, Vec<String>) =
         std::env::args().skip(1).partition(|a| a.starts_with("--"));
     let keep = flags.iter().any(|f| f == "--keep");
@@ -47,6 +48,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some("keep") => LabelMode::Keep,
         Some(_) => return Err(usage.into()),
     };
+    // Real translations of some units, by source text; the others keep their own text.
+    let words: BTreeMap<String, String> =
+        match flags.iter().find_map(|f| f.strip_prefix("--words=")) {
+            Some(file) => serde_json::from_slice(&std::fs::read(file)?)?,
+            None => BTreeMap::new(),
+        };
     if args.len() != 2 {
         return Err(usage.into());
     }
@@ -80,7 +87,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 &MachineTranslation {
                     doc_id: &doc_id,
                     block_id: &id,
-                    text: &text,
+                    text: words.get(&text).unwrap_or(&text),
                     model: "test",
                     prompt_version: "test",
                     mode: TranslationMode::Draft,

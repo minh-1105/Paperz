@@ -50,12 +50,24 @@ struct Fixture {
 /// A library holding a LaTeX paper whose source is `main`, with `translate` applied to the
 /// source text of every unit.
 async fn fixture(main: &str, translate: impl Fn(&str) -> String) -> Fixture {
+    fixture_with(main, &[], translate).await
+}
+
+/// As `fixture`, with more files (path, text) beside the main one.
+async fn fixture_with(
+    main: &str,
+    files: &[(&str, &str)],
+    translate: impl Fn(&str) -> String,
+) -> Fixture {
     let dir = ok(tempfile::tempdir());
     let root = dir.path().to_path_buf();
     let library = ok(Library::open(root.join("library")).await);
     let source = ok(library.paths().source_dir(DOC_ID));
     ok(fs::create_dir_all(&source));
     ok(fs::write(source.join("main.tex"), main));
+    for (path, text) in files {
+        ok(fs::write(source.join(path), text));
+    }
     let meta = LatexMeta {
         doc_id: DOC_ID.into(),
         source_ref: "2401.00001".into(),
@@ -197,6 +209,36 @@ async fn writes_translations_into_the_papers_own_source() {
     // The paper's own copy is untouched.
     let source = ok(f.library.paths().source_dir(DOC_ID));
     assert_eq!(ok(fs::read_to_string(source.join("main.tex"))), MAIN);
+}
+
+#[tokio::test]
+async fn a_file_whose_units_are_all_reverted_is_the_papers_own_again() {
+    let main = "\\documentclass{article}\n\\begin{document}\n\
+        First paragraph with $x$.\n\n\\input{part}\n\\end{document}\n";
+    let part = "Second paragraph.\n";
+    let f = fixture_with(main, &[("part.tex", part)], vietnamese).await;
+    let tex = f.tex(json!({
+        "fail_if_contains": { "file": "part.tex", "text": "BAD", "log": ERROR_LOG },
+        "write": { "main.log": CLEAN_LOG, "main.pdf": "%PDF good" }
+    }));
+    let made = ok(project_from_source(
+        &f.library,
+        &f.projects,
+        Some(&tex),
+        DOC_ID,
+        "",
+        LabelMode::Place,
+        Duration::from_secs(30),
+        no_sidecar,
+    )
+    .await);
+    assert!(!made.original_fails);
+    assert_eq!(made.compile, Some(CompileStatus::Success));
+    assert_eq!(made.culprits, [f.block_id("Second")]);
+    let id = &made.project.id;
+    assert_eq!(ok(f.projects.read_text(id, "part.tex")), part);
+    let main = ok(f.projects.read_text(id, "main.tex"));
+    assert!(main.contains("Đoạn đầu"), "{main}");
 }
 
 #[tokio::test]

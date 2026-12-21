@@ -7,6 +7,7 @@
 
 pub mod args;
 pub mod bisect;
+pub mod compat;
 pub mod compile;
 pub mod config;
 pub mod discover;

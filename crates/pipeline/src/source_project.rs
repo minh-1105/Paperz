@@ -38,6 +38,7 @@ use serde::Serialize;
 use crate::pdf::{Sidecar, SidecarError};
 use crate::tex::TexInstall;
 use crate::tex::bisect::{MAX_CULPRITS, find_culprits};
+use crate::tex::compat::{TRANSPARENT, adapt_dir, adapt_file, for_xelatex};
 use crate::tex::compile::{CompileError, CompileRequest, CompileStatus, compile};
 use crate::tex::fonts::{FONTSPEC_PREAMBLE, install_fonts};
 use crate::tex::guard::{GuardFinding, check_dir};
@@ -99,9 +100,10 @@ const PATCHES: &str = "\\usepackage{etoolbox}\n\
 }\n\
 \\makeatother\n";
 
-/// The end of the preamble: the bundled font, the Vietnamese names and [`PATCHES`].
+/// The end of the preamble: the bundled font, the Vietnamese names, [`PATCHES`] and
+/// [`TRANSPARENT`].
 pub fn vietnamese_preamble() -> String {
-    format!("% PaperZ: Vietnamese text.\n{FONTSPEC_PREAMBLE}{NAMES}{PATCHES}")
+    format!("% PaperZ: Vietnamese text.\n{FONTSPEC_PREAMBLE}{NAMES}{PATCHES}{TRANSPARENT}")
 }
 
 /// A project made by [`project_from_source`].
@@ -204,6 +206,7 @@ where
         figures,
         labels,
         sidecar: None,
+        rewritten: BTreeSet::new(),
     };
     let first = match builder.set_up(projects, &meta, start_sidecar).await {
         Ok(first) => first,
@@ -250,6 +253,8 @@ struct Builder {
     figures: Layout,
     labels: LabelMode,
     sidecar: Option<Sidecar>,
+    /// Every file a rewrite may change.
+    rewritten: BTreeSet<String>,
 }
 
 impl Builder {
@@ -266,11 +271,14 @@ impl Builder {
     {
         projects.save_meta(meta)?;
         copy_dir(&self.source_dir, &self.project_dir)?;
+        adapt_dir(&self.project_dir)?;
         install_fonts(&self.project_dir)?;
         let all = BTreeSet::new();
+        let full = self.write(&all)?;
+        self.rewritten = full.files.into_keys().collect();
         // Without copies to make there will be none later either: skipping more units only
         // makes fewer. The layout stays, for the labels that go into a key.
-        if !self.write(&all)?.figures.is_empty() {
+        if !full.figures.is_empty() {
             match start_sidecar().await {
                 Ok(sidecar) => self.sidecar = Some(sidecar),
                 Err(error) => {
@@ -320,7 +328,18 @@ impl Builder {
             &options,
         )?;
         for (file, text) in &out.files {
-            fs::write(rel_path(&self.project_dir, file), text)?;
+            fs::write(
+                rel_path(&self.project_dir, file),
+                for_xelatex(text).as_bytes(),
+            )?;
+        }
+        // A file whose units are all skipped now goes back to the paper's own text.
+        for file in &self.rewritten {
+            if !out.files.contains_key(file) {
+                let to = rel_path(&self.project_dir, file);
+                fs::copy(rel_path(&self.source_dir, file), &to)?;
+                adapt_file(&to)?;
+            }
         }
         Ok(out)
     }
