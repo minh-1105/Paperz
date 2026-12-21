@@ -1,0 +1,9 @@
+pdf-parser contains the packages in the folders beside this file, each under the license there.
+
+Two of them come without a license file of their own or hold parts by others:
+
+- RapidOCR (rapidocr-onnxruntime), https://github.com/RapidAI/RapidOCR, and the PaddleOCR models
+  inside it, https://github.com/PaddlePaddle/PaddleOCR: Apache License 2.0,
+  https://www.apache.org/licenses/LICENSE-2.0
+- shapely contains GEOS, https://libgeos.org: GNU Lesser General Public License 2.1. It is a
+  library file of its own (geos-*.dll) and can be replaced with another build of GEOS.

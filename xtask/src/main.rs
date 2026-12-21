@@ -129,50 +129,56 @@ fn gen_schema(check: bool) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Builds `sidecars/pdf-parser` into one program with PyInstaller (through `uv`, which
-/// installs it in the sidecar's `package` group) and puts it where `cargo tauri build`
-/// bundles it from: `src-tauri/binaries/pdf-parser-<target triple>[.exe]`. The app looks for
-/// it next to its own program (`src-tauri/src/main.rs`).
+/// Builds `sidecars/pdf-parser`, OCR included, into a folder with its program
+/// (`packaging/pdf-parser.spec`) with PyInstaller, through `uv`, and puts it where
+/// `cargo tauri build` takes it from: `src-tauri/binaries/pdf-parser/`. The app looks for it
+/// in the folder next to its own program (`paperz_pipeline::pdf::bundled_parser`).
 fn build_sidecar() -> anyhow::Result<()> {
     let root = repo_root();
-    let sidecar = root.join("sidecars").join("pdf-parser");
     let work = root.join("target").join("pyinstaller");
     let dist = work.join("dist");
     let status = Command::new("uv")
-        .current_dir(&sidecar)
-        // An environment of its own: PyInstaller would also take the `full` extra from a
-        // developer's `.venv`, without the model files it needs.
+        .current_dir(root.join("sidecars").join("pdf-parser"))
+        // An environment of its own, so what is in a developer's `.venv` does not matter.
         .env("UV_PROJECT_ENVIRONMENT", work.join("venv"))
-        .args(["run", "--exact", "--group", "package", "pyinstaller"])
-        .args([
-            "--noconfirm",
-            "--clean",
-            "--onefile",
-            "--name",
-            "pdf-parser",
-        ])
-        .args(["--log-level", "WARN"])
-        // pypdfium2 loads its PDFium library at run time.
-        .args([
-            "--collect-all",
-            "pypdfium2",
-            "--collect-all",
-            "pypdfium2_raw",
-        ])
+        .args(["run", "--exact", "--no-default-groups"])
+        // RapidOCR's package does not support later versions.
+        .args(["--python", "3.12"])
+        .args(["--extra", "full", "--group", "package", "pyinstaller"])
+        .args(["--noconfirm", "--clean", "--log-level", "WARN"])
         .arg("--distpath")
         .arg(&dist)
         .arg("--workpath")
         .arg(work.join("build"))
-        .arg("--specpath")
-        .arg(&work)
-        .arg(Path::new("packaging").join("entry.py"))
+        .arg(Path::new("packaging").join("pdf-parser.spec"))
         .status()
         .context("running uv; is it installed? (see requirements.md)")?;
     if !status.success() {
         bail!("PyInstaller failed: {status}");
     }
-    let built = dist.join(format!("pdf-parser{}", std::env::consts::EXE_SUFFIX));
-    bundle(&built, "pdf-parser")
+    let target = root.join("src-tauri").join("binaries").join("pdf-parser");
+    if target.exists() {
+        std::fs::remove_dir_all(&target)
+            .with_context(|| format!("removing the earlier {}", target.display()))?;
+    }
+    copy_dir(&dist.join("pdf-parser"), &target)?;
+    eprintln!("wrote {}", target.display());
+    Ok(())
+}
+
+fn copy_dir(from: &Path, to: &Path) -> anyhow::Result<()> {
+    std::fs::create_dir_all(to).with_context(|| format!("creating {}", to.display()))?;
+    for entry in std::fs::read_dir(from).with_context(|| format!("reading {}", from.display()))? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_dir(&entry.path(), &target)?;
+        } else {
+            std::fs::copy(entry.path(), &target)
+                .with_context(|| format!("copying {}", entry.path().display()))?;
+        }
+    }
+    Ok(())
 }
 
 /// Builds `mcp-server` (release) for `cargo tauri build` to ship beside the app, so Claude

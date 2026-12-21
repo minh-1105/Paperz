@@ -54,7 +54,7 @@ The script is [`install.ps1`](install.ps1) in this repository; read it before ru
 **Translate**
 - Section by section, in *draft* mode or *careful* mode (careful adds a reviewer pass), with each block shown as it arrives.
 - Math, code, citations and cross-references are locked and never sent for translation, so they cannot be broken.
-- The words inside figures (axis titles, legends, the boxes of a diagram) are translated too, each figure together with its caption. Numbers, math, units and code in a figure are left alone.
+- The words inside figures (axis titles, legends, the boxes of a diagram) are translated too, each figure together with its caption. Words in screenshots and other pictures are read on your computer, with text recognition (OCR) that comes with the app. Numbers, math, units and code in a figure are left alone.
 - A glossary keeps terms consistent. The agents only propose terms; nothing enters the glossary until you approve it.
 - Works with OpenAI, Anthropic, Google Gemini or a local Ollama model. API keys are kept in the Windows Credential Manager.
 
@@ -104,7 +104,7 @@ Add this to `claude_desktop_config.json`, using your PaperZ install folder and l
 
 ## Known limits
 
-- The words in pictures (PNG and JPEG screenshots, photos, scanned figures) need text recognition (OCR), which the installer does not include yet. Those figures stay as they are, with their caption translated. Figures drawn in LaTeX or included as PDF are not affected.
+- The words in pictures (screenshots, photos, scanned figures) are read by text recognition (OCR), which can miss or misread small or blurred ones.
 - Papers read from a PDF come out less exact than papers with LaTeX source: fractions and roots inside a line of text can be misread, and tables are not translated in place.
 - Scanned papers without a text layer cannot be imported.
 
@@ -147,4 +147,4 @@ cargo tauri build --config src-tauri/tauri.bundle.json
 
 Licensed under either of MIT or Apache-2.0, at your option.
 
-Bundled third-party components keep their own licenses, among them Noto Serif, Inter and DM Sans (SIL Open Font License 1.1), Tectonic (MIT), pypdfium2/PDFium (Apache-2.0 / BSD) and pypdf (BSD).
+Bundled third-party components keep their own licenses, among them Noto Serif, Inter and DM Sans (SIL Open Font License 1.1), Tectonic (MIT), pypdfium2/PDFium (Apache-2.0 / BSD), pypdf (BSD), RapidOCR with the PaddleOCR models (Apache-2.0), ONNX Runtime (MIT), OpenCV (Apache-2.0) and GEOS (LGPL 2.1, as a separate library file). The licenses of everything in the PDF parser are in `pdf-parser/_internal/licenses` of the install folder.

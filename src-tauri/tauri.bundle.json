@@ -4,6 +4,8 @@
     "beforeBuildCommand": "pnpm build && cargo run -p xtask -- build-bundled"
   },
   "bundle": {
-    "externalBin": ["binaries/pdf-parser", "binaries/mcp-server", "binaries/tectonic"]
+    "externalBin": ["binaries/mcp-server", "binaries/tectonic"],
+    "resources": { "binaries/pdf-parser": "pdf-parser" },
+    "windows": { "nsis": { "installerHooks": "installer-hooks.nsh" } }
   }
 }

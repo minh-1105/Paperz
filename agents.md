@@ -42,7 +42,7 @@ cargo fmt --all
 cargo clippy --workspace --all-targets -- -D warnings
 cargo run -p xtask -- gen-schema      # regenerate schema/document.schema.json and schema/api.schema.json
 cargo run -p xtask -- gen-schema --check  # fail if one is out of date (CI)
-cargo run -p xtask -- build-sidecar       # PDF sidecar as one program (PyInstaller via uv) into src-tauri/binaries/
+cargo run -p xtask -- build-sidecar       # PDF sidecar with OCR as a folder with its program (PyInstaller via uv) into src-tauri/binaries/pdf-parser/
 cargo run -p xtask -- build-bundled       # the sidecar, mcp-server (release) and Tectonic (downloaded, hash-checked) into src-tauri/binaries/
 cargo run -p mcp-server -- --data-dir <dir>  # run the MCP server over stdio
 # add --pdf-parser sidecars/pdf-parser/.venv/Scripts/pdf-parser.exe (after `uv sync`; .venv/bin/pdf-parser on Linux) for PDF-only arXiv papers
@@ -68,7 +68,7 @@ cargo run -p paperz-pipeline --example pdf_project -- <scratch-data-dir> <file.p
 cd ui && pnpm install
 cargo tauri dev                        # run the app in dev mode (from the repo root)
 PAPERZ_DATA_DIR=<dir> cargo tauri dev  # ...on another library, e.g. one shared with mcp-server
-# PDF import in dev uses sidecars/pdf-parser/.venv (after `uv sync`), or PAPERZ_PDF_PARSER=<program>
+# PDF import in dev uses sidecars/pdf-parser/.venv (after `uv sync --extra full`, as the packaged app has it), or PAPERZ_PDF_PARSER=<program>
 cargo tauri build --config src-tauri/tauri.bundle.json  # package the app with the PDF sidecar, mcp-server and Tectonic (runs build-bundled first)
 PAPERZ_TECTONIC=<tectonic program> cargo tauri dev     # use Tectonic in dev when the machine has no MiKTeX/TeX Live
 # plain `cargo tauri build` packages it without PDF import
@@ -129,7 +129,7 @@ uv run pdf-parser                      # run the stdio MCP server
 
 ### 5. Dependencies
 - **Do not add PyMuPDF/fitz** (AGPL). Use pypdfium2.
-- Do not add PyTorch or ML models to the sidecar's `basic` dependency group. They may only live in the `full` extra.
+- Do not add PyTorch or ML models to the sidecar's `basic` dependency group. They may only live in the `full` extra (which the packaged app ships with: `build-sidecar`).
 - Before adding a new dependency, check that its license is compatible (MIT, Apache-2.0, BSD, MPL-2.0 are fine). State the reason for the dependency in the PR description.
 - Network calls are only allowed from `core::arxiv`, `llm` and academic API clients. No network calls anywhere else.
 

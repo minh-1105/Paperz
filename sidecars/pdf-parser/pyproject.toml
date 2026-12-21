@@ -14,8 +14,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Raster OCR, for words in figures that are pictures (`pdf-parser-full`). Never in the basic
-# install (AGENTS.md rule 5). The models ship inside the package: nothing is downloaded.
+# Raster OCR, for words in figures that are pictures. The app ships with it; the basic install
+# does without (AGENTS.md rule 5). The models ship inside the package: nothing is downloaded.
 full = [
     "rapidocr-onnxruntime>=1.4.4,<2; python_version < '3.13'",
     "opencv-python>=4.5,<5",

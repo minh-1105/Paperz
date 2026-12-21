@@ -30,20 +30,14 @@ fn data_dir(app: &tauri::App) -> anyhow::Result<PathBuf> {
     }
 }
 
-/// The PDF reader: `PAPERZ_PDF_PARSER` if set; else `pdf-parser` next to this program, where
-/// the installed app has it (`src-tauri/tauri.bundle.json`); else, in a debug build, the one
-/// in this repo's `sidecars/pdf-parser/.venv` (after `uv sync`).
+/// The PDF reader: `PAPERZ_PDF_PARSER` if set; else the one the installed app
+/// ships; else, in a debug build, the one in this repo's `sidecars/pdf-parser/.venv` (after
+/// `uv sync --extra full`).
 fn pdf_parser() -> Option<PathBuf> {
     if let Some(program) = std::env::var_os("PAPERZ_PDF_PARSER") {
         return Some(PathBuf::from(program));
     }
-    let bundled = std::env::current_exe().ok().and_then(|exe| {
-        let name = format!("pdf-parser{}", std::env::consts::EXE_SUFFIX);
-        Some(exe.parent()?.join(name))
-    });
-    if let Some(program) = bundled
-        && program.is_file()
-    {
+    if let Some(program) = paperz_pipeline::pdf::bundled_parser() {
         return Some(program);
     }
     if cfg!(debug_assertions) {

@@ -148,6 +148,17 @@ impl ClientHandler for Handler {
     }
 }
 
+/// The `pdf-parser` the installed app ships, in the folder of that name next to the running
+/// program (`cargo run -p xtask -- build-sidecar`, `src-tauri/tauri.bundle.json`).
+pub fn bundled_parser() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let program = exe
+        .parent()?
+        .join("pdf-parser")
+        .join(format!("pdf-parser{}", std::env::consts::EXE_SUFFIX));
+    program.is_file().then_some(program)
+}
+
 /// A running `pdf-parser`. It parses one file at a time; further calls wait.
 /// The program is stopped when this is dropped.
 #[derive(Debug)]
