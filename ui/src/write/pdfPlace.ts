@@ -32,6 +32,44 @@ export function scrollToPlace(el: HTMLElement, place: PdfPlace): void {
   el.scrollLeft = place.x * el.scrollWidth;
 }
 
+/** A point of a page held under the pointer while zooming: the page, where on it (0–1
+ *  of its width and height), and where in the view (pixels from the box's top left). */
+export interface PdfAnchor {
+  page: number;
+  fx: number;
+  fy: number;
+  vx: number;
+  vy: number;
+}
+
+/** The anchor under the pointer at `clientX`, `clientY`; `null` before there are pages. */
+export function anchorAt(el: HTMLElement, clientX: number, clientY: number): PdfAnchor | null {
+  const rect = el.getBoundingClientRect();
+  const vx = clientX - rect.left;
+  const vy = clientY - rect.top;
+  const x = el.scrollLeft + vx;
+  const y = el.scrollTop + vy;
+  const pages = pagesOf(el);
+  const page = pages.find((p) => p.offsetTop + p.offsetHeight > y) ?? pages.at(-1);
+  if (!page) return null;
+  const part = (at: number, size: number) => (size > 0 ? at / size : 0);
+  return {
+    page: Number(page.dataset.page),
+    fx: part(x - page.offsetLeft, page.offsetWidth),
+    fy: part(y - page.offsetTop, page.offsetHeight),
+    vx,
+    vy,
+  };
+}
+
+/** Scrolls `el` so that `anchor`'s point of its page is back under the pointer. */
+export function scrollToAnchor(el: HTMLElement, anchor: PdfAnchor): void {
+  const page = pagesOf(el).find((p) => Number(p.dataset.page) === anchor.page);
+  if (!page) return;
+  el.scrollTop = page.offsetTop + anchor.fy * page.offsetHeight - anchor.vy;
+  el.scrollLeft = page.offsetLeft + anchor.fx * page.offsetWidth - anchor.vx;
+}
+
 /** What the PDF pane shows for a project in a paper's own layout. */
 export type PdfChoice = "translated" | "original" | "both";
 

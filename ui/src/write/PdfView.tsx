@@ -11,7 +11,7 @@ import type { PdfSpot } from "../api/generated";
 import { useTranslation } from "react-i18next";
 import { Icon } from "../shell/icons";
 import { loadPdf, type PdfDoc, type PdfPage } from "./pdfjs";
-import { placeOf, scrollToPlace, type PdfPlace } from "./pdfPlace";
+import { anchorAt, placeOf, scrollToAnchor, scrollToPlace, type PdfAnchor, type PdfPlace } from "./pdfPlace";
 
 /** Zoom levels the − and + buttons step through. */
 export const ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
@@ -130,7 +130,8 @@ interface PagesProps extends SyncProps {
   zoom: Zoom;
   /** The scale the pages are shown at (what "fit" comes to). */
   onScale?: (scale: number) => void;
-  /** Ctrl (⌘) + wheel, or a pinch on a touchpad, over the pages: zoom by `factor`. */
+  /** Ctrl (⌘) + wheel, or a pinch on a touchpad, over the pages: zoom by `factor`, keeping
+   *  the point under the pointer where it is. */
   onWheelZoom?: (factor: number) => void;
   /** The user scrolled to another place. */
   onPlace?: (place: PdfPlace) => void;
@@ -164,6 +165,10 @@ export function PdfPages({
   const here = useRef<PdfPlace | null>(null);
   /** Where a scroll of our own ended; the event it causes is not the user's. */
   const quiet = useRef<number | null>(null);
+  /** The point to keep under the pointer through the next zoom (Ctrl + wheel). */
+  const anchor = useRef<PdfAnchor | null>(null);
+  /** The scale shown, for the wheel listener. */
+  const shownScale = useRef(1);
 
   useEffect(() => {
     let live = true;
@@ -209,7 +214,12 @@ export function PdfPages({
     const wheel = (e: WheelEvent) => {
       if (!(e.ctrlKey || e.metaKey) || !wheelZoom.current) return;
       e.preventDefault();
-      wheelZoom.current(Math.exp(-e.deltaY * WHEEL_ZOOM));
+      const factor = Math.exp(-e.deltaY * WHEEL_ZOOM);
+      // At the end of the range nothing moves, so there is nothing to hold in place.
+      if (zoomBy(shownScale.current, factor) !== shownScale.current) {
+        anchor.current = anchorAt(el, e.clientX, e.clientY);
+      }
+      wheelZoom.current(factor);
     };
     el.addEventListener("wheel", wheel, { passive: false });
     return () => el.removeEventListener("wheel", wheel);
@@ -228,6 +238,9 @@ export function PdfPages({
     zoom !== "fit" ? zoom : first && width > FIT_MARGIN ? (width - FIT_MARGIN) / first.width : 1;
   const failed = error?.bytes === bytes ? error.message : null;
   const pageCount = shown?.pages.length ?? 0;
+  useEffect(() => {
+    shownScale.current = scale;
+  }, [scale]);
 
   useEffect(() => {
     if (shown) onScale?.(scale);
@@ -242,10 +255,27 @@ export function PdfPages({
     if (el.scrollTop !== before) quiet.current = el.scrollTop;
   };
 
-  // New pages or another zoom: back to the same place on the page.
+  // New pages or another zoom: back to the same place on the page; after Ctrl + wheel, the
+  // point under the pointer stays there, and a linked PDF follows.
   useLayoutEffect(() => {
+    const el = box.current;
+    const held = anchor.current;
+    anchor.current = null;
+    if (el && shown && held) {
+      scrollToAnchor(el, held);
+      quiet.current = el.scrollTop;
+      const place = placeOf(el);
+      if (place) {
+        here.current = place;
+        memoryRef.current.place = place;
+        onPlace?.(place);
+      }
+      return;
+    }
     const place = here.current ?? memoryRef.current.place;
     if (shown && place) goTo(place);
+    // onPlace is left out: only a new zoom or new pages move the view here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown, scale, memoryRef]);
 
   useImperativeHandle(handleRef, () => ({ place: () => here.current ?? memoryRef.current.place, goTo }), [memoryRef]);
