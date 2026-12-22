@@ -416,7 +416,7 @@
     "never": "No PDF yet. Press Compile or Ctrl+Enter.",
     "noPdfYet": "No PDF has compiled without errors yet.",
     "zoomIn": "Zoom in",
-    "wheelHint": "Drag with the left button to move the pages; hold it and turn the wheel to zoom",
+    "wheelHint": "Hold Ctrl and turn the wheel to zoom; drag with the left button to move the pages",
     "zoomOut": "Zoom out",
     "fitWidth": "Fit width",
     "zoom": "Zoom {{percent}}%",

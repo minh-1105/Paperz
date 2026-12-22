@@ -416,7 +416,7 @@
     "never": "Chưa có bản PDF. Bấm Biên dịch hoặc Ctrl+Enter.",
     "noPdfYet": "Chưa có bản PDF biên dịch thành công.",
     "zoomIn": "Phóng to",
-    "wheelHint": "Giữ chuột trái và kéo để di chuyển trang; giữ chuột trái và lăn chuột để phóng to, thu nhỏ",
+    "wheelHint": "Giữ Ctrl và lăn chuột để phóng to, thu nhỏ; giữ chuột trái và kéo để di chuyển trang",
     "zoomOut": "Thu nhỏ",
     "fitWidth": "Vừa chiều ngang",
     "zoom": "Thu phóng {{percent}}%",

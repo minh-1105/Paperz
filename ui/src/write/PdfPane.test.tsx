@@ -110,7 +110,7 @@ describe("PdfPane", () => {
     expect(choice("Bản dịch").getAttribute("aria-checked")).toBe("true");
   });
 
-  it("zooms each side on its own, with the buttons or the wheel with the left button held", async () => {
+  it("zooms each side on its own, with the buttons or Ctrl and the wheel", async () => {
     localStorage.setItem(PDF_VIEW_KEY, JSON.stringify({ paper: "both" }));
     mount({ status: "idle" }, api(), { project: translatedPaper });
     const original = screen.getByRole("region", { name: "Bản gốc" });
@@ -127,13 +127,13 @@ describe("PdfPane", () => {
     const pages = translated.querySelector<HTMLElement>(".pdf-pages");
     if (!pages) throw new Error("no pages");
     fireEvent.wheel(pages, { deltaY: -100 });
-    fireEvent.wheel(pages, { deltaY: -100, ctrlKey: true });
-    expect(percent(translated)).toContain("100%");
     fireEvent.mouseDown(pages, { button: 0, buttons: 1 });
     fireEvent.wheel(pages, { deltaY: -100, buttons: 1 });
+    fireEvent.mouseUp(window);
+    expect(percent(translated)).toContain("100%");
+    fireEvent.wheel(pages, { deltaY: -100, ctrlKey: true });
     expect(percent(translated)).not.toContain("100%");
     expect(percent(original)).toContain("125%");
-    fireEvent.mouseUp(window);
   });
 
   it("moves the pages while dragged with the left button", async () => {

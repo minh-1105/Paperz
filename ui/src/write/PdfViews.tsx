@@ -32,7 +32,7 @@ interface Props {
 }
 
 /** The PDF of a project in a paper's own layout: the translation, the original, or both,
- *  original left. Each has its own zoom (buttons, or the wheel over it with the left button held; dragging moves it); both scroll to
+ *  original left. Each has its own zoom (buttons, or Ctrl + wheel over it; dragging with the left button moves it); both scroll to
  *  the same place on the page together unless unlinked. Changing the view keeps the page. */
 export function PdfViews(props: Props) {
   const { t } = useTranslation();

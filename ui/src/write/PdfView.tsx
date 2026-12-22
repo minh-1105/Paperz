@@ -38,8 +38,7 @@ export function zoomBy(scale: number, factor: number): number {
 /** How much one notch of the wheel (deltaY 100) zooms: about 20%. */
 const WHEEL_ZOOM = 0.0018;
 
-/** The zoom of one PDF: what was asked for, what it came to, and the wheel with the left
- *  button held. */
+/** The zoom of one PDF: what was asked for, what it came to, and Ctrl + wheel. */
 export function useZoom() {
   const [zoom, setZoom] = useState<Zoom>("fit");
   const [scale, setScale] = useState(1);
@@ -131,8 +130,8 @@ interface PagesProps extends SyncProps {
   zoom: Zoom;
   /** The scale the pages are shown at (what "fit" comes to). */
   onScale?: (scale: number) => void;
-  /** The wheel over the pages with the left button held: zoom by `factor`, keeping the
-   *  point under the pointer where it is. (Dragging with the left button moves the pages.) */
+  /** Ctrl (⌘) + wheel, or a pinch on a touchpad, over the pages: zoom by `factor`, keeping
+   *  the point under the pointer where it is. (Dragging with the left button moves the pages.) */
   onWheelZoom?: (factor: number) => void;
   /** The user scrolled to another place. */
   onPlace?: (place: PdfPlace) => void;
@@ -166,7 +165,7 @@ export function PdfPages({
   const here = useRef<PdfPlace | null>(null);
   /** Where a scroll of our own ended; the event it causes is not the user's. */
   const quiet = useRef<number | null>(null);
-  /** The point to keep under the pointer through the next zoom (wheel with the left button). */
+  /** The point to keep under the pointer through the next zoom (Ctrl + wheel). */
   const anchor = useRef<PdfAnchor | null>(null);
   /** The scale shown, for the wheel listener. */
   const shownScale = useRef(1);
@@ -238,7 +237,7 @@ export function PdfPages({
       delete el.dataset.dragging;
     };
     const wheel = (e: WheelEvent) => {
-      if (!(drag || (e.buttons & 1) !== 0) || !wheelZoom.current) return;
+      if (!(e.ctrlKey || e.metaKey) || !wheelZoom.current) return;
       e.preventDefault();
       const factor = Math.exp(-e.deltaY * WHEEL_ZOOM);
       // At the end of the range nothing moves, so there is nothing to hold in place.
