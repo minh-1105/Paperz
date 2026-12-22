@@ -43,6 +43,20 @@ impl FakeResponse {
             }),
         )
     }
+
+    /// A successful answer from Gemini's `generateContent`.
+    pub fn gemini(text: &str) -> Self {
+        Self::new(
+            200,
+            json!({
+                "candidates": [{"finishReason": "STOP",
+                    "content": {"role": "model", "parts": [{"text": text}]}}],
+                "usageMetadata": {"promptTokenCount": 11, "candidatesTokenCount": 7,
+                    "totalTokenCount": 18},
+                "modelVersion": "fake"
+            }),
+        )
+    }
 }
 
 /// A request the server received.

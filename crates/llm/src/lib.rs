@@ -19,7 +19,7 @@ mod provider;
 #[cfg(feature = "test-util")]
 pub mod testing;
 
-pub use gateway::GenaiProvider;
+pub use gateway::{GenaiProvider, OnWait};
 pub use keys::{KeyError, KeyStore, Keychain, MemoryKeys};
 pub use mock::MockProvider;
 pub use model::{ModelRef, ModelRefError, ProviderKind};

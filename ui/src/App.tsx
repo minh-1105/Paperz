@@ -107,6 +107,7 @@ import { useGlossary, type GlossaryApi } from "./panels/useGlossary";
 import { needsSettings, settingsMessage } from "./settingsErrors";
 import { PaperPdf, comparableProject } from "./read/PaperPdf";
 import { TranslateActions } from "./read/TranslateActions";
+import { WaitNote } from "./read/WaitNote";
 import {
   applyEvent,
   finishProgress,
@@ -1078,7 +1079,10 @@ export function App() {
               )}
             </div>
           )}
-          {reading && !screen && slow && (
+          {reading && !screen && progress?.running && progress.waitUntil !== undefined && (
+            <WaitNote until={progress.waitUntil} />
+          )}
+          {reading && !screen && slow && progress?.waitUntil === undefined && (
             <div className="notice" role="status">
               <p>{t("translate.slow")}</p>
             </div>

@@ -1,7 +1,8 @@
 //! `GenaiProvider` against a fake local server. No real LLM is called, except by the
 //! `#[ignore]`d test at the end.
 
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use paperz_llm::testing::{FakeResponse, FakeServer};
 use paperz_llm::{
@@ -148,12 +149,102 @@ async fn temporary_failures_are_retried() {
     let (result, server) = run(
         ProviderKind::Anthropic,
         "m",
-        vec![busy(), busy(), busy(), busy(), busy()],
+        (0..10).map(|_| busy()).collect(),
     )
     .await;
     let provider = "anthropic".to_owned();
     assert_eq!(result, Err(LlmError::RateLimited { provider }));
+    assert_eq!(server.requests().len(), 9);
+
+    let down = || FakeResponse::new(503, json!({"error": {"type": "overloaded_error"}}));
+    let (result, server) = run(
+        ProviderKind::Anthropic,
+        "m",
+        (0..10).map(|_| down()).collect(),
+    )
+    .await;
+    assert!(
+        matches!(result, Err(LlmError::Overloaded { .. })),
+        "{result:?}"
+    );
     assert_eq!(server.requests().len(), 4);
+}
+
+/// A Gemini quota answer, as Google sends it: `quota` is the `quotaId` of the limit hit.
+fn gemini_quota(quota: &str, retry: Option<&str>) -> FakeResponse {
+    let mut details = vec![json!({
+        "@type": "type.googleapis.com/google.rpc.QuotaFailure",
+        "violations": [{
+            "quotaMetric": "generativelanguage.googleapis.com/generate_content_free_tier_requests",
+            "quotaId": quota,
+            "quotaValue": "15"
+        }]
+    })];
+    if let Some(delay) = retry {
+        details.push(json!({
+            "@type": "type.googleapis.com/google.rpc.RetryInfo",
+            "retryDelay": delay
+        }));
+    }
+    FakeResponse::new(
+        429,
+        json!({"error": {"code": 429, "status": "RESOURCE_EXHAUSTED",
+            "message": format!("quota exceeded for {PAPER}"), "details": details}}),
+    )
+}
+
+#[tokio::test]
+async fn a_per_minute_limit_waits_as_long_as_gemini_asks_and_says_so() {
+    let minute = || {
+        gemini_quota(
+            "GenerateRequestsPerMinutePerProjectPerModel-FreeTier",
+            Some("0.2s"),
+        )
+    };
+    let server = FakeServer::start([minute(), minute(), FakeResponse::gemini("ok")]).await;
+    let waits = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&waits);
+    let provider = provider(ProviderKind::Gemini, server.url()).with_on_wait(Arc::new(
+        move |wait: Duration| seen.lock().unwrap_or_else(|e| e.into_inner()).push(wait),
+    ));
+    let started = Instant::now();
+    let result = provider.complete(&request("gemini-3.5-flash-lite")).await;
+    assert_eq!(result.map(|r| r.text), Ok("ok".to_owned()));
+    assert!(started.elapsed() >= Duration::from_millis(400));
+    let waits = waits.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    assert_eq!(waits, vec![Duration::from_millis(200); 2]);
+}
+
+#[tokio::test]
+async fn a_rate_limit_is_waited_out_more_often_than_other_failures() {
+    let busy = || FakeResponse::new(429, json!({"error": {"type": "rate_limit_error"}}));
+    let mut responses: Vec<FakeResponse> = (0..6).map(|_| busy()).collect();
+    responses.push(FakeResponse::ollama("ok"));
+    let (result, server) = run(ProviderKind::Ollama, "m", responses).await;
+    assert_eq!(result.map(|r| r.text), Ok("ok".to_owned()));
+    assert_eq!(server.requests().len(), 7);
+}
+
+#[tokio::test]
+async fn a_daily_limit_stops_at_once() {
+    for retry in [None, Some("30s")] {
+        let daily = gemini_quota("GenerateRequestsPerDayPerProjectPerModel-FreeTier", retry);
+        let (result, server) = run(ProviderKind::Gemini, "m", vec![daily]).await;
+        let provider = "gemini".to_owned();
+        assert_eq!(result, Err(LlmError::DailyLimit { provider }));
+        assert_eq!(server.requests().len(), 1);
+    }
+}
+
+#[tokio::test]
+async fn a_wait_longer_than_a_few_minutes_is_not_waited() {
+    let long = gemini_quota("SomeOtherLimit", Some("3600s"));
+    let started = Instant::now();
+    let (result, server) = run(ProviderKind::Gemini, "m", vec![long]).await;
+    let provider = "gemini".to_owned();
+    assert_eq!(result, Err(LlmError::RateLimited { provider }));
+    assert_eq!(server.requests().len(), 1);
+    assert!(started.elapsed() < Duration::from_secs(5));
 }
 
 #[tokio::test]

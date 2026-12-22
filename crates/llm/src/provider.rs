@@ -82,6 +82,9 @@ pub enum LlmError {
     Request { provider: String, message: String },
     #[error("{provider}: rate limited")]
     RateLimited { provider: String },
+    /// The key's quota for the day is used up; waiting minutes does not help.
+    #[error("{provider}: the daily request limit of this key is used up")]
+    DailyLimit { provider: String },
     #[error(
         "{provider} is overloaded right now ({message}): try again later, or choose another model"
     )]

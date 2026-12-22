@@ -16,21 +16,36 @@ export interface TranslateProgress {
   stopped: boolean;
   /** Why the run stopped early, as the command reported it. */
   error?: string;
+  /** When the wait the provider asked for (a rate limit) ends, in `Date.now()` time. */
+  waitUntil?: number;
 }
 
 export function startProgress(docId: string, sectionId: string): TranslateProgress {
   return { docId, sectionId, total: 0, done: 0, finished: [], failed: 0, running: true, stopped: false };
 }
 
-export function applyEvent(p: TranslateProgress, e: TranslateEvent): TranslateProgress {
+/** `p` without its wait: a unit moved, so the request went through. */
+function moved(p: TranslateProgress): TranslateProgress {
+  const rest = { ...p };
+  delete rest.waitUntil;
+  return rest;
+}
+
+export function applyEvent(
+  p: TranslateProgress,
+  e: TranslateEvent,
+  now: number = Date.now(),
+): TranslateProgress {
   switch (e.event) {
     case "section_started":
       return { ...p, total: e.total };
+    case "waiting":
+      return { ...p, waitUntil: now + e.millis };
     case "block_started":
-      return p;
+      return moved(p);
     case "block_finished":
       return {
-        ...p,
+        ...moved(p),
         done: p.done + 1,
         finished: [...p.finished, e.report.block_id],
         failed: p.failed + (e.report.result.result === "failed" ? 1 : 0),

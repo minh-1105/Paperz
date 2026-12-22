@@ -2,6 +2,7 @@
 //! (agents.md: no business logic here). Errors reach the UI as their message.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use paperz_core::edits::{self, HumanSave, HumanTranslation, SetAside};
@@ -16,7 +17,7 @@ use std::future::Future;
 
 use paperz_core::academic::AcademicError;
 use paperz_core::jats::JatsImportError;
-use paperz_llm::{LlmError, ModelRef, ProviderKind};
+use paperz_llm::{LlmError, ModelRef, OnWait, ProviderKind};
 use paperz_pipeline::arxiv::{ArxivImportError, import_arxiv as import_from_arxiv};
 use paperz_pipeline::config::{self, ConfigError, LlmSettings};
 use paperz_pipeline::connect::{self, AgentConnection};
@@ -265,6 +266,7 @@ fn llm_error_code(error: &LlmError) -> Option<String> {
         LlmError::Auth { provider } => format!("bad_key:{provider}"),
         LlmError::UnknownModel { provider, model } => format!("unknown_model:{provider}:{model}"),
         LlmError::RateLimited { provider } => format!("rate_limited:{provider}"),
+        LlmError::DailyLimit { provider } => format!("daily_limit:{provider}"),
         LlmError::Overloaded { provider, .. } => format!("overloaded:{provider}"),
         LlmError::NoAnswer { provider } => format!("no_answer:{provider}"),
         LlmError::Unreachable { provider } => format!("unreachable:{provider}"),
@@ -305,7 +307,7 @@ async fn until_cancelled<T>(
 }
 
 /// Translates one section with the model the user set for `mode`, sending each unit's start
-/// and end over `on_event`. Each block is saved as soon as it is translated. Blocks already
+/// and end over `on_event`, and each wait the provider asks for (a rate limit). Each block is saved as soon as it is translated. Blocks already
 /// translated are skipped unless `retranslate`; translations the user wrote are replaced
 /// only with `overwrite_human`, which the UI sends after the user confirmed. Rejects with
 /// `cancelled` after [`cancel_translation`].
@@ -325,9 +327,15 @@ pub async fn translate_section(
     };
     until_cancelled(state.stop_translation.subscribe(), async {
         let _one_at_a_time = state.writing.lock().await;
-        let pipeline = config::pipeline_for(&state.library, &state.keys, mode)
-            .await
-            .map_err(|e| config_error_code(&e).unwrap_or_else(|| message(e)))?;
+        let waits = on_event.clone();
+        let on_wait: OnWait = Arc::new(move |wait: Duration| {
+            let millis = u64::try_from(wait.as_millis()).unwrap_or(u64::MAX);
+            let _ = waits.send(TranslateEvent::Waiting { millis });
+        });
+        let pipeline =
+            config::pipeline_with_waits(&state.library, &state.keys, mode, Some(on_wait))
+                .await
+                .map_err(|e| config_error_code(&e).unwrap_or_else(|| message(e)))?;
         pipeline
             .translate_section_with_progress(&doc_id, &section_id, options, |event| {
                 // The window may be gone; the translation goes on regardless.

@@ -4,6 +4,7 @@
 //! They are turned into [`LlmError`]s with our own wording and never displayed or logged.
 
 use std::fmt;
+use std::sync::Arc;
 use std::time::Duration;
 
 use genai::adapter::AdapterKind;
@@ -50,12 +51,20 @@ const NOT_TEXT: [&str; 21] = [
     "whisper",
 ];
 
-/// Retries after a temporary failure (rate limit, overload, server error).
+/// Retries after a temporary failure (overload, server error).
 const MAX_RETRIES: u32 = 3;
+/// Retries after a rate limit. Per-minute limits are common (Gemini's free tier), so the
+/// waits must add up to more than a minute even when the server does not say how long.
+const MAX_RATE_LIMIT_RETRIES: u32 = 8;
 /// The wait before the first retry; it doubles each time.
 const RETRY_DELAY: Duration = Duration::from_secs(2);
-/// The longest wait a server can ask for.
+/// The longest wait of our own choosing.
 const MAX_RETRY_DELAY: Duration = Duration::from_secs(60);
+/// The longest wait a server can ask for that is still waited; a longer one ends the call.
+const MAX_ASKED_DELAY: Duration = Duration::from_secs(5 * 60);
+
+/// Called before each wait between retries, with its length: the app shows a countdown.
+pub type OnWait = Arc<dyn Fn(Duration) + Send + Sync>;
 
 /// One provider: Anthropic, OpenAI, Gemini or Ollama.
 ///
@@ -69,6 +78,7 @@ pub struct GenaiProvider {
     /// The client under `client`, for the lists of models.
     http: reqwest::Client,
     retry_delay: Duration,
+    on_wait: Option<OnWait>,
 }
 
 impl fmt::Debug for GenaiProvider {
@@ -132,12 +142,19 @@ impl GenaiProvider {
             client: client.map_err(|_| setup_failed())?,
             http,
             retry_delay: RETRY_DELAY,
+            on_wait: None,
         })
     }
 
     /// Changes the wait before the first retry.
     pub fn with_retry_delay(mut self, delay: Duration) -> Self {
         self.retry_delay = delay;
+        self
+    }
+
+    /// Calls `on_wait` before each wait between retries.
+    pub fn with_on_wait(mut self, on_wait: OnWait) -> Self {
+        self.on_wait = Some(on_wait);
         self
     }
 
@@ -254,13 +271,22 @@ impl GenaiProvider {
         if reason.as_deref() == Some("insufficient_quota") {
             return (self.request_error(described), None);
         }
+        let rate_limited = status == StatusCode::TOO_MANY_REQUESTS;
+        if rate_limited && daily_quota(body) {
+            return (LlmError::DailyLimit { provider }, None);
+        }
         let temporary = matches!(status.as_u16(), 429 | 500 | 502 | 503 | 504 | 529);
-        let wait = temporary.then(|| {
-            retry_after(headers)
-                .unwrap_or_else(|| self.retry_delay.saturating_mul(1 << retry))
-                .min(MAX_RETRY_DELAY)
-        });
-        let error = if status == StatusCode::TOO_MANY_REQUESTS {
+        let wait = temporary
+            .then(|| match retry_after(headers).or_else(|| retry_info(body)) {
+                Some(asked) => (asked <= MAX_ASKED_DELAY).then_some(asked),
+                None => Some(
+                    self.retry_delay
+                        .saturating_mul(1 << retry.min(16))
+                        .min(MAX_RETRY_DELAY),
+                ),
+            })
+            .flatten();
+        let error = if rate_limited {
             LlmError::RateLimited { provider }
         } else if matches!(status.as_u16(), 503 | 529) {
             LlmError::Overloaded {
@@ -273,7 +299,8 @@ impl GenaiProvider {
         (error, wait)
     }
 
-    /// Sends one request, again up to `retries` times after temporary failures.
+    /// Sends one request, again up to `retries` times after temporary failures; after a rate
+    /// limit, up to [`MAX_RATE_LIMIT_RETRIES`] times if `retries` is not 0.
     async fn send(&self, request: &LlmRequest, retries: u32) -> Result<LlmResponse, LlmError> {
         let target = self.target(&request.model).await?;
         let messages = request.messages.iter().map(|m| match m.role {
@@ -297,10 +324,18 @@ impl GenaiProvider {
                 Ok(answer) => return Ok(response(answer)),
                 Err(e) => self.failure(&e, &request.model, retry),
             };
+            let limit = match error {
+                LlmError::RateLimited { .. } if retries > 0 => MAX_RATE_LIMIT_RETRIES,
+                _ => retries,
+            };
             match wait {
-                Some(wait) if retry < retries => {
+                Some(wait) if retry < limit => {
                     retry += 1;
                     tracing::debug!(provider = %self.kind, retry, ?wait, "temporary LLM failure");
+                    if let Some(on_wait) = &self.on_wait {
+                        on_wait(wait);
+                    }
+                    // A stopped translation drops this future, so the wait ends with it.
                     tokio::time::sleep(wait).await;
                 }
                 _ => return Err(error),
@@ -416,6 +451,34 @@ fn retry_after(headers: &HeaderMap) -> Option<Duration> {
     number("retry-after-ms")
         .map(Duration::from_millis)
         .or_else(|| number("retry-after").map(Duration::from_secs))
+}
+
+/// The `error.details` of a Google error body (`google.rpc.Status`).
+fn google_details(body: &str) -> Vec<serde_json::Value> {
+    let body: Option<serde_json::Value> = serde_json::from_str(body).ok();
+    body.as_ref()
+        .and_then(|b| b.get("error")?.get("details")?.as_array().cloned())
+        .unwrap_or_default()
+}
+
+/// Whether a Google 429 is for a quota per day, which resets only at midnight Pacific time.
+/// Only the quota's ID is read, never the message, which may quote the request.
+fn daily_quota(body: &str) -> bool {
+    google_details(body)
+        .iter()
+        .filter_map(|detail| detail.get("violations")?.as_array())
+        .flatten()
+        .filter_map(|violation| violation.get("quotaId")?.as_str())
+        .any(|quota| quota.contains("PerDay"))
+}
+
+/// The wait in a Google `RetryInfo`, written like `43s` or `0.5s`.
+fn retry_info(body: &str) -> Option<Duration> {
+    google_details(body).iter().find_map(|detail| {
+        let delay = detail.get("retryDelay")?.as_str()?;
+        let seconds: f64 = delay.strip_suffix('s')?.parse().ok()?;
+        Duration::try_from_secs_f64(seconds).ok()
+    })
 }
 
 fn response(response: ChatResponse) -> LlmResponse {

@@ -15,7 +15,7 @@ use paperz_core::store::Store;
 use paperz_core::translation::TranslationMode;
 use paperz_llm::gateway::normalize_base_url;
 use paperz_llm::{
-    GenaiProvider, KeyError, KeyStore, LlmError, ModelRef, ModelRefError, ProviderKind,
+    GenaiProvider, KeyError, KeyStore, LlmError, ModelRef, ModelRefError, OnWait, ProviderKind,
 };
 
 use schemars::JsonSchema;
@@ -230,8 +230,21 @@ pub async fn pipeline_for(
     keys: &Arc<dyn KeyStore>,
     mode: TranslationMode,
 ) -> Result<Pipeline<Arc<GenaiProvider>>, ConfigError> {
+    pipeline_with_waits(library, keys, mode, None).await
+}
+
+/// [`pipeline_for`], calling `on_wait` before each wait between retries of a request.
+pub async fn pipeline_with_waits(
+    library: &Library,
+    keys: &Arc<dyn KeyStore>,
+    mode: TranslationMode,
+    on_wait: Option<OnWait>,
+) -> Result<Pipeline<Arc<GenaiProvider>>, ConfigError> {
     let (model, provider) = provider_for(library, keys, mode).await?;
-    let provider = Arc::new(provider);
+    let provider = Arc::new(match on_wait {
+        Some(on_wait) => provider.with_on_wait(on_wait),
+        None => provider,
+    });
     let translator = Translator::new(
         Arc::clone(&provider),
         TranslatorConfig::new(model.name(), mode),

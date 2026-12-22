@@ -7,6 +7,7 @@ const MESSAGES: Record<string, string> = {
   bad_key: "translate.badKey",
   unknown_model: "translate.unknownModel",
   rate_limited: "translate.rateLimited",
+  daily_limit: "translate.dailyLimit",
   overloaded: "translate.overloaded",
   no_answer: "translate.noAnswer",
   unreachable: "translate.unreachable",

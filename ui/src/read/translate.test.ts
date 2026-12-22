@@ -40,6 +40,17 @@ describe("translate progress", () => {
     expect(p.running).toBe(true);
   });
 
+  it("keeps when a wait the provider asked for ends, until the next unit moves", () => {
+    let p = startProgress("d", "s1");
+    p = applyEvent(p, { event: "waiting", millis: 43_000 }, 1_000);
+    expect(p.waitUntil).toBe(44_000);
+    p = applyEvent(p, finished(0, "s1.h"), 50_000);
+    expect(p.waitUntil).toBeUndefined();
+    p = applyEvent(p, { event: "waiting", millis: 2_000 }, 60_000);
+    p = applyEvent(p, { event: "block_started", index: 1, block_id: "s1.b1" }, 70_000);
+    expect(p.waitUntil).toBeUndefined();
+  });
+
   it("stops, keeping an error", () => {
     const p = finishProgress(startProgress("d", "s1"), "boom");
     expect(p.running).toBe(false);

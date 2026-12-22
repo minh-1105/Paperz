@@ -159,6 +159,12 @@ block_id: string
 event: "block_finished"
 index: number
 report: BlockReport
+} | {
+event: "waiting"
+/**
+ * How long, in milliseconds.
+ */
+millis: number
 })
 /**
  * What happened to one block.

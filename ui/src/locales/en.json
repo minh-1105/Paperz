@@ -178,10 +178,12 @@
     "badKey": "{{provider}} does not accept this API key. Check the key in Settings.",
     "unknownModel": "{{provider}} has no model {{model}}, or does not let this key use it. Choose another one in Settings.",
     "rateLimited": "{{provider}} is limiting how often this key may be used. Wait a while and try again, or choose another model.",
+    "dailyLimit": "This key has used up its {{provider}} requests for today for this model. The limit resets at midnight Pacific time. To go on now, choose another model in Settings.",
     "overloaded": "{{provider}} is overloaded for this model. Try again later, or choose another model in Settings.",
     "noAnswer": "{{provider}} did not answer in time. Try again later, or choose another model in Settings.",
     "unreachable": "Cannot connect to {{provider}}. Check the network, or for Ollama that it is running.",
     "slow": "The model has not answered for over a minute; it may be overloaded. You can keep waiting, or press Stop and choose another model in Settings. Blocks already translated are kept.",
+    "waiting": "The model provider asked to wait (a limit on how often this key may be used): sending again in {{seconds}} s. Press Stop if you do not want to wait; blocks already translated are kept.",
     "makeLatexHint": "Make a Vietnamese PDF in the paper's own layout (or a LaTeX project) from this paper and its translation"
   },
   "settings": {

@@ -1188,6 +1188,26 @@
             "report"
           ],
           "description": "The unit is done and its translation, if any, is already saved."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "event": {
+              "type": "string",
+              "const": "waiting"
+            },
+            "millis": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0,
+              "description": "How long, in milliseconds."
+            }
+          },
+          "required": [
+            "event",
+            "millis"
+          ],
+          "description": "The provider asked to wait (a rate limit, an overload) before the request is sent\nagain. Not sent by the pipeline itself: the caller gets it from the provider\n([`config::pipeline_with_waits`]) and passes it on with the other events."
         }
       ],
       "description": "Progress of [`Pipeline::translate_section_with_progress`].\n\n`index` counts from 0 over the section's translatable units, in document order.\nThe end of the section is the method returning; after an error, the unit that\nwas started last has no `BlockFinished`."

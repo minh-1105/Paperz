@@ -144,6 +144,13 @@ pub enum TranslateEvent {
         index: usize,
         report: BlockReport,
     },
+    /// The provider asked to wait (a rate limit, an overload) before the request is sent
+    /// again. Not sent by the pipeline itself: the caller gets it from the provider
+    /// ([`config::pipeline_with_waits`]) and passes it on with the other events.
+    Waiting {
+        /// How long, in milliseconds.
+        millis: u64,
+    },
 }
 
 /// The reports so far, and the caller's progress callback.
