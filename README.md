@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/platform-Windows%20x64-black" alt="Platform">
 </p>
 
-PaperZ is a desktop app for people who read English research papers and want faithful Vietnamese versions of them. It imports a paper, translates it block by block with the language model you choose, lets you check and correct every block next to the original, and produces a translated PDF that keeps the paper's own layout.
+PaperZ is a desktop app for people who read English research papers and want faithful Vietnamese versions of them. It imports a paper, translates it block by block with the language model you choose, lets you check and correct every block next to the original, and produces a translated PDF that keeps the paper's own layout. For now it translates only from English into Vietnamese; other languages will come in a later update.
 
 Your library, translations and glossary stay on your disk. Paper text is sent only to the model provider you pick.
 
