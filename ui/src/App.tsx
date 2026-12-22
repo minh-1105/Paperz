@@ -112,7 +112,9 @@ import { WaitNote } from "./read/WaitNote";
 import {
   applyEvent,
   finishProgress,
+  startPaperRun,
   startProgress,
+  unitDone,
   type PaperRun,
   type TranslateProgress,
 } from "./read/translate";
@@ -503,8 +505,9 @@ export function App() {
     return translateSection(doc, section, "careful", options, (event) => {
       setProgress((p) => (p ? applyEvent(p, event) : p));
       if (event.event === "block_finished") {
-        if (event.report.result.result === "failed")
-          setPaperRun((r) => (r?.running ? { ...r, failed: r.failed + 1 } : r));
+        const failed = event.report.result.result === "failed";
+        const at = Date.now();
+        setPaperRun((r) => (r?.running ? unitDone(r, failed, at) : r));
         reloadView();
         reloadOverview();
       }
@@ -542,7 +545,8 @@ export function App() {
     const doc = docId;
     const missing = sections.filter((s) => s.translated_blocks < s.translatable_blocks);
     stopPaper.current = false;
-    setPaperRun({ docId: doc, running: true, failed: 0, stopped: false });
+    const units = missing.reduce((n, s) => n + s.translatable_blocks - s.translated_blocks, 0);
+    setPaperRun(startPaperRun(doc, units, Date.now()));
     let end: { stopped: boolean; error?: string } = { stopped: false };
     for (const section of missing) {
       end = await runSection(doc, section.id, { retranslate: false, overwriteHuman: false });
@@ -707,14 +711,28 @@ export function App() {
   const shownRun = paperRun && paperRun.docId === docId ? paperRun : undefined;
   const runError = shownProgress?.error ?? shownRun?.error;
   const runCount = { done: unitsDone, total: unitsTotal };
+  const runningSection =
+    translating && shownProgress?.running ? sections.find((s) => s.id === shownProgress.sectionId) : undefined;
   const runStatus =
     shownRun &&
     [
       shownRun.running
-        ? t("translate.running", runCount)
+        ? runningSection
+          ? t("translate.runningIn", {
+              ...runCount,
+              section: runningSection.heading.trim() || t("sidebar.untitled"),
+            })
+          : t("translate.running", runCount)
         : shownRun.stopped || shownRun.error !== undefined
           ? t("translate.stoppedAt", runCount)
           : t("sidebar.progress", runCount),
+      ...(shownRun.running && shownRun.leftMs !== undefined && shownProgress?.waitUntil === undefined
+        ? [
+            shownRun.leftMs < 60_000
+              ? t("translate.leftUnderMinute")
+              : t("translate.left", { count: Math.ceil(shownRun.leftMs / 60_000) }),
+          ]
+        : []),
       ...(shownRun.failed > 0 ? [t("translate.failed", { count: shownRun.failed })] : []),
       ...(shownRun.running ? [] : [t("compare.exportToSee")]),
     ].join(" · ");
@@ -834,6 +852,7 @@ export function App() {
           <ContentsPanel
             overview={docId ? paperOverviewState : undefined}
             section={sectionId}
+            running={translating && progress?.docId === docId ? progress.sectionId : null}
             onSection={(id) => {
               setAdding(false);
               // Sections are places in the text.

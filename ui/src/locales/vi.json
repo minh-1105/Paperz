@@ -130,6 +130,7 @@
     "glossary": "Thuật ngữ"
   },
   "contents": {
+    "running": "Đang dịch",
     "review_one": "{{count}} đoạn cần xem lại",
     "review_other": "{{count}} đoạn cần xem lại"
   },
@@ -165,6 +166,10 @@
     "stopped": "Dừng giữa chừng: {{message}}",
     "stop": "Dừng",
     "stoppedAt": "Đã dừng ở {{done}}/{{total}}",
+    "runningIn": "Đang dịch {{section}} · {{done}}/{{total}}",
+    "left_one": "còn khoảng {{count}} phút",
+    "left_other": "còn khoảng {{count}} phút",
+    "leftUnderMinute": "còn dưới 1 phút",
     "more": "Thêm cách dịch",
     "again": "Dịch lại cả mục",
     "againHint": "Dịch lại cả những đoạn đã có bản dịch máy",
@@ -411,6 +416,7 @@
     "never": "Chưa có bản PDF. Bấm Biên dịch hoặc Ctrl+Enter.",
     "noPdfYet": "Chưa có bản PDF biên dịch thành công.",
     "zoomIn": "Phóng to",
+    "wheelHint": "Giữ Ctrl và lăn chuột trên trang để phóng to, thu nhỏ",
     "zoomOut": "Thu nhỏ",
     "fitWidth": "Vừa chiều ngang",
     "zoom": "Thu phóng {{percent}}%",

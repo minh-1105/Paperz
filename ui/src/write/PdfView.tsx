@@ -28,6 +28,24 @@ export function stepZoom(scale: number, dir: 1 | -1): number {
   return steps.find((s) => (dir === 1 ? s > scale + 0.01 : s < scale - 0.01)) ?? (dir === 1 ? last : first);
 }
 
+/** `scale` times `factor`, kept within the zoom steps' range, to a hundredth. */
+export function zoomBy(scale: number, factor: number): number {
+  const first = ZOOM_STEPS[0] ?? 1;
+  const last = ZOOM_STEPS[ZOOM_STEPS.length - 1] ?? 1;
+  return Math.round(Math.min(last, Math.max(first, scale * factor)) * 100) / 100;
+}
+
+/** How much one notch of the wheel (deltaY 100) zooms: about 20%. */
+const WHEEL_ZOOM = 0.0018;
+
+/** The zoom of one PDF: what was asked for, what it came to, and Ctrl + wheel. */
+export function useZoom() {
+  const [zoom, setZoom] = useState<Zoom>("fit");
+  const [scale, setScale] = useState(1);
+  const wheel = (factor: number) => setZoom(zoomBy(scale, factor));
+  return { zoom, setZoom, scale, setScale, wheel };
+}
+
 /** A point on a page, in PDF points from its top-left corner. */
 export interface PagePoint {
   page: number;
@@ -59,15 +77,21 @@ interface SyncProps {
 
 /** One PDF with its zoom buttons. */
 export function PdfView({ bytes, ...sync }: SyncProps & { bytes: Uint8Array }) {
-  const [zoom, setZoom] = useState<Zoom>("fit");
-  const [scale, setScale] = useState(1);
+  const { zoom, setZoom, scale, setScale, wheel } = useZoom();
   const memoryRef = useRef<PdfMemory>({ place: null, seq: null });
   return (
     <div className="pdf-view">
       <div className="pdf-bar">
         <ZoomBar zoom={zoom} scale={scale} onZoom={setZoom} />
       </div>
-      <PdfPages bytes={bytes} zoom={zoom} onScale={setScale} memoryRef={memoryRef} {...sync} />
+      <PdfPages
+        bytes={bytes}
+        zoom={zoom}
+        onScale={setScale}
+        onWheelZoom={wheel}
+        memoryRef={memoryRef}
+        {...sync}
+      />
     </div>
   );
 }
@@ -88,7 +112,9 @@ export function ZoomBar({
       <button type="button" className="tbtn" aria-label={t("compile.zoomOut")} title={t("compile.zoomOut")} onClick={() => onZoom(stepZoom(scale, -1))}>
         <Icon name="minus" />
       </button>
-      <span className="zoom-value">{percent}%</span>
+      <span className="zoom-value" title={t("compile.wheelHint")}>
+        {percent}%
+      </span>
       <button type="button" className="tbtn" aria-label={t("compile.zoomIn")} title={t("compile.zoomIn")} onClick={() => onZoom(stepZoom(scale, 1))}>
         <Icon name="plus" />
       </button>
@@ -104,6 +130,8 @@ interface PagesProps extends SyncProps {
   zoom: Zoom;
   /** The scale the pages are shown at (what "fit" comes to). */
   onScale?: (scale: number) => void;
+  /** Ctrl (⌘) + wheel, or a pinch on a touchpad, over the pages: zoom by `factor`. */
+  onWheelZoom?: (factor: number) => void;
   /** The user scrolled to another place. */
   onPlace?: (place: PdfPlace) => void;
   handleRef?: RefObject<PdfPagesHandle | null>;
@@ -118,6 +146,7 @@ export function PdfPages({
   bytes,
   zoom,
   onScale,
+  onWheelZoom,
   onPlace,
   handleRef,
   memoryRef,
@@ -168,6 +197,23 @@ export function PdfPages({
     },
     [],
   );
+
+  // Not React's onWheel: it cannot stop the page itself from zooming or scrolling.
+  const wheelZoom = useRef(onWheelZoom);
+  useEffect(() => {
+    wheelZoom.current = onWheelZoom;
+  });
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const wheel = (e: WheelEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || !wheelZoom.current) return;
+      e.preventDefault();
+      wheelZoom.current(Math.exp(-e.deltaY * WHEEL_ZOOM));
+    };
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => el.removeEventListener("wheel", wheel);
+  }, []);
 
   useEffect(() => {
     const el = box.current;

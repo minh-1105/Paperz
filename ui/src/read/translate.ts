@@ -63,6 +63,32 @@ export interface PaperRun {
   stopped: boolean;
   /** Why the run stopped early, as the command reported it. */
   error?: string;
+  /** When it started, in `Date.now()` time. */
+  started: number;
+  /** Units it set out to translate, and how many of them have finished. */
+  units: number;
+  finished: number;
+  /** How long the rest should take at the pace so far; absent until there is a pace. */
+  leftMs?: number;
+}
+
+/** Units finished before an estimate is given: the first ones say little about the pace. */
+const PACE_AFTER = 3;
+
+export function startPaperRun(docId: string, units: number, now: number): PaperRun {
+  return { docId, running: true, failed: 0, stopped: false, started: now, units, finished: 0 };
+}
+
+/** `run` after one more unit finished at `now`. The pace includes waits for rate limits:
+ *  they are part of how long the rest takes. */
+export function unitDone(run: PaperRun, failed: boolean, now: number): PaperRun {
+  const finished = run.finished + 1;
+  const next: PaperRun = { ...run, finished, failed: run.failed + (failed ? 1 : 0) };
+  if (finished >= PACE_AFTER) {
+    const perUnit = (now - run.started) / finished;
+    next.leftMs = Math.round(Math.max(0, run.units - finished) * perUnit);
+  }
+  return next;
 }
 
 export function finishProgress(

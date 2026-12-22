@@ -11,7 +11,7 @@ import {
   type PagePoint,
   type PdfMemory,
   type PdfPagesHandle,
-  type Zoom,
+  useZoom,
 } from "./PdfView";
 import type { PdfChoice } from "./pdfPlace";
 
@@ -32,13 +32,13 @@ interface Props {
 }
 
 /** The PDF of a project in a paper's own layout: the translation, the original, or both,
- *  original left. Both have one zoom, and scroll to the same page together unless unlinked.
- *  Changing the view keeps the page. */
+ *  original left. Each has its own zoom (buttons, or Ctrl + wheel over it); both scroll to
+ *  the same place on the page together unless unlinked. Changing the view keeps the page. */
 export function PdfViews(props: Props) {
   const { t } = useTranslation();
   const { view, translated, original } = props;
-  const [zoom, setZoom] = useState<Zoom>("fit");
-  const [scale, setScale] = useState(1);
+  const originalZoom = useZoom();
+  const translatedZoom = useZoom();
   const [linked, setLinked] = useState(true);
   const memory = useRef<PdfMemory>({ place: null, seq: null });
   const left = useRef<PdfPagesHandle>(null);
@@ -66,7 +66,7 @@ export function PdfViews(props: Props) {
             { value: "both", label: t("compare.both") },
           ]}
         />
-        <ZoomBar zoom={zoom} scale={scale} onZoom={setZoom} />
+        {!both && <SideZoom zoom={view === "original" ? originalZoom : translatedZoom} />}
         {both && (
           <label className="check" title={t("compare.linkedHint")}>
             <input type="checkbox" checked={linked} onChange={(e) => link(e.target.checked)} />
@@ -86,12 +86,18 @@ export function PdfViews(props: Props) {
       <div className="pdf-sides">
         {view !== "translated" && (
           <section key="original" className="pdf-side" aria-label={t("compare.original")}>
-            {both && <h3 className="pdf-side-name">{t("compare.original")}</h3>}
+            {both && (
+              <div className="pdf-side-head">
+                <h3 className="pdf-side-name">{t("compare.original")}</h3>
+                <SideZoom zoom={originalZoom} />
+              </div>
+            )}
             {original.status === "done" && original.value ? (
               <PdfPages
                 bytes={original.value}
-                zoom={zoom}
-                onScale={both ? undefined : setScale}
+                zoom={originalZoom.zoom}
+                onScale={originalZoom.setScale}
+                onWheelZoom={originalZoom.wheel}
                 onPlace={(place) => linked && right.current?.goTo(place)}
                 handleRef={left}
                 memoryRef={memory}
@@ -116,12 +122,18 @@ export function PdfViews(props: Props) {
         )}
         {view !== "original" && (
           <section key="translated" className="pdf-side" aria-label={t("compare.translated")}>
-            {both && <h3 className="pdf-side-name">{t("compare.translated")}</h3>}
+            {both && (
+              <div className="pdf-side-head">
+                <h3 className="pdf-side-name">{t("compare.translated")}</h3>
+                <SideZoom zoom={translatedZoom} />
+              </div>
+            )}
             {translated ? (
               <PdfPages
                 bytes={translated}
-                zoom={zoom}
-                onScale={setScale}
+                zoom={translatedZoom.zoom}
+                onScale={translatedZoom.setScale}
+                onWheelZoom={translatedZoom.wheel}
                 onPlace={(place) => linked && left.current?.goTo(place)}
                 handleRef={right}
                 memoryRef={memory}
@@ -137,6 +149,10 @@ export function PdfViews(props: Props) {
       </div>
     </div>
   );
+}
+
+function SideZoom({ zoom }: { zoom: ReturnType<typeof useZoom> }) {
+  return <ZoomBar zoom={zoom.zoom} scale={zoom.scale} onZoom={zoom.setZoom} />;
 }
 
 const REASONS = ["paper_missing", "no_tex", "does_not_compile", "timed_out"] as const;

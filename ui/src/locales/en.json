@@ -130,6 +130,7 @@
     "glossary": "Glossary"
   },
   "contents": {
+    "running": "Translating",
     "review_one": "{{count}} passage needs review",
     "review_other": "{{count}} passages need review"
   },
@@ -165,6 +166,10 @@
     "stopped": "Stopped: {{message}}",
     "stop": "Stop",
     "stoppedAt": "Stopped at {{done}}/{{total}}",
+    "runningIn": "Translating {{section}} · {{done}}/{{total}}",
+    "left_one": "about {{count}} minute left",
+    "left_other": "about {{count}} minutes left",
+    "leftUnderMinute": "less than a minute left",
     "more": "More ways to translate",
     "again": "Translate the whole section again",
     "againHint": "Also blocks that already have a machine translation",
@@ -411,6 +416,7 @@
     "never": "No PDF yet. Press Compile or Ctrl+Enter.",
     "noPdfYet": "No PDF has compiled without errors yet.",
     "zoomIn": "Zoom in",
+    "wheelHint": "Hold Ctrl and turn the wheel over the pages to zoom",
     "zoomOut": "Zoom out",
     "fitWidth": "Fit width",
     "zoom": "Zoom {{percent}}%",

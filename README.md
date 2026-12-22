@@ -71,7 +71,7 @@ The script is [`install.ps1`](install.ps1) in this repository; read it before ru
   - **Translate in the figure**: each translation takes the place of the original word, at a size that fits. One that does not fit goes into a short key after the caption.
   - **Key only**: figures stay as they are, and all translations go into the key.
   - **Keep figures as they are**: only captions are translated.
-- The translated PDF and the original side by side while you read, scrolling together page by page.
+- The translated PDF and the original side by side while you read, scrolling together page by page. Each side zooms on its own: its − and + buttons, or Ctrl and the mouse wheel over it.
 - A built-in LaTeX workspace: file tree, editor, compile, PDF preview and an error list that jumps to the line.
 
 ## Using the glossary and the notes
@@ -82,7 +82,7 @@ The glossary holds your choice for each term, and applies to every paper in the 
 
 1. **Get terms.** A new library starts with a few common ones to decide on. To get more, open a section and press **Propose terms for this section** at the bottom of the panel: the model you chose in Settings reads the section and suggests terms. To add your own, type the English term and its Vietnamese translation at the top and press **Add**. Tick **Keep in English** for names that should not be translated, such as *Transformer*.
 2. **Decide.** Press **Approve** or **Reject** on each proposed term. Only approved terms are used, and a rejected one is not proposed again. Terms you add yourself are approved at once. To change a term, delete it and add it again.
-3. **Translate.** Press **Translate this section**. Each block is translated with the approved terms that occur in it. The first time a term appears, the translation gives the English term in parentheses after it. In the **PDFs side by side** view the button is **Translate**, and it translates every block of the paper that has no translation yet; export the PDF again to see the result.
+3. **Translate.** Press **Translate this section**. Each block is translated with the approved terms that occur in it. The first time a term appears, the translation gives the English term in parentheses after it. In the **PDFs side by side** view the button is **Translate**, and it translates every block of the paper that has no translation yet. The contents list marks the section being translated, and the status line gives an estimate of the time left; export the PDF again to see the result.
 
 Approving a term does not change blocks that are already translated. To apply it to them, choose **Translate the whole section again** from the arrow beside **Translate this section**. If you edited blocks in that section, PaperZ asks whether to keep your edits.
 

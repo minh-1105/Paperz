@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../i18n";
 import type { PdfSpot, ProjectCompile, ProjectMeta } from "../api/generated";
 import { PdfPane, previewKind, type PdfPaneApi } from "./PdfPane";
-import { stepZoom } from "./PdfView";
+import { stepZoom, zoomBy } from "./PdfView";
 import { PDF_VIEW_KEY } from "./pdfPlace";
 import type { Compile, CompileRun } from "./useCompile";
 
@@ -94,7 +94,9 @@ describe("PdfPane", () => {
     expect(await within(original).findByRole("img", { name: "Trang 2" })).toBeTruthy();
     const both = screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"));
     expect(both).toEqual(["Bản gốc", "Bản dịch"]);
-    expect(screen.getAllByRole("toolbar")).toHaveLength(1);
+    // Each side has its own zoom.
+    expect(within(original).getAllByRole("toolbar")).toHaveLength(1);
+    expect(screen.getAllByRole("toolbar")).toHaveLength(2);
 
     fireEvent.click(choice("Bản gốc"));
     expect(screen.queryByRole("region", { name: "Bản dịch" })).toBeNull();
@@ -106,6 +108,29 @@ describe("PdfPane", () => {
     cleanup();
     mount({ status: "idle" }, api(), { project: { ...translatedPaper, id: "other" } });
     expect(choice("Bản dịch").getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("zooms each side on its own, with the buttons or Ctrl and the wheel", async () => {
+    localStorage.setItem(PDF_VIEW_KEY, JSON.stringify({ paper: "both" }));
+    mount({ status: "idle" }, api(), { project: translatedPaper });
+    const original = screen.getByRole("region", { name: "Bản gốc" });
+    const translated = screen.getByRole("region", { name: "Bản dịch" });
+    await within(original).findByRole("img", { name: "Trang 2" });
+    await within(translated).findByRole("img", { name: "Trang 2" });
+    const percent = (side: HTMLElement) => within(side).getByRole("toolbar").textContent ?? "";
+    expect(percent(original)).toContain("100%");
+
+    fireEvent.click(within(original).getByRole("button", { name: "Phóng to" }));
+    expect(percent(original)).toContain("125%");
+    expect(percent(translated)).toContain("100%");
+
+    const pages = translated.querySelector<HTMLElement>(".pdf-pages");
+    if (!pages) throw new Error("no pages");
+    fireEvent.wheel(pages, { deltaY: -100 });
+    expect(percent(translated)).toContain("100%");
+    fireEvent.wheel(pages, { deltaY: -100, ctrlKey: true });
+    expect(percent(translated)).not.toContain("100%");
+    expect(percent(original)).toContain("125%");
   });
 
   it("scrolls both to the same page until unlinked", async () => {
@@ -229,6 +254,12 @@ describe("previewKind and zoom", () => {
     expect(previewKind("x.pdf")).toBe("pdf");
     expect(previewKind("main.tex")).toBeNull();
     expect(previewKind("Makefile")).toBeNull();
+  });
+
+  it("zooms by a factor within bounds", () => {
+    expect(zoomBy(1, 1.1)).toBe(1.1);
+    expect(zoomBy(2.9, 2)).toBe(3);
+    expect(zoomBy(0.6, 0.1)).toBe(0.5);
   });
 
   it("steps zoom within bounds", () => {

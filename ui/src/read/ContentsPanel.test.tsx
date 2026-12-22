@@ -31,6 +31,21 @@ describe("ContentsPanel", () => {
     expect(onSection).toHaveBeenCalledWith("s2");
   });
 
+  it("marks the section being translated", () => {
+    render(
+      <ContentsPanel
+        overview={{ status: "done", value: overview }}
+        section="s1"
+        running="s2"
+        onSection={() => {}}
+      />,
+    );
+    const item = screen.getByRole("button", { name: /Không tên/ });
+    expect(item.getAttribute("aria-busy")).toBe("true");
+    expect(item.textContent).toContain("Đang dịch");
+    expect(screen.getByRole("button", { name: /Intro/ }).getAttribute("aria-busy")).toBeNull();
+  });
+
   it("shows the paper's progress in its head", () => {
     render(
       <ContentsPanel overview={{ status: "done", value: overview }} section={null} onSection={() => {}} />,

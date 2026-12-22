@@ -322,6 +322,17 @@ button {
   visibility: hidden;
 }
 
+/* The section being translated: a mark and bold text, no colour. */
+.run-mark {
+  flex: none;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.side-item[aria-busy="true"] .side-name {
+  font-weight: 600;
+}
+
 .review-mark {
   flex: none;
   display: grid;
@@ -2145,10 +2156,18 @@ select.input {
   border-left: var(--hair);
 }
 
+.pdf-side-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 2px 8px 2px 0;
+  border-top: var(--hair);
+}
+
 .pdf-side-name {
   margin: 0;
   padding: 4px 10px;
-  border-top: var(--hair);
   font-size: 12px;
   font-weight: 600;
 }

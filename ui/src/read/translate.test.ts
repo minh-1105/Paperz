@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TranslateEvent } from "../api/generated";
-import { applyEvent, finishProgress, startProgress } from "./translate";
+import { applyEvent, finishProgress, startPaperRun, startProgress, unitDone } from "./translate";
 
 const finished = (index: number, block_id: string, failed = false): TranslateEvent => ({
   event: "block_finished",
@@ -11,6 +11,21 @@ const finished = (index: number, block_id: string, failed = false): TranslateEve
       ? { result: "failed", problems: ["x"] }
       : { result: "translated", status: "ok", from_cache: false, attempts: 1, issues: [] },
   },
+});
+
+describe("paper run estimate", () => {
+  it("says how long the rest takes at the pace so far, once there is a pace", () => {
+    let run = startPaperRun("d", 10, 0);
+    run = unitDone(run, false, 20_000);
+    run = unitDone(run, true, 40_000);
+    expect(run.failed).toBe(1);
+    expect(run.leftMs).toBeUndefined();
+    run = unitDone(run, false, 60_000);
+    // 3 units in 60 s, 7 to go.
+    expect(run.leftMs).toBe(140_000);
+    for (let i = 0; i < 7; i += 1) run = unitDone(run, false, 70_000 + i);
+    expect(run.leftMs).toBe(0);
+  });
 });
 
 describe("translate progress", () => {
