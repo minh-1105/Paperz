@@ -174,6 +174,6 @@ cargo tauri build --config src-tauri/tauri.bundle.json
 
 ## License
 
-Licensed under either of MIT or Apache-2.0, at your option.
+PaperZ is licensed under the [MIT License](LICENSE-MIT) or the [Apache License 2.0](LICENSE-APACHE), at your option.
 
 Bundled third-party components keep their own licenses, among them Noto Serif, Inter and DM Sans (SIL Open Font License 1.1), Tectonic (MIT), pypdfium2/PDFium (Apache-2.0 / BSD), pypdf (BSD), RapidOCR with the PaddleOCR models (Apache-2.0), ONNX Runtime (MIT), OpenCV (Apache-2.0) and GEOS (LGPL 2.1, as a separate library file). The licenses of everything in the PDF parser are in `pdf-parser/_internal/licenses` of the install folder.
