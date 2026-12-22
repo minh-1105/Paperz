@@ -38,7 +38,8 @@ export function zoomBy(scale: number, factor: number): number {
 /** How much one notch of the wheel (deltaY 100) zooms: about 20%. */
 const WHEEL_ZOOM = 0.0018;
 
-/** The zoom of one PDF: what was asked for, what it came to, and Ctrl + wheel. */
+/** The zoom of one PDF: what was asked for, what it came to, and the wheel with the left
+ *  button held. */
 export function useZoom() {
   const [zoom, setZoom] = useState<Zoom>("fit");
   const [scale, setScale] = useState(1);
@@ -130,8 +131,8 @@ interface PagesProps extends SyncProps {
   zoom: Zoom;
   /** The scale the pages are shown at (what "fit" comes to). */
   onScale?: (scale: number) => void;
-  /** Ctrl (⌘) + wheel, or a pinch on a touchpad, over the pages: zoom by `factor`, keeping
-   *  the point under the pointer where it is. */
+  /** The wheel over the pages with the left button held: zoom by `factor`, keeping the
+   *  point under the pointer where it is. (Dragging with the left button moves the pages.) */
   onWheelZoom?: (factor: number) => void;
   /** The user scrolled to another place. */
   onPlace?: (place: PdfPlace) => void;
@@ -165,7 +166,7 @@ export function PdfPages({
   const here = useRef<PdfPlace | null>(null);
   /** Where a scroll of our own ended; the event it causes is not the user's. */
   const quiet = useRef<number | null>(null);
-  /** The point to keep under the pointer through the next zoom (Ctrl + wheel). */
+  /** The point to keep under the pointer through the next zoom (wheel with the left button). */
   const anchor = useRef<PdfAnchor | null>(null);
   /** The scale shown, for the wheel listener. */
   const shownScale = useRef(1);
@@ -203,7 +204,7 @@ export function PdfPages({
     [],
   );
 
-  // Not React's onWheel: it cannot stop the page itself from zooming or scrolling.
+  // Not React's onWheel: it cannot stop the pages from scrolling.
   const wheelZoom = useRef(onWheelZoom);
   useEffect(() => {
     wheelZoom.current = onWheelZoom;
@@ -211,8 +212,33 @@ export function PdfPages({
   useEffect(() => {
     const el = box.current;
     if (!el) return;
+    /** The pointer's last position while the left button is held down on the pages. */
+    let drag: { x: number; y: number } | null = null;
+    const down = (e: globalThis.MouseEvent) => {
+      if (e.button !== 0) return;
+      // A press on the box's own scroll bars scrolls as usual.
+      const onBar =
+        (el.offsetWidth > el.clientWidth && e.offsetX >= el.clientWidth) ||
+        (el.offsetHeight > el.clientHeight && e.offsetY >= el.clientHeight);
+      if (e.target === el && onBar) return;
+      // No text selection or dragged picture: the pages move instead.
+      e.preventDefault();
+      drag = { x: e.clientX, y: e.clientY };
+      el.dataset.dragging = "true";
+    };
+    const move = (e: globalThis.MouseEvent) => {
+      if (!drag) return;
+      if ((e.buttons & 1) === 0) return up();
+      el.scrollLeft -= e.clientX - drag.x;
+      el.scrollTop -= e.clientY - drag.y;
+      drag = { x: e.clientX, y: e.clientY };
+    };
+    const up = () => {
+      drag = null;
+      delete el.dataset.dragging;
+    };
     const wheel = (e: WheelEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || !wheelZoom.current) return;
+      if (!(drag || (e.buttons & 1) !== 0) || !wheelZoom.current) return;
       e.preventDefault();
       const factor = Math.exp(-e.deltaY * WHEEL_ZOOM);
       // At the end of the range nothing moves, so there is nothing to hold in place.
@@ -222,7 +248,15 @@ export function PdfPages({
       wheelZoom.current(factor);
     };
     el.addEventListener("wheel", wheel, { passive: false });
-    return () => el.removeEventListener("wheel", wheel);
+    el.addEventListener("mousedown", down);
+    window.addEventListener("mousemove", move);
+    window.addEventListener("mouseup", up);
+    return () => {
+      el.removeEventListener("wheel", wheel);
+      el.removeEventListener("mousedown", down);
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+    };
   }, []);
 
   useEffect(() => {
@@ -255,7 +289,7 @@ export function PdfPages({
     if (el.scrollTop !== before) quiet.current = el.scrollTop;
   };
 
-  // New pages or another zoom: back to the same place on the page; after Ctrl + wheel, the
+  // New pages or another zoom: back to the same place on the page; after a wheel zoom, the
   // point under the pointer stays there, and a linked PDF follows.
   useLayoutEffect(() => {
     const el = box.current;

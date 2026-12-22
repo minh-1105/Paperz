@@ -71,7 +71,7 @@ The script is [`install.ps1`](install.ps1) in this repository; read it before ru
   - **Translate in the figure**: each translation takes the place of the original word, at a size that fits. One that does not fit goes into a short key after the caption.
   - **Key only**: figures stay as they are, and all translations go into the key.
   - **Keep figures as they are**: only captions are translated.
-- The translated PDF and the original side by side while you read, scrolling together page by page. Each side zooms on its own: its − and + buttons, or Ctrl and the mouse wheel over it.
+- The translated PDF and the original side by side while you read, scrolling together page by page. Each side zooms on its own: its − and + buttons, or the mouse wheel over it with the left button held; drag with the left button to move the pages.
 - A built-in LaTeX workspace: file tree, editor, compile, PDF preview and an error list that jumps to the line.
 
 ## Using the glossary and the notes

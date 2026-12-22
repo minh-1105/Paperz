@@ -2379,6 +2379,15 @@ button.log-item:hover {
   flex: none;
 }
 
+/* Dragging with the left button moves the pages. */
+.pdf-pages {
+  cursor: grab;
+}
+
+.pdf-pages[data-dragging="true"] {
+  cursor: grabbing;
+}
+
 /* The place SyncTeX found: a dashed outline (shape, not colour). */
 .sync-mark {
   position: absolute;

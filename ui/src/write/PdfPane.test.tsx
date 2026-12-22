@@ -110,7 +110,7 @@ describe("PdfPane", () => {
     expect(choice("Bản dịch").getAttribute("aria-checked")).toBe("true");
   });
 
-  it("zooms each side on its own, with the buttons or Ctrl and the wheel", async () => {
+  it("zooms each side on its own, with the buttons or the wheel with the left button held", async () => {
     localStorage.setItem(PDF_VIEW_KEY, JSON.stringify({ paper: "both" }));
     mount({ status: "idle" }, api(), { project: translatedPaper });
     const original = screen.getByRole("region", { name: "Bản gốc" });
@@ -127,10 +127,31 @@ describe("PdfPane", () => {
     const pages = translated.querySelector<HTMLElement>(".pdf-pages");
     if (!pages) throw new Error("no pages");
     fireEvent.wheel(pages, { deltaY: -100 });
-    expect(percent(translated)).toContain("100%");
     fireEvent.wheel(pages, { deltaY: -100, ctrlKey: true });
+    expect(percent(translated)).toContain("100%");
+    fireEvent.mouseDown(pages, { button: 0, buttons: 1 });
+    fireEvent.wheel(pages, { deltaY: -100, buttons: 1 });
     expect(percent(translated)).not.toContain("100%");
     expect(percent(original)).toContain("125%");
+    fireEvent.mouseUp(window);
+  });
+
+  it("moves the pages while dragged with the left button", async () => {
+    mount({ status: "idle" });
+    await screen.findByRole("img", { name: "Trang 2" });
+    const pages = document.querySelector<HTMLElement>(".pdf-pages");
+    if (!pages) throw new Error("no pages");
+    pages.scrollTop = 200;
+    pages.scrollLeft = 50;
+    fireEvent.mouseDown(pages, { button: 0, buttons: 1, clientX: 100, clientY: 100 });
+    expect(pages.dataset.dragging).toBe("true");
+    fireEvent.mouseMove(window, { buttons: 1, clientX: 80, clientY: 40 });
+    expect(pages.scrollTop).toBe(260);
+    expect(pages.scrollLeft).toBe(70);
+    fireEvent.mouseUp(window);
+    expect(pages.dataset.dragging).toBeUndefined();
+    fireEvent.mouseMove(window, { buttons: 0, clientX: 0, clientY: 0 });
+    expect(pages.scrollTop).toBe(260);
   });
 
   it("scrolls both to the same page until unlinked", async () => {
