@@ -214,3 +214,43 @@ async fn a_failed_review_saves_nothing_but_records_the_translation_cost() {
     assert!(f.stored().await.is_none());
     assert_eq!(f.usage_rows().await, 1);
 }
+
+#[tokio::test]
+async fn terms_from_the_review_are_proposed_never_approved_and_never_twice() {
+    use paperz_core::glossary::storage::{self, TermInput, TermStatus};
+    let f = fixture().await;
+    let store = f.library.store();
+    // Already decided by the user: not proposed again.
+    storage::propose_term(store, &TermInput::translated("use", "dùng"), "agent:test")
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let rejected = storage::list_terms(store, None)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    storage::reject_term(store, rejected[0].id)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let with_terms = r#"{"issues": [], "corrected_translation": null, "terms": [
+        {"source_term": "use", "target_term": "sử dụng", "keep_english": false},
+        {"source_term": "We", "target_term": "chúng tôi", "keep_english": false}
+    ]}"#;
+    f.script(&[TRANSLATED, with_terms]);
+    f.translate(Some("strong-model")).await;
+
+    let terms = storage::list_terms(store, None)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let pending: Vec<&str> = terms
+        .iter()
+        .filter(|t| t.status == TermStatus::Pending)
+        .map(|t| t.source_term.as_str())
+        .collect();
+    assert_eq!(pending, ["We"]);
+    assert_eq!(
+        terms
+            .iter()
+            .find(|t| t.source_term == "We")
+            .map(|t| t.proposed_by.as_str()),
+        Some("agent:reviewer")
+    );
+}

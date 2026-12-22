@@ -16,6 +16,8 @@ pub const USAGE: &str = "\
 usage: mcp-server --data-dir <dir> [--pdf-parser <program>]  run the MCP server
        mcp-server show-config --data-dir <dir>
        mcp-server set-model <draft|careful> <provider>::<model> --data-dir <dir>
+       mcp-server set-model review <provider>::<model>|same --data-dir <dir>
+                                     the model that reviews careful translations
        mcp-server set-ollama-url <url> --data-dir <dir>
        mcp-server set-key <provider>                        reads the key from stdin
        mcp-server delete-key <provider>
@@ -38,6 +40,8 @@ pub enum Command {
 pub enum Setting {
     Show,
     Model(TranslationMode, ModelRef),
+    /// `None`: the translation model reviews.
+    ReviewModel(Option<ModelRef>),
     OllamaUrl(String),
 }
 
@@ -72,6 +76,8 @@ pub fn parse(
         ["delete-key", provider] => return Ok(Command::DeleteKey(provider.parse()?)),
         [] => None,
         ["show-config"] => Some(Setting::Show),
+        ["set-model", "review", "same"] => Some(Setting::ReviewModel(None)),
+        ["set-model", "review", model] => Some(Setting::ReviewModel(Some(model.parse()?))),
         ["set-model", mode, model] => {
             let Some(mode) = TranslationMode::from_db(mode) else {
                 bail!("unknown mode {mode:?}: use draft or careful");
@@ -116,6 +122,7 @@ pub async fn configure(
     match setting {
         Setting::Show => {}
         Setting::Model(mode, model) => config::set_model(store, mode, &model).await?,
+        Setting::ReviewModel(model) => config::set_review_model(store, model.as_ref()).await?,
         Setting::OllamaUrl(url) => config::set_ollama_url(store, &url).await?,
     }
     for mode in [TranslationMode::Draft, TranslationMode::Careful] {
@@ -123,6 +130,9 @@ pub async fn configure(
         let model = model.map_or_else(|| "not set".to_owned(), |m| m.to_string());
         writeln!(out, "{:<13}{model}", format!("{}:", mode.as_str()))?;
     }
+    let review = config::review_model(store).await?;
+    let review = review.map_or_else(|| "same as careful".to_owned(), |m| m.to_string());
+    writeln!(out, "{:<13}{review}", "review:")?;
     writeln!(
         out,
         "{:<13}{}",
@@ -153,7 +163,16 @@ mod tests {
     #[test]
     fn parses_every_command() {
         let model: ModelRef = "ollama::m".parse().unwrap_or_else(|e| panic!("{e}"));
+        let review = Setting::ReviewModel(Some(model.clone()));
         let cases = [
+            (
+                &["set-model", "review", "ollama::m", "--data-dir", "d"][..],
+                Command::Configure("d".into(), review),
+            ),
+            (
+                &["set-model", "review", "same"],
+                Command::Configure("env".into(), Setting::ReviewModel(None)),
+            ),
             (&["--data-dir", "d"][..], Command::Serve("d".into(), None)),
             (&[], Command::Serve("env".into(), None)),
             (
@@ -231,6 +250,7 @@ mod tests {
             String::from_utf8_lossy(&out),
             "draft:       ollama::m\n\
              careful:     not set\n\
+             review:      same as careful\n\
              ollama url:  http://localhost:11434/\n\
              anthropic:   key set\n\
              openai:      no key\n\

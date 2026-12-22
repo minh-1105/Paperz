@@ -376,6 +376,22 @@ pub async fn set_model(
         .map_err(|e| config_error_code(&e).unwrap_or_else(|| message(e)))
 }
 
+/// Chooses the model that reviews careful translations, written `provider::model`; `None`
+/// has the translation model review them.
+#[tauri::command]
+pub async fn set_review_model(
+    state: State<'_, AppState>,
+    model: Option<String>,
+) -> Result<(), String> {
+    let model: Option<ModelRef> = model
+        .map(|m| m.trim().parse())
+        .transpose()
+        .map_err(message)?;
+    config::set_review_model(state.library.store(), model.as_ref())
+        .await
+        .map_err(|e| config_error_code(&e).unwrap_or_else(|| message(e)))
+}
+
 /// The names of the models `provider_name` offers with the user's key.
 #[tauri::command]
 pub async fn list_models(

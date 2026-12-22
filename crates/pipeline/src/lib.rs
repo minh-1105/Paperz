@@ -44,7 +44,7 @@ use paperz_agents::{
 };
 use paperz_core::cache::{self, TranslationKeyParts};
 use paperz_core::carry_over::CarryOver;
-use paperz_core::glossary::storage::{self as glossary_storage, GlossaryError};
+use paperz_core::glossary::storage::{self as glossary_storage, GlossaryError, TermInput};
 use paperz_core::glossary::{self, GlossaryTerm};
 use paperz_core::library::{
     self, Library, LibraryError, MachineTranslation, SaveOutcome, UsageRecord,
@@ -55,6 +55,9 @@ use paperz_core::translation::{TranslationOrigin, TranslationStatus};
 use paperz_llm::{LlmError, LlmProvider, ProviderKind, Usage, prices};
 use schemars::JsonSchema;
 use serde::Serialize;
+
+/// `proposed_by` value of the terms the Reviewer finds.
+pub const REVIEW_PROPOSED_BY: &str = "agent:reviewer";
 
 /// Heading of the section the LaTeX importer creates for `\begin{abstract}`.
 const ABSTRACT_HEADING: &str = "Abstract";
@@ -711,11 +714,33 @@ impl<P: LlmProvider> Pipeline<P> {
             &review.usage,
         )
         .await?;
+        self.propose_review_terms(&review.terms).await?;
         outcome.text = Some(review.text);
         outcome.status = review.status;
         outcome.attempts += review.attempts;
         outcome.problems = review.problems;
         Ok(review.issues)
+    }
+
+    /// Stores the Reviewer's new terms as `pending`, for the user to approve. A term already
+    /// in the glossary is skipped whatever its status: the user has decided on it, or still
+    /// has to.
+    async fn propose_review_terms(&self, terms: &[TermInput]) -> Result<(), PipelineError> {
+        if terms.is_empty() {
+            return Ok(());
+        }
+        let store = self.store();
+        let known: BTreeSet<String> = glossary_storage::list_terms(store, None)
+            .await?
+            .iter()
+            .map(|t| t.to_glossary_term().key())
+            .collect();
+        for term in terms {
+            if !known.contains(&GlossaryTerm::keep_english(term.source_term.as_str()).key()) {
+                glossary_storage::propose_term(store, term, REVIEW_PROPOSED_BY).await?;
+            }
+        }
+        Ok(())
     }
 
     async fn save(

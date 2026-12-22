@@ -44,6 +44,10 @@ function fakeApi(
       api.current = { ...api.current, [mode]: model };
       return Promise.resolve();
     }),
+    setReviewModel: vi.fn((model: string | null) => {
+      api.current = { ...api.current, review: model };
+      return Promise.resolve();
+    }),
     listModels: vi.fn(() => Promise.resolve<string[]>([])),
     checkModel: vi.fn(() => Promise.resolve()),
     setOllamaUrl: vi.fn(() => Promise.resolve()),
@@ -68,6 +72,7 @@ function fakeApi(
 const settings: LlmSettings = {
   draft: "ollama::qwen3",
   careful: null,
+  review: null,
   ollama_url: "http://localhost:11434/",
   keys: [
     { provider: "anthropic", set: false },
@@ -91,6 +96,23 @@ describe("Settings", () => {
     render(<Settings api={fakeApi({ ...settings, draft: null })} />);
     const model = await screen.findByRole("group", { name: "Model" });
     expect(within(model).getByText("Chưa chọn")).toBeTruthy();
+  });
+
+  it("reviews with the translation model unless another is chosen, and can go back to it", async () => {
+    const api = fakeApi(settings);
+    render(<Settings api={api} />);
+    const row = await screen.findByRole("group", { name: "Model rà soát" });
+    expect(within(row).getByText("Dùng model dịch")).toBeTruthy();
+    expect(within(row).queryByRole("button", { name: "Dùng lại model dịch" })).toBeNull();
+    fireEvent.change(within(row).getByRole("combobox"), { target: { value: "openai" } });
+    fireEvent.change(within(row).getByRole("textbox"), { target: { value: "gpt-big" } });
+    fireEvent.click(within(row).getByRole("button", { name: "Lưu" }));
+    await waitFor(() => expect(api.setReviewModel).toHaveBeenCalledWith("openai::gpt-big"));
+    expect(await within(row).findByText("Đã lưu, chạy được (1 giây)")).toBeTruthy();
+    expect(api.setModel).not.toHaveBeenCalled();
+    fireEvent.click(await within(row).findByRole("button", { name: "Dùng lại model dịch" }));
+    await waitFor(() => expect(api.setReviewModel).toHaveBeenLastCalledWith(null));
+    expect(await within(row).findByText("Dùng model dịch")).toBeTruthy();
   });
 
   it("saves a model as provider::model", async () => {

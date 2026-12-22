@@ -281,3 +281,74 @@ async fn settings_show_models_and_which_keys_are_set_never_the_keys() {
     let json = serde_json::to_string(&settings).unwrap_or_else(|e| panic!("{e}"));
     assert!(!json.contains("sk-secret"), "{json}");
 }
+
+#[tokio::test]
+async fn a_review_model_of_its_own_reviews_and_keeps_the_cache_apart() {
+    const APPROVED: &str = r#"{"issues": [], "corrected_translation": null}"#;
+    let (_dir, library) = open().await;
+    let store = library.store();
+    let keys: Arc<dyn KeyStore> = Arc::new(MemoryKeys::default());
+    let server = FakeServer::start([
+        FakeResponse::ollama(ANSWER),
+        FakeResponse::ollama(APPROVED),
+        FakeResponse::ollama(ANSWER),
+        FakeResponse::ollama(APPROVED),
+        FakeResponse::ollama(ANSWER),
+        FakeResponse::ollama(APPROVED),
+    ])
+    .await;
+    config::set_ollama_url(store, server.url())
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    config::set_model(store, Careful, &model("ollama::tiny"))
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let settings = config::llm_settings(store, &keys)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(settings.review, None);
+
+    for (review, reviewed_by) in [(Some("ollama::big"), "big"), (None, "tiny")] {
+        config::set_review_model(store, review.map(model).as_ref())
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+        let settings = config::llm_settings(store, &keys)
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(settings.review.as_deref(), review);
+        let pipeline = config::pipeline_for(&library, &keys, Careful)
+            .await
+            .unwrap_or_else(|e| panic!("{e}"));
+        let BlockResult::Translated { from_cache, .. } = translate(&pipeline).await else {
+            panic!("not translated");
+        };
+        // Reviewed by another model: not the translation cached before.
+        assert!(!from_cache);
+        let requests = server.requests();
+        let last = &requests[requests.len() - 2..];
+        assert_eq!(last[0].body["model"], "tiny");
+        assert_eq!(last[1].body["model"], reviewed_by);
+    }
+
+    // Drafts are not reviewed, by either model.
+    config::set_review_model(store, Some(&model("ollama::big")))
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    let before = server.requests().len();
+    let draft = config::pipeline_for(&library, &keys, Draft)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+    translate(&draft).await;
+    assert_eq!(server.requests().len(), before + 1);
+}
+
+#[tokio::test]
+async fn an_api_key_is_no_review_model_either() {
+    let (_dir, library) = open().await;
+    let error = config::set_review_model(
+        library.store(),
+        Some(&model("gemini::AIzaNotARealKey0000000")),
+    )
+    .await;
+    assert!(matches!(error, Err(ConfigError::ModelIsKey)), "{error:?}");
+}

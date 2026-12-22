@@ -124,10 +124,12 @@ vi.mock("./api/commands", () => ({
     Promise.resolve({
       draft: null,
       careful: null,
+      review: null,
       ollama_url: "http://localhost:11434/",
       keys: [{ provider: "openai", set: false }],
     }),
   setModel: vi.fn(),
+  setReviewModel: vi.fn(),
   listModels: vi.fn(() => Promise.resolve([])),
   checkModel: vi.fn(),
   setOllamaUrl: vi.fn(),

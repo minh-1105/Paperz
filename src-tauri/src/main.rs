@@ -119,6 +119,7 @@ fn main() -> anyhow::Result<()> {
             commands::cancel_translation,
             commands::llm_settings,
             commands::set_model,
+            commands::set_review_model,
             commands::list_models,
             commands::check_model,
             commands::set_ollama_url,

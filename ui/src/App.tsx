@@ -8,6 +8,7 @@ import {
   llmSettings,
   setApiKey,
   setModel,
+  setReviewModel,
   listModels,
   checkModel,
   setOllamaUrl,
@@ -924,6 +925,7 @@ export function App() {
               api={{
                 load: llmSettings,
                 setModel,
+                setReviewModel,
                 listModels,
                 checkModel,
                 setOllamaUrl,

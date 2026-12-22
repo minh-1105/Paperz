@@ -10,6 +10,8 @@ import { TexSection } from "./TexSection";
 export interface SettingsApi {
   load: () => Promise<LlmSettings>;
   setModel: (mode: TranslationMode, model: string) => Promise<void>;
+  /** `null`: the translation model reviews. */
+  setReviewModel: (model: string | null) => Promise<void>;
   listModels: (provider: string) => Promise<string[]>;
   checkModel: (model: string) => Promise<void>;
   setOllamaUrl: (url: string) => Promise<void>;
@@ -73,9 +75,22 @@ export function Settings({ api, children }: { api: SettingsApi; children?: React
             <ModelRow
               // Up to 0.1.1 a cheaper model could be chosen alone; it is used until another is.
               api={api}
+              legend={t("settings.model")}
               keySet={(p) => settings.keys.find((k) => k.provider === p)?.set ?? true}
               value={settings.careful ?? settings.draft ?? null}
               onSave={(model) => api.setModel("careful", model).then(reload)}
+            />
+            <p className="hint">{t("settings.reviewHint")}</p>
+            <ModelRow
+              api={api}
+              legend={t("settings.reviewModel")}
+              unset={t("settings.sameModel")}
+              keySet={(p) => settings.keys.find((k) => k.provider === p)?.set ?? true}
+              value={settings.review ?? null}
+              // The same provider as the translation model at first: its key is likely set.
+              defaultProvider={splitModel(settings.careful ?? settings.draft ?? "openai::")[0]}
+              onSave={(model) => api.setReviewModel(model).then(reload)}
+              onClear={() => api.setReviewModel(null).then(reload)}
             />
           </section>
           <section>
@@ -110,18 +125,29 @@ const OTHER = "";
 
 function ModelRow({
   api,
+  legend,
+  defaultProvider = "openai",
+  unset,
   value,
   keySet,
   onSave,
+  onClear,
 }: {
   api: Pick<SettingsApi, "listModels" | "checkModel">;
+  legend: string;
+  /** The provider shown while no model is chosen. */
+  defaultProvider?: string;
+  /** What the row says while no model is chosen; "Chưa chọn" by default. */
+  unset?: string;
   value: string | null;
   /** Whether a provider can be asked for its models: its key is set, or it needs none. */
   keySet: (provider: string) => boolean;
   onSave: (model: string) => Promise<unknown>;
+  /** Given, a chosen model can be unchosen. */
+  onClear?: () => Promise<unknown>;
 }) {
   const { t } = useTranslation();
-  const [current, name] = value ? splitModel(value) : ["openai", ""];
+  const [current, name] = value ? splitModel(value) : [defaultProvider, ""];
   const [provider, setProvider] = useState(current);
   const [model, setModel] = useState(name);
   const [state, setState] = useState<RowState>(null);
@@ -184,12 +210,26 @@ function ModelRow({
     setState(null);
     change();
   };
+  const clear = async () => {
+    setState(null);
+    try {
+      await onClear?.();
+      setModel("");
+      setTyping(false);
+    } catch (e) {
+      fail(e, false);
+    }
+  };
 
   return (
     <Row
-      legend={t("settings.model")}
+      legend={legend}
       state={state}
-      status={value === null && <span className="setting-status">{t("settings.noModel")}</span>}
+      status={
+        value === null && (
+          <span className="setting-status">{unset ?? t("settings.noModel")}</span>
+        )
+      }
     >
       <select
         className="tsel"
@@ -266,6 +306,11 @@ function ModelRow({
       >
         {t("settings.check")}
       </button>
+      {onClear && value !== null && (
+        <button type="button" className="btn" disabled={busy} onClick={() => run(clear)}>
+          {t("settings.useTranslationModel")}
+        </button>
+      )}
     </Row>
   );
 }

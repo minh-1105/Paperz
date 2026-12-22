@@ -1,18 +1,23 @@
 //! Reviewer agent (architecture.md, sections 5.2 and 7), used in careful mode.
 //!
 //! Compares a translation with its source and returns the issues found together with
-//! a corrected translation, in one LLM call. The answer is validated like the
+//! a corrected translation and new glossary terms, in one LLM call. The terms are only
+//! suggestions: the caller stores them as `pending`, and the user approves or rejects them. The answer is validated like the
 //! Translator's: JSON shape, then [`placeholder::check`] on the correction. A rejected
 //! answer is retried with the problems sent back; if none is usable, the original
 //! translation is kept and marked [`TranslationStatus::NeedsReview`].
 
+use std::collections::BTreeSet;
+
 use paperz_core::glossary;
+use paperz_core::glossary::storage::TermInput;
 use paperz_core::placeholder;
 use paperz_core::translation::TranslationStatus;
 use paperz_llm::{LlmProvider, LlmRequest, Message, Prompt, Usage};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use crate::terminology::{SuggestedTerm, usable_terms};
 use crate::translator::{
     DEFAULT_MAX_RETRIES, NONE, TranslationContext, TranslatorError, feedback, format_glossary,
     parse_json,
@@ -69,6 +74,9 @@ pub struct ReviewerOutput {
     pub issues: Vec<ReviewIssue>,
     /// The whole translation with every issue fixed; `null` if there are none.
     pub corrected_translation: Option<String>,
+    /// Technical terms of the source that are not in the glossary yet.
+    #[serde(default)]
+    pub terms: Vec<SuggestedTerm>,
 }
 
 /// The result of reviewing one translation.
@@ -90,6 +98,9 @@ pub struct ReviewOutcome {
     pub model: String,
     /// Why the last answer was rejected. Empty when `status` is `Ok`.
     pub problems: Vec<String>,
+    /// New glossary terms of the source, checked like the Terminology agent's
+    /// suggestions, from the answer that was used. Store them only as `pending`.
+    pub terms: Vec<TermInput>,
 }
 
 /// The Reviewer agent.
@@ -133,6 +144,7 @@ impl<P: LlmProvider> Reviewer<P> {
         ctx: &TranslationContext<'_>,
     ) -> Result<ReviewOutcome, TranslatorError> {
         let terms = glossary::relevant(ctx.glossary, source);
+        let known: BTreeSet<String> = terms.iter().map(|t| t.key()).collect();
         let user = self.prompt.render_user(&[
             ("title", ctx.paper_title),
             ("section", ctx.section_heading),
@@ -156,6 +168,7 @@ impl<P: LlmProvider> Reviewer<P> {
             usage: Usage::default(),
             model: self.config.model.clone(),
             problems: Vec::new(),
+            terms: Vec::new(),
         };
 
         let max_attempts = self.config.max_retries.saturating_add(1);
@@ -165,10 +178,12 @@ impl<P: LlmProvider> Reviewer<P> {
             outcome.usage += response.usage;
             outcome.model = response.model;
 
+            let mut suggested = Vec::new();
             let checked = match parse_output(&response.text) {
                 Ok(output) => {
                     let checked = check(source, translation, &output);
                     outcome.issues = output.issues;
+                    suggested = output.terms;
                     checked
                 }
                 Err(problem) => Err(vec![problem]),
@@ -178,6 +193,7 @@ impl<P: LlmProvider> Reviewer<P> {
                     if let Some(text) = correction {
                         outcome.text = text;
                     }
+                    outcome.terms = usable_terms(suggested, source, known);
                     outcome.status = TranslationStatus::Ok;
                     outcome.problems.clear();
                     return Ok(outcome);
@@ -205,7 +221,7 @@ impl<P: LlmProvider> Reviewer<P> {
 pub fn parse_output(raw: &str) -> Result<ReviewerOutput, String> {
     parse_json(
         raw,
-        r#"{"issues": [{"kind": "...", "explanation": "..."}], "corrected_translation": "..."}"#,
+        r#"{"issues": [{"kind": "...", "explanation": "..."}], "corrected_translation": "...", "terms": []}"#,
     )
 }
 
@@ -227,6 +243,12 @@ fn check(
     if corrected.trim() == translation.trim() {
         return Err(vec![
             "there are issues but corrected_translation is the same as the translation".to_owned(),
+        ]);
+    }
+    // Seen with weak models given an empty or poor draft.
+    if corrected.trim() == source.trim() {
+        return Err(vec![
+            "corrected_translation is the English source, not a Vietnamese translation".to_owned(),
         ]);
     }
     let problems: Vec<String> = placeholder::check(source, corrected)

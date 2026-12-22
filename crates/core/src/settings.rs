@@ -11,6 +11,15 @@ pub async fn get(store: &Store, key: &str) -> Result<Option<String>, sqlx::Error
         .await
 }
 
+/// Unsets `key`; nothing happens if it is not set.
+pub async fn remove(store: &Store, key: &str) -> Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM settings WHERE key = ?")
+        .bind(key)
+        .execute(store.pool())
+        .await?;
+    Ok(())
+}
+
 /// Sets `key`, replacing any earlier value.
 pub async fn set(store: &Store, key: &str, value: &str) -> Result<(), sqlx::Error> {
     sqlx::query(

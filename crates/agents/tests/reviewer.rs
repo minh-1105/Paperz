@@ -153,3 +153,38 @@ async fn provider_errors_are_returned() {
         Err(TranslatorError::Llm(LlmError::RateLimited { .. }))
     ));
 }
+
+#[tokio::test]
+async fn new_terms_come_with_the_review_and_only_usable_ones_are_kept() {
+    let answer = r#"{"issues": [], "corrected_translation": null, "terms": [
+        {"source_term": "compute", "target_term": "tính toán", "keep_english": false,
+         "note": "Động từ."},
+        {"source_term": "attention", "target_term": "cơ chế chú ý", "keep_english": false},
+        {"source_term": "transformer", "target_term": null, "keep_english": true},
+        {"source_term": "⟦M1⟧", "target_term": "x", "keep_english": false}
+    ]}"#;
+    let mock = MockProvider::with_texts([answer]);
+    let out = review(&mock).await;
+    assert_eq!(out.status, TranslationStatus::Ok);
+    assert_eq!(out.text, TRANSLATION);
+    // "attention" is in the glossary, "transformer" is not in the source, the token is no term.
+    let sources: Vec<&str> = out.terms.iter().map(|t| t.source_term.as_str()).collect();
+    assert_eq!(sources, ["compute"]);
+    assert_eq!(out.terms[0].target_term.as_deref(), Some("tính toán"));
+}
+
+#[tokio::test]
+async fn an_answer_without_terms_still_parses() {
+    let mock = MockProvider::with_texts([NO_ISSUES]);
+    assert!(review(&mock).await.terms.is_empty());
+}
+
+#[tokio::test]
+async fn a_correction_that_is_the_english_source_is_rejected() {
+    let mock = MockProvider::with_texts([issues_with(&format!("\"{SOURCE}\"")), fixed_answer()]);
+    let out = review(&mock).await;
+    assert_eq!(out.text, FIXED);
+    assert_eq!(out.attempts, 2);
+    let feedback = &mock.requests()[1].messages[2].content;
+    assert!(feedback.contains("English source"), "{feedback}");
+}

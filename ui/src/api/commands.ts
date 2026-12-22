@@ -125,6 +125,11 @@ export function llmSettings(): Promise<LlmSettings> {
 }
 
 /** Chooses the model for `mode`, written `provider::model`. */
+/** `null`: the translation model reviews careful translations. */
+export function setReviewModel(model: string | null): Promise<void> {
+  return invoke("set_review_model", { model });
+}
+
 export function setModel(mode: TranslationMode, model: string): Promise<void> {
   return invoke("set_model", { mode, model });
 }

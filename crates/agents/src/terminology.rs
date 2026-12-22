@@ -147,7 +147,7 @@ impl<P: LlmProvider> Terminology<P> {
             outcome.model = response.model;
             match parse_output(&response.text) {
                 Ok(output) => {
-                    outcome.terms = Some(usable_terms(output, text, known_keys));
+                    outcome.terms = Some(usable_terms(output.terms, text, known_keys));
                     return Ok(outcome);
                 }
                 Err(problem) => {
@@ -173,13 +173,12 @@ pub fn parse_output(raw: &str) -> Result<TerminologyOutput, String> {
 }
 
 /// The suggestions that can become glossary entries, without those in `seen`.
-fn usable_terms(
-    output: TerminologyOutput,
+pub(crate) fn usable_terms(
+    terms: Vec<SuggestedTerm>,
     text: &str,
     mut seen: BTreeSet<String>,
 ) -> Vec<TermInput> {
-    output
-        .terms
+    terms
         .into_iter()
         .filter_map(|suggested| {
             let term = normalize(suggested)?;

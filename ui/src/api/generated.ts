@@ -645,6 +645,11 @@ draft?: (string | null)
  * `provider::model` for careful translations, if chosen.
  */
 careful?: (string | null)
+/**
+ * `provider::model` that reviews careful translations, if one apart from the
+ * translation model is chosen.
+ */
+review?: (string | null)
 ollama_url: string
 /**
  * The providers that need a key, in a fixed order.

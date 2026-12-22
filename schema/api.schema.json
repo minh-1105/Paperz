@@ -1361,6 +1361,13 @@
           ],
           "description": "`provider::model` for careful translations, if chosen."
         },
+        "review": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "`provider::model` that reviews careful translations, if one apart from the\ntranslation model is chosen."
+        },
         "ollama_url": {
           "type": "string"
         },

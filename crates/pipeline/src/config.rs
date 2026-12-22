@@ -28,6 +28,9 @@ pub const DEFAULT_OLLAMA_URL: &str = "http://localhost:11434/";
 
 const OLLAMA_URL: &str = "llm.ollama.base_url";
 
+/// The model that reviews careful translations; unset, the translation model does.
+const REVIEW_MODEL: &str = "llm.model.review";
+
 fn model_key(mode: TranslationMode) -> &'static str {
     match mode {
         TranslationMode::Draft => "llm.model.draft",
@@ -65,6 +68,23 @@ pub async fn model(store: &Store, mode: TranslationMode) -> Result<Option<ModelR
     Ok(model.filter(|m| !looks_like_key(m.name())))
 }
 
+/// The model chosen to review careful translations, if one apart from the translation
+/// model is.
+pub async fn review_model(store: &Store) -> Result<Option<ModelRef>, ConfigError> {
+    let value = settings::get(store, REVIEW_MODEL).await?;
+    let model: Option<ModelRef> = value.map(|v| v.parse()).transpose()?;
+    Ok(model.filter(|m| !looks_like_key(m.name())))
+}
+
+/// Chooses the model that reviews careful translations; `None`: the translation model.
+pub async fn set_review_model(store: &Store, model: Option<&ModelRef>) -> Result<(), ConfigError> {
+    match model {
+        Some(model) if looks_like_key(model.name()) => Err(ConfigError::ModelIsKey),
+        Some(model) => Ok(settings::set(store, REVIEW_MODEL, &model.to_string()).await?),
+        None => Ok(settings::remove(store, REVIEW_MODEL).await?),
+    }
+}
+
 /// Whether a model name is an API key pasted into the wrong field, by the providers' prefixes.
 fn looks_like_key(name: &str) -> bool {
     ["sk-", "AIza", "AQ."].iter().any(|p| name.starts_with(p)) && name.len() >= 20
@@ -100,6 +120,9 @@ pub struct LlmSettings {
     pub draft: Option<String>,
     /// `provider::model` for careful translations, if chosen.
     pub careful: Option<String>,
+    /// `provider::model` that reviews careful translations, if one apart from the
+    /// translation model is chosen.
+    pub review: Option<String>,
     pub ollama_url: String,
     /// The providers that need a key, in a fixed order.
     pub keys: Vec<KeyState>,
@@ -120,6 +143,7 @@ pub async fn llm_settings(
 ) -> Result<LlmSettings, ConfigError> {
     let draft = model(store, TranslationMode::Draft).await?;
     let careful = model(store, TranslationMode::Careful).await?;
+    let review = review_model(store).await?;
     let ollama_url = ollama_url(store).await?;
     // Keychains block, and on Linux must not be called from an async task.
     let keys = Arc::clone(keys);
@@ -138,6 +162,7 @@ pub async fn llm_settings(
     Ok(LlmSettings {
         draft: draft.map(|m| m.to_string()),
         careful: careful.map(|m| m.to_string()),
+        review: review.map(|m| m.to_string()),
         ollama_url,
         keys: states,
     })
@@ -224,7 +249,8 @@ pub async fn terminology_for(
 }
 
 /// A pipeline that translates with the model and key the user set for `mode`.
-/// In careful mode the same model also reviews each translation.
+/// In careful mode the review model, or the same model if none is set, reviews each
+/// translation.
 pub async fn pipeline_for(
     library: &Library,
     keys: &Arc<dyn KeyStore>,
@@ -241,10 +267,11 @@ pub async fn pipeline_with_waits(
     on_wait: Option<OnWait>,
 ) -> Result<Pipeline<Arc<GenaiProvider>>, ConfigError> {
     let (model, provider) = provider_for(library, keys, mode).await?;
-    let provider = Arc::new(match on_wait {
-        Some(on_wait) => provider.with_on_wait(on_wait),
-        None => provider,
-    });
+    let waiting = |provider: GenaiProvider| match &on_wait {
+        Some(on_wait) => Arc::new(provider.with_on_wait(Arc::clone(on_wait))),
+        None => Arc::new(provider),
+    };
+    let provider = waiting(provider);
     let translator = Translator::new(
         Arc::clone(&provider),
         TranslatorConfig::new(model.name(), mode),
@@ -257,7 +284,18 @@ pub async fn pipeline_with_waits(
     Ok(match mode {
         TranslationMode::Draft => pipeline,
         TranslationMode::Careful => {
-            pipeline.with_reviewer(Reviewer::new(provider, ReviewerConfig::new(model.name()))?)
+            let (review, reviewing) = match review_model(library.store()).await? {
+                Some(review) if review.provider() != model.provider() => {
+                    let other = provider_of(library, keys, review.provider()).await?;
+                    (review, waiting(other))
+                }
+                Some(review) => (review, provider),
+                None => (model, provider),
+            };
+            pipeline.with_reviewer(Reviewer::new(
+                reviewing,
+                ReviewerConfig::new(review.name()),
+            )?)
         }
     })
 }
