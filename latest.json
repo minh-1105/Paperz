@@ -1,0 +1,18 @@
+{
+  "version": "0.1.2",
+  "notes": "- Dịch cả chữ bên trong hình: nhãn trục, chú giải, hộp trong sơ đồ và chữ trong ảnh (nhận dạng bằng OCR). Có thể chọn dịch ngay trong hình, chỉ ghi ở bảng chú thích, hoặc giữ nguyên hình.\n- Xem PDF bản gốc cạnh bản dịch ngay trong Đọc & dịch, cuộn cùng nhau theo trang.\n- Đổi tên và xoá được bài báo và dự án LaTeX trong Thư viện.\n- Giao diện làm lại gọn hơn, có tiếng Việt và tiếng Anh (chọn trong Cài đặt).\n- Mọi đoạn đều được kiểm tra và sửa lại sau khi dịch; không còn chọn Nháp hay Cẩn thận, chỉ cần một model.\n- Dịch cả bài bằng nút Dịch trong chế độ xem PDF song song; Mục lục đánh dấu mục đang dịch, dòng trạng thái báo thời gian còn lại.\n- Khi bị giới hạn số request mỗi phút, app tự chờ (có đếm ngược) rồi dịch tiếp; hết hạn mức trong ngày thì dừng và báo rõ.\n- Chọn model từ danh sách của nhà cung cấp, kiểm tra model ngay khi lưu; có thể dùng một model riêng để rà soát.\n- Khi rà soát, app đề xuất thêm thuật ngữ cho Thuật ngữ (chờ bạn duyệt).\n- Mỗi bên PDF phóng to, thu nhỏ riêng: nút − / +, hoặc Ctrl + lăn chuột quanh vị trí con trỏ; kéo chuột trái để di chuyển trang.\n- Tự báo khi có bản mới và cập nhật bằng một nút bấm. Có thể tắt trong Cài đặt.\n\nEnglish: the words inside figures are translated too; the original PDF beside the translation; a cleaner interface, in Vietnamese or English; every block is reviewed after translation, with one model to choose; rename and delete papers and projects; updates from inside the app; whole-paper translation with progress and time left; waiting out per-minute request limits; models picked from the provider's list and checked; an optional review model that also proposes glossary terms; per-side PDF zoom with Ctrl + wheel and dragging.",
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTXM4Ky82VnIxdWdmVmZBNEV2azVjbzlvSDVWUXhWWTg4aFZGVmNRdGlhaWpNclYvbkdacjRZY3JoTWl1S2V3amZ6eHdJMWhqUTYzOHNLSTVxREljNmJyTGhPWVlNclFzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTM4MTU4CWZpbGU6UGFwZXJaXzAuMS4yX3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjEuMgpacGJNemp6a1orL2FRZ2wvcWZBZGoxcUVTVHI1dm9nMWdnaFV4L1pyRU1NUEhvc2NQM1EwajdyRjByemN4SkVkMFZVSlJ3S09NaUtZTGVHeVdhUkxEQT09Cg==",
+      "url": "https://github.com/minh-1105/Paperz/releases/download/v0.1.2/PaperZ_0.1.2_x64-setup.exe"
+    },
+    "windows-x86_64-nsis": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTXM4Ky82VnIxdWdmVmZBNEV2azVjbzlvSDVWUXhWWTg4aFZGVmNRdGlhaWpNclYvbkdacjRZY3JoTWl1S2V3amZ6eHdJMWhqUTYzOHNLSTVxREljNmJyTGhPWVlNclFzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTM4MTU4CWZpbGU6UGFwZXJaXzAuMS4yX3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjEuMgpacGJNemp6a1orL2FRZ2wvcWZBZGoxcUVTVHI1dm9nMWdnaFV4L1pyRU1NUEhvc2NQM1EwajdyRjByemN4SkVkMFZVSlJ3S09NaUtZTGVHeVdhUkxEQT09Cg==",
+      "url": "https://github.com/minh-1105/Paperz/releases/download/v0.1.2/PaperZ_0.1.2_x64-setup.exe"
+    },
+    "windows-x86_64-msi": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUTXM4Ky82VnIxdWt0OXlKZndiaDlCUCtTSk9wREpiQTFRa3UwTUlzV3Z5MlExMjRLT0lTaUt4THRIcGhwN1lOenlYVGs4bktMOGJqZzVLaWZuanJCOU44aXhpVU44UUFZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTM4MTU4CWZpbGU6UGFwZXJaXzAuMS4yX3g2NF9lbi1VUy5tc2kJdmVyc2lvbjowLjEuMgo4bWJZa284MUVEaHgyYld3Wm1UTGhTZlFWcTN1S3BrRXBYL1VRMnd2bmpyR0ZDK1BsRU1PYk9RblBqNmdRWUU0NStKNzRaUEx2THI0SHZkNjFjY25Ddz09Cg==",
+      "url": "https://github.com/minh-1105/Paperz/releases/download/v0.1.2/PaperZ_0.1.2_x64_en-US.msi"
+    }
+  }
+}
