@@ -150,6 +150,7 @@ mod tests {
                     bottom: 9.0,
                     size: 9.0,
                     indent: 0.0,
+                    color: None,
                     lines: 1,
                     bold: false,
                 }],

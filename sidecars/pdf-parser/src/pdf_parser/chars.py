@@ -20,6 +20,7 @@ MATH_FONT = re.compile(
     re.IGNORECASE,
 )
 MONO_FONT = re.compile(r"CMTT|SFTT|LMMono|Mono|Courier|Typewriter|NimbusMonL|Consol|txtt", re.I)
+ITALIC_FONT = re.compile(r"Ital|Obli|CMTI|SFTI|-It$|\.I$|CMBXTI", re.I)
 BOLD_FONT = re.compile(r"Bold|-Medi|CMBX|SFBX|LMRoman\d+-Bold|Heavy|Black|Semibold|\.B$", re.I)
 
 # PDFium's text for a hyphen at the end of a line.
@@ -74,6 +75,8 @@ class Char:
     """The baseline."""
     size: float
     font: str
+    color: int = 0
+    """`0xRRGGBB`."""
 
     @property
     def math(self) -> bool:
@@ -82,6 +85,10 @@ class Char:
     @property
     def bold(self) -> bool:
         return BOLD_FONT.search(self.font) is not None
+
+    @property
+    def italic(self) -> bool:
+        return ITALIC_FONT.search(self.font) is not None
 
     @property
     def mono(self) -> bool:
@@ -102,7 +109,7 @@ class Page:
     rules: list[Box]
     """Thin horizontal lines."""
     graphics: list[Box]
-    """Images and drawings."""
+    """Images and drawings, as far as they show: what is clipped away does not count."""
 
 
 def _clean(code: int) -> str:
@@ -151,6 +158,7 @@ def _read_chars(
     flags = ctypes.c_int()
     x0, x1, y0, y1, x, y = (ctypes.c_double() for _ in range(6))
     matrix = raw.FS_MATRIX()
+    red, green, blue, alpha = (ctypes.c_uint() for _ in range(4))
     chars = result.chars
     for i in range(textpage.count_chars()):
         code = raw.FPDFText_GetUnicode(textpage, i)
@@ -169,6 +177,9 @@ def _read_chars(
         size = raw.FPDFText_GetFontSize(textpage, i) * math.hypot(matrix.c, matrix.d)
         length = raw.FPDFText_GetFontInfo(textpage, i, fonts, len(fonts), flags)
         font = fonts.raw[: max(0, min(length, len(fonts)) - 1)].decode("utf-8", "replace")
+        color = 0
+        if raw.FPDFText_GetFillColor(textpage, i, red, green, blue, alpha):
+            color = red.value << 16 | green.value << 8 | blue.value
         for letter in _clean(code):
             chars.append(
                 Char(
@@ -178,33 +189,39 @@ def _read_chars(
                     high - y.value,
                     size,
                     font.split("+")[-1],
+                    color,
                 )
             )
     textpage.close()
 
 
 def _read_objects(page: pdfium.PdfPage, left: float, high: float, result: Page) -> None:
-    kinds = [
-        raw.FPDF_PAGEOBJ_PATH,
-        raw.FPDF_PAGEOBJ_IMAGE,
-        raw.FPDF_PAGEOBJ_SHADING,
-        raw.FPDF_PAGEOBJ_FORM,
-    ]
-    # Objects inside a form have coordinates of their own; the form counts as one.
-    for obj in page.get_objects(filter=kinds, max_depth=1):
-        x0, y0, x1, y1 = obj.get_bounds()
-        box = Box(x0 - left, high - y1, x1 - left, high - y0)
+    from .figures import visible_bounds  # `figures` builds on this module.
+
+    def add(bounds: Box) -> None:
+        # `bounds` is in PDF coordinates: `top` is the lower edge.
         box = Box(
-            max(box.x0, 0),
-            max(box.top, 0),
-            min(box.x1, result.width),
-            min(box.bottom, result.height),
+            max(bounds.x0 - left, 0),
+            max(high - bounds.bottom, 0),
+            min(bounds.x1 - left, result.width),
+            min(high - bounds.top, result.height),
         )
         if box.width < 0 or box.height < 0 or (box.width < 1 and box.height < 1):
-            continue
+            return
         if box.width > 0.95 * result.width and box.height > 0.95 * result.height:
-            continue  # A page background.
+            return  # A page background.
         if box.height < 2.5 and box.width > 15:
             result.rules.append(box)
         else:
             result.graphics.append(box)
+
+    for inside in visible_bounds(page):
+        whole = inside[0]
+        for box in inside[1:]:
+            whole = whole.union(box)
+        # An included figure counts as one drawing; a form around the whole page does not.
+        if whole.width > 0.6 * result.width and whole.height > 0.6 * result.height:
+            for box in inside:
+                add(box)
+        else:
+            add(whole)

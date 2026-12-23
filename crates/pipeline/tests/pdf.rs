@@ -332,6 +332,7 @@ async fn strip_text_sends_the_regions() {
         bottom: 4.0,
         size: 10.0,
         indent: 0.0,
+        color: None,
         lines: 1,
         bold: false,
     };

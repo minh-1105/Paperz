@@ -137,6 +137,7 @@ pub async fn add_labels(sidecar: &Sidecar, source_dir: &Path, doc: &mut Document
                     bottom: b.bottom,
                     size: label.size,
                     indent: 0.0,
+                    color: None,
                     lines: label.lines.max(1),
                     bold: false,
                 }],

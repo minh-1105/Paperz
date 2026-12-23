@@ -35,6 +35,8 @@ use crate::library::StoredTranslation;
 use crate::placeholder;
 use crate::schema::{Document, LabelBox, LabelKind, Placeholder, PlaceholderKind};
 
+/// How far left of a list item its bullet is looked for, in font sizes.
+const BULLET_REACH: f64 = 2.0;
 /// The stripped PDF, in the project.
 pub const ORIGINAL_PDF: &str = "original.pdf";
 
@@ -189,7 +191,7 @@ pub fn overlay(
                         Some(patch) => patches.push(patch.clone()),
                         None => strip.push(piece.region.clone()),
                     }
-                    pages.entry(piece.region.page).or_default().push(piece);
+                    pages.entry(piece.region.page).or_default().push(*piece);
                     placed.push(id);
                 }
                 Some(Label::Key(original, translation)) => {
@@ -215,7 +217,10 @@ pub fn overlay(
         if let (Some(label), Some(first)) = (&unit.label, chunks.first_mut()) {
             *first = with_label(label, first);
         }
-        for (region, latex) in regions.iter().zip(chunks) {
+        for (region, mut latex) in regions.iter().zip(chunks) {
+            if let Some(color) = region.color.as_deref().filter(|c| is_color(c)) {
+                latex = format!("\\color[HTML]{{{color}}}{latex}");
+            }
             let page = pages.entry(region.page).or_default();
             page.push(Piece {
                 region: (*region).clone(),
@@ -225,6 +230,12 @@ pub fn overlay(
             });
             captions.insert(id.clone(), (region.page, page.len() - 1));
             strip.push((*region).clone());
+        }
+        // `with_label` writes the bullet again.
+        if let (Some(label), Some(first)) = (&unit.label, regions.first())
+            && is_bullet(label)
+        {
+            strip.push(bullet_region(first));
         }
         placed.push(id);
     }
@@ -256,6 +267,31 @@ pub fn overlay(
         strip,
         patches,
     }
+}
+
+/// Whether a unit's label is a list item's bullet, not a number or a caption's label.
+fn is_bullet(label: &str) -> bool {
+    !label.trim().is_empty() && !label.chars().any(char::is_alphanumeric)
+}
+
+/// Where the bullet of a list item stands: left of its first line.
+fn bullet_region(item: &Region) -> Region {
+    Region {
+        x0: (item.x0 - BULLET_REACH * item.size).max(0.0),
+        x1: item.x0,
+        bottom: item.top + item.size,
+        indent: 0.0,
+        lines: 1,
+        ..item.clone()
+    }
+}
+
+/// `RRGGBB`, as `xcolor` reads it.
+fn is_color(text: &str) -> bool {
+    text.len() == 6
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'A'..=b'F').contains(&b))
 }
 
 /// The region of caption `id` with room for a key: as wide as the column (the narrowest
@@ -321,7 +357,7 @@ fn unit_ids(doc: &Document) -> Vec<(String, Option<String>)> {
 }
 
 enum Label {
-    Place(Piece),
+    Place(Box<Piece>),
     /// The original and the translation, as LaTeX, for the key.
     Key(String, String),
 }
@@ -339,12 +375,12 @@ fn label_piece(doc: &Document, unit: &UnitLayout, text: &str, mode: LabelMode) -
     let original = render(doc, &source.text)?;
     let patch = (source.kind == LabelKind::Raster).then(|| Patch::around(&unit.id, region));
     match label_place(region, drawn, text) {
-        Some(place) if mode != LabelMode::KeyOnly => Some(Label::Place(Piece {
+        Some(place) if mode != LabelMode::KeyOnly => Some(Label::Place(Box::new(Piece {
             region: region.clone(),
             latex,
             label: Some(place),
             patch,
-        })),
+        }))),
         _ => Some(Label::Key(original, latex.trim().to_owned())),
     }
 }
@@ -467,7 +503,7 @@ fn placeholder_overlay(p: &Placeholder, closing: bool) -> String {
 /// followed by a wider space, a caption's label is translated.
 fn with_label(label: &str, text: &str) -> String {
     let label = label.trim();
-    if !label.chars().any(char::is_alphanumeric) {
+    if is_bullet(label) {
         return format!("\\llap{{{}\\hspace{{0.5em}}}}{text}", escape(label));
     }
     let translated = vietnamese_label(label);
@@ -477,7 +513,7 @@ fn with_label(label: &str, text: &str) -> String {
     format!("{}\\quad {text}", escape(label))
 }
 
-/// `Figure 2:` → `Hình 2:`, `Table IV.` → `Bảng IV.`; other labels stay.
+/// `Figure 2:` → `Hình 2:`, `Table IV.` → `Bảng IV.`, `Algorithm 1` → `Thuật toán 1`; other labels stay.
 fn vietnamese_label(label: &str) -> String {
     let word_end = label
         .find(|c: char| !(c.is_alphabetic() || c == '.'))
@@ -488,6 +524,8 @@ fn vietnamese_label(label: &str) -> String {
         "Hình"
     } else if lower.starts_with("tab") {
         "Bảng"
+    } else if lower == "algorithm" {
+        "Thuật toán"
     } else {
         return label.to_owned();
     };
@@ -683,9 +721,50 @@ mod tests {
             bottom: top + 12.0 * f64::from(lines),
             size: 10.0,
             indent: 0.0,
+            color: None,
             lines,
             bold: false,
         }
+    }
+
+    /// The overlay of `doc()` with its first paragraph in one region, changed by `change`.
+    fn one_paragraph(change: impl FnOnce(&mut UnitLayout)) -> Overlay {
+        let mut unit = UnitLayout {
+            id: "s1.b1".to_owned(),
+            regions: vec![region(1, 72.0, 100.0, 2)],
+            label: None,
+            drawn: None,
+        };
+        change(&mut unit);
+        let layout = Layout {
+            pages: vec![PageSize {
+                width: 595.0,
+                height: 842.0,
+            }],
+            units: vec![unit],
+            figures: Vec::new(),
+        };
+        let translations = BTreeMap::from([("s1.b1".to_owned(), stored("Một ý."))]);
+        overlay(&doc(), &translations, &layout, &OverlayOptions::default())
+    }
+
+    #[test]
+    fn a_bullet_written_again_is_taken_off_the_page() {
+        let out = one_paragraph(|unit| unit.label = Some("•".to_owned()));
+        assert_eq!(out.strip.len(), 2);
+        let bullet = &out.strip[1];
+        assert!((bullet.x0, bullet.x1, bullet.bottom) == (52.0, 72.0, 110.0));
+        // A number stands inside the text's own region.
+        let out = one_paragraph(|unit| unit.label = Some("2.1".to_owned()));
+        assert_eq!(out.strip.len(), 1);
+    }
+
+    #[test]
+    fn text_that_is_not_black_keeps_its_colour() {
+        let out = one_paragraph(|unit| unit.regions[0].color = Some("FFFFFF".to_owned()));
+        assert!(out.main_tex.contains("\\color[HTML]{FFFFFF}Một ý."));
+        let out = one_paragraph(|unit| unit.regions[0].color = Some("}\\bad".to_owned()));
+        assert!(!out.main_tex.contains("bad"));
     }
 
     fn stored(text: &str) -> StoredTranslation {
@@ -897,6 +976,7 @@ mod tests {
                 bottom: top + h,
                 size: 9.0,
                 indent: 0.0,
+                color: None,
                 lines: 1,
                 bold: false,
             }],
@@ -1178,6 +1258,7 @@ mod tests {
         assert_eq!(vietnamese_label("Figure 2:"), "Hình 2:");
         assert_eq!(vietnamese_label("Fig. 3."), "Hình 3.");
         assert_eq!(vietnamese_label("TABLE IV"), "Bảng IV");
-        assert_eq!(vietnamese_label("Algorithm 1"), "Algorithm 1");
+        assert_eq!(vietnamese_label("Algorithm 1"), "Thuật toán 1");
+        assert_eq!(vietnamese_label("Listing 1"), "Listing 1");
     }
 }

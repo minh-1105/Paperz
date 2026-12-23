@@ -31,6 +31,9 @@ pub struct Region {
     pub lines: u32,
     #[serde(default)]
     pub bold: bool,
+    /// `RRGGBB` of most of the text, if it is not black (white on a dark bar).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
 }
 
 impl Region {

@@ -129,6 +129,47 @@ def text_objects(page: pdfium.PdfPage) -> Iterator[tuple[PageObject, Matrix | No
     yield from walk([obj.raw for obj in page.get_objects(max_depth=1)], None, None, 0)
 
 
+def visible_bounds(page: pdfium.PdfPage) -> Iterator[list[Box]]:
+    """What each drawing or image of `page` shows, in PDF page coordinates (`top` is the
+    lower edge): one box, or for a form one for each object in it (words included)."""
+
+    def shown_of(obj: PageObject, outer: Matrix | None, clip: Box | None) -> Box | None:
+        bounds = bounds_of(obj, outer)
+        area = _clipped(obj, outer, clip)
+        if bounds is None or area is None:
+            return bounds
+        box = Box(
+            max(bounds.x0, area.x0),
+            max(bounds.top, area.top),
+            min(bounds.x1, area.x1),
+            min(bounds.bottom, area.bottom),
+        )
+        return box if box.width >= 0 and box.height >= 0 else None
+
+    def walk(form: PageObject, outer: Matrix | None, clip: Box | None, depth: int) -> list[Box]:
+        inner = matrix_of(form) if outer is None else compose(matrix_of(form), outer)
+        area = _clipped(form, outer, clip)
+        found: list[Box] = []
+        for obj in form_objects(form):
+            if raw.FPDFPageObj_GetType(obj) == raw.FPDF_PAGEOBJ_FORM and depth < MAX_FORM_DEPTH:
+                found += walk(obj, inner, area, depth + 1)
+            elif (box := shown_of(obj, inner, area)) is not None:
+                found.append(box)
+        return found
+
+    for obj in page.get_objects(max_depth=1):
+        kind = raw.FPDFPageObj_GetType(obj.raw)
+        if kind == raw.FPDF_PAGEOBJ_TEXT:
+            continue
+        if kind == raw.FPDF_PAGEOBJ_FORM:
+            boxes = walk(obj.raw, None, None, 1)
+        else:
+            box = shown_of(obj.raw, None, None)
+            boxes = [] if box is None else [box]
+        if boxes:
+            yield boxes
+
+
 def form_objects(form: PageObject) -> list[PageObject]:
     """The objects of a form object."""
     return [raw.FPDFFormObj_GetObject(form, i) for i in range(raw.FPDFFormObj_CountObjects(form))]

@@ -619,6 +619,7 @@ fn figure_paper(options: &str) -> FigurePaper {
                 bottom,
                 size: 8.0,
                 indent: 0.0,
+                color: None,
                 lines: 1,
                 bold: false,
             };

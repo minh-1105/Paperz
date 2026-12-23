@@ -9,6 +9,7 @@ Coordinates are in points with the origin at the top left of the visible page, a
 """
 
 import logging
+from collections import Counter
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
@@ -56,6 +57,8 @@ class Region(schema.Model):
     """How far the first line starts right of `x0`, e.g. after a bullet that stays."""
     lines: int = Field(ge=1)
     bold: bool = False
+    color: str | None = None
+    """`RRGGBB` of most of the text, if it is not black (white on a dark bar)."""
 
 
 class Drawn(schema.Model):
@@ -115,9 +118,20 @@ def regions(lines: list[Line]) -> list[Region]:
                 indent=round(max(group[0].box.x0 - x0, 0), 2),
                 lines=len(group),
                 bold=sum(line.share("bold") for line in group) / len(group) > 0.6,
+                color=_color(group),
             )
         )
     return out
+
+
+def _color(lines: list[Line]) -> str | None:
+    """The colour of most of the text, unless it is black or nearly."""
+    colors = Counter(c.color for line in lines for c in line.glyphs)
+    color, count = colors.most_common(1)[0]
+    nearly_black = max(color >> 16, color >> 8 & 0xFF, color & 0xFF) < 0x50
+    if nearly_black or count < 0.6 * colors.total():
+        return None
+    return f"{color:06X}"
 
 
 class StripResult(schema.Model):

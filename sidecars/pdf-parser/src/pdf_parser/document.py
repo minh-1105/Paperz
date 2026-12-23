@@ -17,9 +17,18 @@ import pypdfium2 as pdfium
 
 from . import PARSER, raster, schema
 from .chars import BAD, Page, read_page
+from .contents import contents_lines
 from .figures import labels, pieces, with_room
 from .floats import Float, Footnote, Item, Metrics, markdown, take_floats
-from .headings import CAPTION, KNOWN, NUMBERED, REFERENCES, heading, number_of
+from .headings import (
+    ALGORITHM,
+    KNOWN,
+    NUMBERED,
+    REFERENCES,
+    caption_label,
+    heading,
+    number_of,
+)
 from .inline import Inline, Vocabulary
 from .layout import Line, order_lines, running_lines, split_lines
 from .names import names_in
@@ -118,6 +127,9 @@ class _Parser:
         self.body = _measure(lines)
         running = running_lines(flow, [page.height for page in self.pages])
         texts = [[line for line in page_lines if id(line) not in running] for page_lines in flow]
+        # The headings it lists are read where they stand; the page keeps it as it is.
+        listed = contents_lines(texts)
+        texts = [[line for line in page_lines if id(line) not in listed] for page_lines in texts]
 
         title, authors = self._front_matter(texts[0])
         items: list[Item] = []
@@ -225,7 +237,7 @@ class _Parser:
                 paragraph.clear()
             for item in pending:
                 if isinstance(item, Footnote):
-                    self._add_text(item.lines)
+                    self._add_notes(item.lines)
                 else:
                     self._add_float(item)
             pending.clear()
@@ -265,6 +277,16 @@ class _Parser:
             paragraph.append(item)
         close()
 
+    def _add_notes(self, lines: list[Line]) -> None:
+        """Adds the paragraphs of a footnote or of the margin."""
+        paragraph: list[Line] = []
+        for line in lines:
+            if line.aside and paragraph and not self._continues(paragraph, line):
+                self._add_text(paragraph)
+                paragraph = []
+            paragraph.append(line)
+        self._add_text(paragraph)
+
     @staticmethod
     def _heading_lines(first: Line, items: list[Item]) -> list[Line]:
         """The further lines of a long heading."""
@@ -276,6 +298,7 @@ class _Parser:
                 or item.column != first.column
                 or item.size != first.size
                 or (item.share("bold") > 0.9) != (first.share("bold") > 0.9)
+                or (item.share("italic") > 0.6) != (first.share("italic") > 0.6)
                 or not 0 < item.base - last.base < 1.5 * first.size
                 or NUMBERED.match(item.text)
             ):
@@ -354,8 +377,7 @@ class _Parser:
         page = item.page
         if item.caption and item.kind != "equation":
             # Before `_caption` takes the label off the first line.
-            found = CAPTION.match(item.caption[0].text)
-            label = found.group(0).strip() if found else None
+            label = item.caption[0].text[: _label_length(item.caption[0])].strip() or None
             self._place(block_id, list(item.caption), label)
         caption = self._caption(item.caption)
         if item.kind == "table":
@@ -367,10 +389,14 @@ class _Parser:
             plain = re.sub(r"[\\{}%#&$_^~]", " ", item.text)
             self._add(schema.Equation(id=block_id, latex=f"\\text{{{plain}}}", page=page))
             return
-        labels = self._figure_labels(block_id, item) if item.kind == "figure" else []
+        labels = self._figure_labels(block_id, item) if self._has_labels(item) else []
         self._add(
             schema.Figure(id=block_id, caption=caption, asset=asset, page=page, labels=labels)
         )
+
+    @staticmethod
+    def _has_labels(item: Float) -> bool:
+        return item.kind == "figure" and not item.algorithm
 
     def _figure_labels(self, figure_id: str, item: Float) -> list[schema.FigureLabel]:
         """The words drawn inside the figure, each placed in the layout as a unit."""
@@ -437,8 +463,8 @@ class _Parser:
         """The caption without `Figure 1:`, as for papers imported from LaTeX."""
         if not lines:
             return None
-        match = CAPTION.match(lines[0].text)
-        if match and not lines[0].drop_start(match.end()):
+        length = _label_length(lines[0])
+        if length and not lines[0].drop_start(length):
             lines = lines[1:]
         return self.inline.text(lines) or None
 
@@ -493,6 +519,15 @@ class _Parser:
         empty = sum(isinstance(b, schema.Table) and not b.markdown for b in blocks)
         if empty:
             self._warn("empty_tables", f"the rows of {empty} tables were not recognized")
+
+
+def _label_length(line: Line) -> int:
+    """How many characters `Figure 1:` or `Algorithm 1` takes at the start of a caption."""
+    found = caption_label(line)
+    if found:
+        return found[1]
+    algorithm = ALGORITHM.match(line.text)
+    return algorithm.end() if algorithm else 0
 
 
 def _measure(lines: list[Line]) -> Metrics:
