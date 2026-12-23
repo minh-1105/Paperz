@@ -1,6 +1,6 @@
 import type { Block, LabelMode, LabelView, SectionView } from "../api/generated";
 
-type Label = NonNullable<Extract<Block, { type: "figure" }>["labels"]>[number];
+type Label = NonNullable<Extract<Block, { type: "figure" | "table" }>["labels"]>[number];
 
 export const LABEL_MODES: LabelMode[] = ["place", "key_only", "keep"];
 
@@ -52,5 +52,8 @@ export function placementIn(
 ): LabelView["placement"] {
   if (!shown.placement || shown.placement === "kept" || mode === "place")
     return shown.placement ?? null;
+  // "Only in the key" is about figures: a table's words stay in its cells.
+  const table = view.blocks.some((b) => b.block.id === blockId && b.block.type === "table");
+  if (table && mode === "key_only") return shown.placement ?? null;
   return mode === "key_only" && hasKey(view, blockId) ? "key" : "kept";
 }

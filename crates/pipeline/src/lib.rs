@@ -36,7 +36,7 @@ pub mod terminology;
 pub mod tex;
 pub mod update;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use paperz_agents::{
     FigureContext, FigureTranslator, ReviewIssue, Reviewer, TranslationContext, TranslationOutcome,
@@ -60,6 +60,9 @@ use serde::Serialize;
 pub const REVIEW_PROPOSED_BY: &str = "agent:reviewer";
 
 /// Heading of the section the LaTeX importer creates for `\begin{abstract}`.
+/// At most this many labels go in one request: a long table takes several.
+const MAX_LABELS: usize = 80;
+
 const ABSTRACT_HEADING: &str = "Abstract";
 
 /// Errors that stop the pipeline. Blocks already saved stay saved.
@@ -543,13 +546,43 @@ impl<P: LlmProvider> Pipeline<P> {
                 None => pending.push(label.clone()),
             }
         }
-        if pending.is_empty() {
-            return Ok(());
-        }
         for label in &pending {
             progress.started(&label.id);
         }
+        // Tables repeat their words: each text is sent once.
+        let mut ids: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        let mut firsts: Vec<FigureLabel> = Vec::new();
+        for label in pending {
+            let same = ids.entry(label.text.clone()).or_default();
+            same.push(label.id.clone());
+            if same.len() == 1 {
+                firsts.push(label);
+            }
+        }
+        for batch in firsts.chunks(MAX_LABELS) {
+            self.translate_label_batch(figure, doc, batch, &ids, ctx, options, progress)
+                .await?;
+        }
+        Ok(())
+    }
 
+    /// Translates `pending`, labels with different texts, in one request. `ids` has every
+    /// label with each text: they all take its translation.
+    #[allow(clippy::too_many_arguments)] // The parts of one step of `translate_labels`.
+    async fn translate_label_batch(
+        &self,
+        figure: &FigureTranslator<P>,
+        doc: &Document,
+        pending: &[FigureLabel],
+        ids: &BTreeMap<String, Vec<String>>,
+        ctx: &FigureContext<'_>,
+        options: TranslateOptions,
+        progress: &mut Progress<impl FnMut(TranslateEvent)>,
+    ) -> Result<(), PipelineError> {
+        let ids_of = |label: &FigureLabel| {
+            let same = ids.get(&label.text).cloned();
+            same.unwrap_or_else(|| vec![label.id.clone()])
+        };
         let config = figure.config();
         let model_id = qualified(figure.provider_name(), &config.model);
         let prompt_version = format!("figure{}", figure.prompt_version());
@@ -579,37 +612,39 @@ impl<P: LlmProvider> Pipeline<P> {
         if let Some(cached) = cached {
             tracing::debug!(labels = pending.len(), "figure cache hit");
             for (label, text) in pending.iter().zip(&cached) {
-                let saved = self
-                    .save(
-                        &MachineTranslation {
-                            doc_id: &doc.doc_id,
-                            block_id: &label.id,
-                            text,
-                            model: &model_id,
-                            prompt_version: &prompt_version,
-                            mode: config.mode,
-                            status: TranslationStatus::Ok,
+                for block_id in ids_of(label) {
+                    let saved = self
+                        .save(
+                            &MachineTranslation {
+                                doc_id: &doc.doc_id,
+                                block_id: &block_id,
+                                text,
+                                model: &model_id,
+                                prompt_version: &prompt_version,
+                                mode: config.mode,
+                                status: TranslationStatus::Ok,
+                            },
+                            options,
+                        )
+                        .await?;
+                    progress.finished(BlockReport {
+                        block_id,
+                        result: match saved {
+                            SaveOutcome::Saved => BlockResult::Translated {
+                                status: TranslationStatus::Ok,
+                                from_cache: true,
+                                attempts: 0,
+                                issues: Vec::new(),
+                            },
+                            SaveOutcome::KeptHuman => BlockResult::KeptHuman,
                         },
-                        options,
-                    )
-                    .await?;
-                progress.finished(BlockReport {
-                    block_id: label.id.clone(),
-                    result: match saved {
-                        SaveOutcome::Saved => BlockResult::Translated {
-                            status: TranslationStatus::Ok,
-                            from_cache: true,
-                            attempts: 0,
-                            issues: Vec::new(),
-                        },
-                        SaveOutcome::KeptHuman => BlockResult::KeptHuman,
-                    },
-                });
+                    });
+                }
             }
             return Ok(());
         }
 
-        let outcome = figure.translate_labels(&pending, ctx).await?;
+        let outcome = figure.translate_labels(pending, ctx).await?;
         tracing::info!(
             labels = pending.len(),
             attempts = outcome.attempts,
@@ -641,42 +676,44 @@ impl<P: LlmProvider> Pipeline<P> {
             }
         }
         let model = qualified(figure.provider_name(), &outcome.model);
-        for result in outcome.labels {
-            let Some(text) = result.text.as_deref() else {
+        for (label, result) in pending.iter().zip(outcome.labels) {
+            for block_id in ids_of(label) {
+                let Some(text) = result.text.as_deref() else {
+                    progress.finished(BlockReport {
+                        block_id,
+                        result: BlockResult::Failed {
+                            problems: result.problems.clone(),
+                        },
+                    });
+                    continue;
+                };
+                let saved = self
+                    .save(
+                        &MachineTranslation {
+                            doc_id: &doc.doc_id,
+                            block_id: &block_id,
+                            text,
+                            model: &model,
+                            prompt_version: &prompt_version,
+                            mode: outcome.mode,
+                            status: result.status,
+                        },
+                        options,
+                    )
+                    .await?;
                 progress.finished(BlockReport {
-                    block_id: result.id,
-                    result: BlockResult::Failed {
-                        problems: result.problems,
+                    block_id,
+                    result: match saved {
+                        SaveOutcome::Saved => BlockResult::Translated {
+                            status: result.status,
+                            from_cache: false,
+                            attempts: outcome.attempts,
+                            issues: Vec::new(),
+                        },
+                        SaveOutcome::KeptHuman => BlockResult::KeptHuman,
                     },
                 });
-                continue;
-            };
-            let saved = self
-                .save(
-                    &MachineTranslation {
-                        doc_id: &doc.doc_id,
-                        block_id: &result.id,
-                        text,
-                        model: &model,
-                        prompt_version: &prompt_version,
-                        mode: outcome.mode,
-                        status: result.status,
-                    },
-                    options,
-                )
-                .await?;
-            progress.finished(BlockReport {
-                block_id: result.id,
-                result: match saved {
-                    SaveOutcome::Saved => BlockResult::Translated {
-                        status: result.status,
-                        from_cache: false,
-                        attempts: outcome.attempts,
-                        issues: Vec::new(),
-                    },
-                    SaveOutcome::KeptHuman => BlockResult::KeptHuman,
-                },
-            });
+            }
         }
         Ok(())
     }

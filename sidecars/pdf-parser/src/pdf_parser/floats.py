@@ -5,6 +5,7 @@ from dataclasses import dataclass, field, replace
 from statistics import median
 from typing import Literal
 
+from .cells import Cell, algorithm_lines, table_cells
 from .chars import BAD, SPACE, Box, Page
 from .headings import ALGORITHM, NUMBERED, caption_label, heading
 from .layout import CELL_GAP, Line, split_cells
@@ -14,6 +15,7 @@ RELATION = re.compile(r"[=¼≤≥≈∼∝≡∈<>≜←→]")
 PLAIN_WORD = re.compile(r"[A-Za-z]?[a-z]+[.,:;]?")
 # At the end of a line: an equation's number may be joined to the equation.
 LAST_NUMBER = re.compile(r"(?:^|\s)[(ð][A-Z]?\.?\d+(\.\d+)*[a-z]?[)Þ]$")
+LIST_ITEM = re.compile(r"^[•▪◦‣]\s*[A-Za-z]{2}")
 EQUATION_NUMBER = re.compile(r"^[(ð][A-Z]?\.?\d+(\.\d+)*[a-z]?[)Þ]$")
 
 
@@ -34,7 +36,9 @@ class Float:
     rows: list[list[str]] = field(default_factory=list)
     text: str = ""
     algorithm: bool = False
-    """Pseudocode, shown as a picture: its words are not labels to translate."""
+    """Pseudocode, shown as a picture."""
+    cells: list[Cell] = field(default_factory=list)
+    """The words of a table or an algorithm, by cell or by line."""
 
 
 @dataclass(slots=True)
@@ -42,6 +46,8 @@ class Footnote:
     """Text beside the running text: footnotes, or what stands in the margin."""
 
     lines: list[Line]
+    several: bool = False
+    """The lines may be several paragraphs."""
 
 
 Item = Line | Float | Footnote
@@ -60,8 +66,10 @@ def take_floats(page: Page, lines: list[Line], body: Metrics) -> list[Item]:
     regions: list[Box] = []
     for title, region in _algorithms(page, lines, body):
         regions.append(region)
-        found = Float("figure", page.number, [title], picture=region, algorithm=True)
-        _replace(items, [title], found)
+        found = Float("figure", page.number, title, picture=region, algorithm=True)
+        body_lines = [x for x in lines if x not in title and region.holds_center_of(x.box)]
+        found.cells = algorithm_lines(page, region, body_lines)
+        _replace(items, title, found)
     for kind, caption in captions:
         found = Float(kind, page.number, caption)
         others = [x for x in lines if x not in caption_lines and not _inside(x, regions)]
@@ -74,7 +82,8 @@ def take_floats(page: Page, lines: list[Line], body: Metrics) -> list[Item]:
                 page, caption, others, caption_lines, regions, body, below_first=True
             )
             if region:
-                rows = (x for x in others if region.holds_center_of(x.box))
+                rows = [x for x in others if region.holds_center_of(x.box)]
+                found.cells = table_cells(page, region, rows)
                 found.rows = table_rows([cell for row in rows for cell in split_cells(row)])
         if region:
             regions.append(region)
@@ -181,10 +190,10 @@ def _close(a: Box, b: Box, reach: float) -> bool:
     )
 
 
-def _algorithms(page: Page, lines: list[Line], body: Metrics) -> list[tuple[Line, Box]]:
+def _algorithms(page: Page, lines: list[Line], body: Metrics) -> list[tuple[list[Line], Box]]:
     """Each algorithm's title and area: from the rule over the title to the last one, as the
     LaTeX packages draw them. Without these rules it is left as text."""
-    found: list[tuple[Line, Box]] = []
+    found: list[tuple[list[Line], Box]] = []
     for title in lines:
         if not ALGORITHM.match(title.text):
             continue
@@ -199,12 +208,21 @@ def _algorithms(page: Page, lines: list[Line], body: Metrics) -> list[tuple[Line
         under = [
             r for r in rules if r.top > title.base and abs(r.width - top.width) < 0.05 * top.width
         ]
-        if not under or under[0].top - title.base > 1.5 * body.leading:
+        if not under:
             continue
+        # A long title is surely one if a rule follows it and another ends the algorithm.
+        longest = 8 if len(under) > 1 else 1.5
+        if under[0].top - title.base > longest * body.leading:
+            continue
+        whole = [
+            x
+            for x in lines
+            if x is title or (x.column == title.column and title.base < x.base < under[0].top)
+        ]
         end = under[1] if len(under) > 1 else under[0]
         region = top.union(end)
         if region.height > 2 * body.leading:
-            found.append((title, region))
+            found.append((whole, region))
     return found
 
 
@@ -247,9 +265,7 @@ def _rejoin(items: list[Item], body: Metrics) -> None:
     for piece in sorted(lines, key=lambda x: x.box.x0):
         if piece.box.width > 8 * body.size and piece.box.x0 < piece.left + 1.2 * body.size:
             continue
-        # Roots and large operators hang from their origin.
-        hangs = piece.glyphs[0].text == "√" or piece.glyphs[0].font.startswith("CMEX")
-        base = piece.base + (0.75 * piece.size if hangs else 0)
+        base = piece.base
         near = [
             x
             for x in hosts
@@ -300,6 +316,18 @@ def _captions(page: Page, lines: list[Line], body: Metrics) -> list[Caption]:
             for r in page.rules
         )
 
+    def more(caption: list[Line], line: Line) -> bool:
+        """Whether `line` can start another paragraph of a figure's caption: set like it, and
+        unlike the text."""
+        last = caption[-1]
+        return (
+            caption[0].text[:3].lower() == "fig"
+            and abs(line.size - last.size) < 0.07 * last.size
+            and line.size < 0.97 * body.size
+            and line.glyphs[0].font == last.glyphs[0].font
+            and abs(line.box.x0 - caption[0].box.x0) < 1.5
+        )
+
     captions: list[Caption] = []
     index = 0
     while index < len(lines):
@@ -319,10 +347,11 @@ def _captions(page: Page, lines: list[Line], body: Metrics) -> list[Caption]:
                 and abs(_centre(line.box) - _centre(caption[0].box)) < 2 * caption[0].size
                 and 0.7 * caption[0].size < line.size < 1.2 * caption[0].size
             )
+            again = more(caption, line)
             if (
                 line.column != last.column
-                or not 0 < line.base - last.base < 1.45 * last.size
-                or (abs(line.size - last.size) > 0.3 and not title)
+                or not 0 < line.base - last.base < (2.2 if again else 1.45) * last.size
+                or (abs(line.size - last.size) > 0.3 and not title and not again)
                 or (line.box.x0 > last.box.x1 and not title)
                 or (line.box.x0 < start.box.x0 - 2 * last.size and not title)
                 or ruled_off(last, line)
@@ -499,6 +528,9 @@ def _is_display(line: Line, body: Metrics) -> bool:
         return True
     if line.box.x0 < line.left + 1.2 * body.size or heading(line, body.size):
         return False
+    # A list item that is mostly a formula.
+    if LIST_ITEM.match(line.text):
+        return False
     letters = [c for c in line.glyphs if c.text.isalpha() and not c.math]
     if line.share("math") >= 0.3 or not letters:
         return True
@@ -594,6 +626,20 @@ def _take_equations(page: Page, items: list[Item], body: Metrics) -> None:
             or (x.column == group[0].column and x not in prose and box.holds_center_of(x.box))
         ]
         box = _bounds(inside)
+        # The limits of a sum stand over and under it.
+        limits = [
+            x
+            for x in lines
+            if x not in inside
+            and x not in prose
+            and x.column == group[0].column
+            and x.size < 0.9 * body.size
+            and x.box.width < 4 * body.size
+            and box.x0 < _centre(x.box) < box.x1
+            and max(x.box.top - box.bottom, box.top - x.box.bottom) < 0.5 * body.size
+        ]
+        inside += limits
+        box = _bounds(inside)
         # Tall symbols reach beyond their line, but not into the next text.
         others = [x.box for x in lines if x not in inside and x.column == group[0].column]
         above = max((o.bottom for o in others if o.bottom <= box.top + 2), default=0)
@@ -614,6 +660,8 @@ def _bounds(lines: list[Line]) -> Box:
     box = lines[0].box
     for line in lines[1:]:
         box = box.union(line.box)
+    for c in (c for line in lines for c in line.glyphs if c.tex):
+        box = box.union(Box(c.x0, c.top, c.x1, c.bottom))
     return box
 
 

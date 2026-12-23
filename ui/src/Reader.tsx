@@ -232,7 +232,7 @@ export function Reader({
     translatable && progress?.running === true && !progress.finished.includes(id);
 
   const figureLabels = (block: Block, labels: LabelView[]) =>
-    block.type === "figure" && (
+    (block.type === "figure" || block.type === "table") && (
       <FigureLabels
         block={block}
         labels={labels}
@@ -446,7 +446,7 @@ function TranslatedBlock({
   translation: StoredTranslation | null;
   view: SectionView;
   checks: CheckIssue[];
-  /** The list of a figure's labels. */
+  /** The list of a figure's or a table's labels. */
   labels: ReactNode;
 }) {
   switch (block.type) {
@@ -480,6 +480,7 @@ function TranslatedBlock({
             </Translated>
           )}
           <pre className="code">{block.markdown}</pre>
+          {labels}
         </figure>
       );
   }

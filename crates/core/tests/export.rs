@@ -130,6 +130,7 @@ fn small() -> Document {
                         markdown: "| a | ⟦M1⟧ |\n|---|---|\n| 1 | 2 |".into(),
                         caption: Some("Numbers.".into()),
                         page: None,
+                        labels: Vec::new(),
                     },
                 ],
             },

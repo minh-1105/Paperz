@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 PlaceholderKind = Literal["math_inline", "citation", "ref", "url", "code_inline", "format"]
 SourceKind = Literal["arxiv_latex", "pdf_basic", "pdf_full", "jats"]
@@ -50,7 +50,7 @@ class LabelBox(Model):
 
 
 class FigureLabel(Model):
-    """Words drawn inside a figure, translated as a unit of their own."""
+    """Words drawn inside a figure or in a table's cell, translated as a unit of their own."""
 
     id: str
     text: str
@@ -76,6 +76,7 @@ class Table(Model):
     markdown: str
     caption: str | None = None
     page: int | None = Field(default=None, ge=0)
+    labels: list[FigureLabel] = []
 
 
 class Code(Model):

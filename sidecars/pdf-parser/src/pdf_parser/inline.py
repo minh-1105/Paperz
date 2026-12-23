@@ -8,6 +8,7 @@ from itertools import groupby
 from .chars import BAD, SPACE, Char
 from .layout import Line
 from .schema import Placeholder, PlaceholderKind
+from .symbols import BLACKBOARD_FONT, SYMBOL_FONT
 
 URL = re.compile(r"(?:https?://|www\.)[^\s<>⟦⟧]*[^\s<>⟦⟧.,;:!?)\]}'\"”’]")
 CITATION = re.compile(r"\[(\d{1,3}(?:\s*[,;–-]\s*\d{1,3})*)\]")
@@ -130,7 +131,7 @@ def math_spans(chars: list[tuple[Char, Line]]) -> list[tuple[int, int]]:
     strong = [
         c is not SPACE
         and (
-            (c.math and c.text not in ".,;:•·§†‡¶")
+            (c.math and c.text not in ".,;:•·§†‡¶()[]")
             or (_script(c, line) != 0 and c.text not in ".,")
         )
         for c, line in chars
@@ -194,6 +195,14 @@ LATEX_ESCAPES = {
     "^": r"\hat{}",
     "~": r"\sim ",
     "√": r"\surd ",
+    "∑": r"\sum ",
+    "∏": r"\prod ",
+    "∫": r"\int ",
+    "⋃": r"\bigcup ",
+    "⋂": r"\bigcap ",
+    "⨀": r"\bigodot ",
+    "⨁": r"\bigoplus ",
+    "⨂": r"\bigotimes ",
     BAD: r"\square ",
 }
 
@@ -212,7 +221,7 @@ def latex(chars: list[tuple[Char, Line]]) -> str:
         group = [c for c, _ in items]
         body = ""
         for roman, letters in groupby(group, key=lambda c: c.text.isalpha() and not c.math):
-            text = "".join(LATEX_ESCAPES.get(c.text, c.text) for c in letters)
+            text = "".join(_symbol(c) for c in letters)
             body += f"\\mathrm{{{text}}}" if roman and len(text.strip()) > 1 else text
         if script:
             sign = "^" if script > 0 else "_"
@@ -222,6 +231,17 @@ def latex(chars: list[tuple[Char, Line]]) -> str:
             out.append(body)
     flush()
     return re.sub(r"\s+", " ", "".join(out)).strip()
+
+
+def _symbol(char: Char) -> str:
+    if char.tex:
+        return char.tex
+    if len(char.text) == 1 and char.text.isascii() and char.text.isupper():
+        if BLACKBOARD_FONT.match(char.font):
+            return f"\\mathbb{{{char.text}}}"
+        if SYMBOL_FONT.match(char.font):
+            return f"\\mathcal{{{char.text}}}"
+    return LATEX_ESCAPES.get(char.text, char.text)
 
 
 def _level(item: tuple[Char, Line]) -> int:

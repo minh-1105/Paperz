@@ -1,5 +1,5 @@
 {
-  "schema_version": 3,
+  "schema_version": 4,
   "doc_id": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
   "source": { "kind": "arxiv_latex", "ref": "2401.01234v2" },
   "title": "A Sample Paper",
@@ -30,7 +30,8 @@
             { "id": "s1.b3.l2", "text": "Encoder of ⟦M1⟧", "kind": "tikz" }
           ]
         },
-        { "id": "s1.b4", "type": "table", "markdown": "| a | b |\n|---|---|\n| 1 | 2 |" },
+        { "id": "s1.b4", "type": "table", "markdown": "| a | b |\n|---|---|\n| 1 | 2 |",
+          "labels": [{ "id": "s1.b4.l1", "text": "Model", "kind": "vector" }] },
         { "id": "s1.b5", "type": "code", "lang": "python", "text": "print('hi')" }
       ]
     }

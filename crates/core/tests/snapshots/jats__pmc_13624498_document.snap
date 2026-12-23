@@ -3,7 +3,7 @@ source: crates/core/tests/jats.rs
 expression: doc
 ---
 {
-  "schema_version": 3,
+  "schema_version": 4,
   "doc_id": "sha256:test",
   "source": {
     "kind": "jats",

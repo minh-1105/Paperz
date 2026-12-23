@@ -18,6 +18,11 @@
 //! too small to read, goes into a key under the figure's caption (`Chữ trong hình: Epoch:
 //! Số vòng`) and the figure keeps its original words.
 //!
+//! The cells of a table and the lines of an algorithm are labels too, set on the baseline of
+//! their line; a cell of a table without room keeps its words, since a key for a whole table
+//! would be too long. The lines of a table of contents take the translations of the headings
+//! they list ([`ContentsEntry`]).
+//!
 //! A label read by OCR from a picture has no text to take off: the parser paints it over on
 //! a piece of the page ([`Patch`], made by the caller with the sidecar's `raster_patches`),
 //! which is set over the page before the translation.
@@ -30,10 +35,10 @@ use serde::Serialize;
 use super::last_group;
 use super::latex::{escape, placeholder_latex};
 use crate::labels::{KEY_TITLE, LabelMode, is_kept};
-use crate::layout::{Drawn, DrawnAlign, Layout, Region, UnitLayout};
+use crate::layout::{ContentsEntry, Drawn, DrawnAlign, Layout, Region, UnitLayout};
 use crate::library::StoredTranslation;
 use crate::placeholder;
-use crate::schema::{Document, LabelBox, LabelKind, Placeholder, PlaceholderKind};
+use crate::schema::{Block, Document, LabelBox, LabelKind, Placeholder, PlaceholderKind};
 
 /// How far left of a list item its bullet is looked for, in font sizes.
 const BULLET_REACH: f64 = 2.0;
@@ -63,6 +68,10 @@ const PATCH_PAD: f64 = 0.3;
 /// How far down a caption with a key may grow, in font sizes: one more line, which the
 /// space LaTeX leaves after a figure holds.
 const KEY_ROOM: f64 = 1.4;
+/// How far under its baseline the parser ends a line's region, in font sizes.
+const DESCENT: f64 = 0.25;
+/// ...and how far a region begins over the baseline of its first line.
+const ASCENT: f64 = 0.8;
 /// The project folder of the patches.
 pub const PATCH_DIR: &str = "pz-patches";
 
@@ -153,6 +162,8 @@ pub(crate) struct LabelPlace {
     /// The smallest font size (points).
     pub(crate) min_size: f64,
     pub(crate) cover: bool,
+    /// Set on the original's baseline instead of centred on it.
+    pub(crate) in_line: bool,
 }
 
 /// Renders the overlay of `doc`'s translations over its pages.
@@ -185,7 +196,15 @@ pub fn overlay(
             if original_label(doc, &id).is_some_and(|l| is_kept(&l.text, stored)) {
                 continue;
             }
-            match label_piece(doc, unit, &stored.text, options.labels) {
+            let in_table = is_table(doc, figure);
+            // The setting is about figures; a table has no key.
+            let mode = if in_table {
+                LabelMode::Place
+            } else {
+                options.labels
+            };
+            match label_piece(doc, unit, &stored.text, mode) {
+                Some(Label::Key(..)) if in_table => {}
                 Some(Label::Place(piece)) => {
                     match &piece.patch {
                         Some(patch) => patches.push(patch.clone()),
@@ -217,10 +236,8 @@ pub fn overlay(
         if let (Some(label), Some(first)) = (&unit.label, chunks.first_mut()) {
             *first = with_label(label, first);
         }
-        for (region, mut latex) in regions.iter().zip(chunks) {
-            if let Some(color) = region.color.as_deref().filter(|c| is_color(c)) {
-                latex = format!("\\color[HTML]{{{color}}}{latex}");
-            }
+        for (region, latex) in regions.iter().zip(chunks) {
+            let latex = colored(region, latex);
             let page = pages.entry(region.page).or_default();
             page.push(Piece {
                 region: (*region).clone(),
@@ -238,6 +255,16 @@ pub fn overlay(
             strip.push(bullet_region(first));
         }
         placed.push(id);
+    }
+    let listed = contents(doc, translations, layout, &options.skip);
+    for (region, latex) in listed {
+        strip.push(region.clone());
+        pages.entry(region.page).or_default().push(Piece {
+            region,
+            latex,
+            label: None,
+            patch: None,
+        });
     }
     // Keys follow their figure's caption; without a placed caption the labels stay.
     for (figure, entries) in keys {
@@ -267,6 +294,71 @@ pub fn overlay(
         strip,
         patches,
     }
+}
+
+/// The lines of the table of contents whose section (or figure) is translated, with their
+/// LaTeX, and the table's title if there are any.
+fn contents(
+    doc: &Document,
+    translations: &BTreeMap<String, StoredTranslation>,
+    layout: &Layout,
+    skip: &BTreeSet<String>,
+) -> Vec<(Region, String)> {
+    let set = |entry: &ContentsEntry| {
+        let r = &entry.region;
+        if page_of(layout, r).is_none() || r.width() < 2.0 || r.height() < 2.0 {
+            return None;
+        }
+        let text = if entry.title {
+            contents_title(&entry.text)?.to_owned()
+        } else {
+            let unit = entry.unit.as_ref().filter(|u| !skip.contains(*u))?;
+            render(doc, &translations.get(unit)?.text)?
+        };
+        let number = match &entry.number {
+            Some(n) if entry.start > 0.0 => {
+                format!("\\makebox[{:.2}bp][l]{{{}}}", entry.start, escape(n))
+            }
+            Some(n) => format!("{} ", escape(n)),
+            None => String::new(),
+        };
+        let page = match &entry.page {
+            Some(page) if entry.dots => format!("\\ \\dotfill\\ {}", escape(page)),
+            Some(page) => format!("\\hspace*{{\\fill}}{}", escape(page)),
+            None => String::new(),
+        };
+        let latex = format!("{number}{}{page}", text.trim());
+        Some((r.clone(), colored(r, latex)))
+    };
+    if !layout.contents.iter().any(|e| !e.title && set(e).is_some()) {
+        return Vec::new();
+    }
+    layout.contents.iter().filter_map(set).collect()
+}
+
+fn contents_title(title: &str) -> Option<&'static str> {
+    match title.trim().to_lowercase().as_str() {
+        "contents" | "table of contents" => Some("Mục lục"),
+        "list of figures" => Some("Danh sách hình"),
+        "list of tables" => Some("Danh sách bảng"),
+        "list of algorithms" => Some("Danh sách thuật toán"),
+        _ => None,
+    }
+}
+
+/// `latex` in the colour of `region`, if it has one.
+fn colored(region: &Region, latex: String) -> String {
+    match region.color.as_deref().filter(|c| is_color(c)) {
+        Some(color) => format!("\\color[HTML]{{{color}}}{latex}"),
+        None => latex,
+    }
+}
+
+fn is_table(doc: &Document, id: &str) -> bool {
+    doc.sections
+        .iter()
+        .flat_map(|s| &s.blocks)
+        .any(|b| b.id() == id && matches!(b, Block::Table { .. }))
 }
 
 /// Whether a unit's label is a list item's bullet, not a number or a caption's label.
@@ -422,6 +514,7 @@ pub(crate) fn label_place(region: &Region, drawn: &Drawn, text: &str) -> Option<
         height: several.then(|| region.height() + LINES_ROOM * region.size),
         min_size,
         cover: drawn.in_form,
+        in_line: drawn.in_line && !several && drawn.rotation == 0,
     })
 }
 
@@ -554,7 +647,7 @@ const PREAMBLE_TAIL: &str = "\\setlength{\\unitlength}{1bp}\n\
     \\sbox\\pzbox{\\parbox[t]{#1bp}{\\fontsize{\\the\\pzsize}{\\the\\dimexpr 1.18\\pzsize\\relax}\\selectfont\n\
       \\sloppy\\emergencystretch=2em\\parindent=0pt\\hspace*{#4bp}#5\\par}}%\n\
     \\pzshrinkfalse\n\
-    \\ifdim\\dimexpr\\ht\\pzbox+\\dp\\pzbox\\relax>\\dimexpr #2bp+0.25\\pzsize\\relax\n\
+    \\ifdim\\dp\\pzbox>\\dimexpr #2bp-ASCENTdimexpr #3bp\\relax+0.15\\pzsize\\relax\n\
       \\ifdim\\pzsize>\\pzmin \\pzshrinktrue\\fi\n\
     \\fi\n\
   \\ifpzshrink \\pzsize=0.94\\pzsize \\repeat\n\
@@ -584,7 +677,11 @@ const PREAMBLE_TAIL: &str = "\\setlength{\\unitlength}{1bp}\n\
 fn main_tex(layout: &Layout, pages: &BTreeMap<u32, Vec<Piece>>, font_preamble: &str) -> String {
     let mut out = String::from(PREAMBLE_HEAD);
     out.push_str(font_preamble);
-    out.push_str(&PREAMBLE_TAIL.replace("MINSCALE", &format!("{MIN_SCALE}")));
+    out.push_str(
+        &PREAMBLE_TAIL
+            .replace("MINSCALE", &format!("{MIN_SCALE}"))
+            .replace("ASCENT", &format!("{ASCENT}\\")),
+    );
     out.push_str("\\begin{document}\n");
     for (index, page) in layout.pages.iter().enumerate() {
         let number = u32::try_from(index + 1).unwrap_or(u32::MAX);
@@ -621,15 +718,16 @@ fn main_tex(layout: &Layout, pages: &BTreeMap<u32, Vec<Piece>>, font_preamble: &
                 continue;
             }
             let text = if r.bold {
-                format!("\\bfseries {}", piece.latex)
+                format!("\\raggedright\\bfseries {}", piece.latex)
             } else {
                 piece.latex.clone()
             };
             let _ = writeln!(
                 out,
-                "  \\put({:.2},{:.2}){{\\makebox(0,0)[tl]{{\\pzfit{{{:.2}}}{{{:.2}}}{{{:.2}}}{{{:.2}}}{{{}}}}}}}%",
+                "  \\put({:.2},{:.2}){{\\pzfit{{{:.2}}}{{{:.2}}}{{{:.2}}}{{{:.2}}}{{{}}}}}%",
                 r.x0,
-                page.height - r.top,
+                // The first line stands on the baseline of the original's.
+                page.height - r.top - ASCENT * r.size,
                 r.width(),
                 r.height(),
                 r.size,
@@ -688,6 +786,16 @@ pub(crate) fn label_tex(
         let _ = write!(text, "{{{height:.2}}}{{{align}}}");
     }
     let _ = write!(text, "{{{}}}", latex.trim());
+    if label.in_line {
+        let baseline = page_height - (r.bottom - DESCENT * r.size);
+        let (x, side) = match label.align {
+            DrawnAlign::Left => (r.x0, "[bl]"),
+            DrawnAlign::Center => (cx, "[b]"),
+        };
+        return format!(
+            "  \\put({x:.2},{baseline:.2}){{\\makebox(0,0){side}{{\\smash{{{text}}}}}}}%\n"
+        );
+    }
     // The point the text hangs from, and which side of it the text goes.
     let (x, y, side) = match (label.align, label.rotation) {
         (DrawnAlign::Center, _) => (cx, cy, ""),
@@ -743,6 +851,7 @@ mod tests {
             }],
             units: vec![unit],
             figures: Vec::new(),
+            contents: Vec::new(),
         };
         let translations = BTreeMap::from([("s1.b1".to_owned(), stored("Một ý."))]);
         overlay(&doc(), &translations, &layout, &OverlayOptions::default())
@@ -847,6 +956,7 @@ mod tests {
                 },
             ],
             figures: Vec::new(),
+            contents: Vec::new(),
             units: vec![
                 UnitLayout {
                     id: "s1.h".to_owned(),
@@ -899,7 +1009,8 @@ mod tests {
         // Two regions for the paragraph: each is stripped and gets part of the text.
         assert_eq!(out.strip.len(), 4);
         let tex = &out.main_tex;
-        assert!(tex.contains("\\put(72.00,712.00)"), "{tex}");
+        // The first line stands on the baseline of the original's.
+        assert!(tex.contains("\\put(72.00,704.00){\\pzfit"), "{tex}");
         assert!(tex.contains("\\bfseries Giới thiệu"), "{tex}");
         assert!(tex.contains("[3, 4]"), "{tex}");
         assert!(tex.contains("\\(\\alpha"), "{tex}");
@@ -992,6 +1103,7 @@ mod tests {
             before,
             after,
             in_form: true,
+            in_line: false,
         }
     }
 
@@ -1205,6 +1317,7 @@ mod tests {
             height: None,
             min_size: 6.3,
             cover: false,
+            in_line: false,
         };
         let r = region(1, 100.0, 200.0, 1);
         let tex = label_tex(&r, 792.0, &place, "Chữ", "\\pzlabel");
@@ -1222,6 +1335,7 @@ mod tests {
             before: 0.0,
             after: 0.0,
             in_form: false,
+            in_line: false,
         };
         // 40 points wide: 5.7 characters a line at the smallest size of 7 points.
         let mut r = region(1, 100.0, 200.0, 2);
@@ -1260,5 +1374,87 @@ mod tests {
         assert_eq!(vietnamese_label("TABLE IV"), "Bảng IV");
         assert_eq!(vietnamese_label("Algorithm 1"), "Thuật toán 1");
         assert_eq!(vietnamese_label("Listing 1"), "Listing 1");
+    }
+
+    #[test]
+    fn a_table_cell_is_set_on_the_line_of_its_row() {
+        let mut d = doc();
+        d.sections[0].blocks.push(Block::Table {
+            id: "s1.b9".to_owned(),
+            markdown: "| Model |".to_owned(),
+            caption: None,
+            page: Some(1),
+            labels: vec![label("s1.b9.l1", "Model"), label("s1.b9.l2", "Size")],
+        });
+        let cell = |after: f64| Drawn {
+            align: DrawnAlign::Left,
+            in_form: false,
+            in_line: true,
+            ..drawn(0, 0.0, after)
+        };
+        let mut l = layout();
+        l.units
+            .push(label_unit("s1.b9.l1", 100.0, 300.0, 30.0, cell(40.0)));
+        l.units
+            .push(label_unit("s1.b9.l2", 180.0, 300.0, 20.0, cell(0.0)));
+        let t = BTreeMap::from([
+            ("s1.b9.l1".to_owned(), stored("Mô hình")),
+            ("s1.b9.l2".to_owned(), stored("Kích thước của mô hình")),
+        ]);
+        let options = |labels| OverlayOptions {
+            labels,
+            ..OverlayOptions::default()
+        };
+        // The setting for figures does not move a table's words into a key.
+        for mode in [LabelMode::Place, LabelMode::KeyOnly] {
+            let out = overlay(&d, &t, &l, &options(mode));
+            assert_eq!(out.placed, ["s1.b9.l1"], "the long one keeps its words");
+            assert!(
+                out.main_tex
+                    .contains("{\\makebox(0,0)[bl]{\\smash{\\pzlabel"),
+                "{}",
+                out.main_tex
+            );
+            assert!(!out.main_tex.contains(KEY_TITLE));
+        }
+        assert!(
+            overlay(&d, &t, &l, &options(LabelMode::Keep))
+                .placed
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn the_table_of_contents_takes_the_translated_headings() {
+        let entry = |unit: Option<&str>, text: &str, top: f64| ContentsEntry {
+            region: region(1, 100.0, top, 1),
+            text: text.to_owned(),
+            unit: unit.map(str::to_owned),
+            number: unit.map(|_| "2.1".to_owned()),
+            start: 20.0,
+            page: unit.map(|_| "7".to_owned()),
+            dots: true,
+            title: unit.is_none(),
+        };
+        let mut l = layout();
+        l.contents = vec![
+            entry(None, "Contents", 100.0),
+            entry(Some("s1.h"), "Method", 120.0),
+            entry(Some("s9.h"), "Not translated", 140.0),
+        ];
+        let t = BTreeMap::from([("s1.h".to_owned(), stored("Phương pháp"))]);
+        let out = overlay(&doc(), &t, &l, &OverlayOptions::default());
+        assert!(out.main_tex.contains("{Mục lục}"), "{}", out.main_tex);
+        assert!(
+            out.main_tex
+                .contains("{\\makebox[20.00bp][l]{2.1}Phương pháp\\ \\dotfill\\ 7}"),
+            "{}",
+            out.main_tex
+        );
+        let tops: Vec<f64> = out.strip.iter().map(|r| r.top).collect();
+        assert!(tops.contains(&120.0) && !tops.contains(&140.0));
+        // Without a translated entry the title stays English too.
+        let none = overlay(&doc(), &BTreeMap::new(), &l, &OverlayOptions::default());
+        assert!(none.strip.is_empty() && !none.main_tex.contains("Mục lục"));
     }
 }

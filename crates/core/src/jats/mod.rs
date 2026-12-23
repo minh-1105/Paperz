@@ -610,6 +610,7 @@ impl Builder {
                     markdown,
                     caption,
                     page: None,
+                    labels: Vec::new(),
                 });
             }
             // A table given as a picture.

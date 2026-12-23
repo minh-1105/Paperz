@@ -1,4 +1,4 @@
-// The words drawn inside a figure, listed under its translated caption: the original, the
+// The words drawn inside a figure or in a table's cells, listed under its translated caption: the original, the
 // translation, and where it goes in a translated PDF. Double-click edits one, like a block.
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -7,7 +7,7 @@ import { RichText } from "../richText";
 import { keptByYou, placementIn } from "./labelMode";
 
 export interface FigureLabelsProps {
-  block: Extract<Block, { type: "figure" }>;
+  block: Extract<Block, { type: "figure" | "table" }>;
   labels: LabelView[];
   view: SectionView;
   /** The paper's choice for its translated PDF. */
@@ -44,15 +44,19 @@ export function FigureLabels({
   const { t } = useTranslation();
   const sources = block.labels ?? [];
   if (sources.length === 0) return null;
+  const title = t(block.type === "table" ? "reader.labels.tableTitle" : "reader.labels.title");
   return (
-    <section className="flabels" aria-label={t("reader.labels.title")}>
-      <h4>{t("reader.labels.title")}</h4>
+    <section className="flabels" aria-label={title}>
+      <h4>{title}</h4>
       <ul>
         {sources.map((label) => {
           const shown = labels.find((l) => l.id === label.id) ?? { id: label.id, checks: [] };
           const { editor, question } = open(label.id);
           const kept = keptByYou(label, shown);
           const place = placementIn(mode, view, block.id, shown);
+          // What the place is called: a table's cells are not "in the figure".
+          const where =
+            block.type !== "table" ? place : place === "kept" ? "tableKept" : place && "table";
           const review = shown.translation?.status === "needs_review";
           return (
             <li
@@ -96,8 +100,8 @@ export function FigureLabels({
                     )}
                   </span>
                   {place && (
-                    <span className={`flabel-place ${place}`} title={t(`reader.labels.${place}Hint`)}>
-                      {t(`reader.labels.${place}`)}
+                    <span className={`flabel-place ${place}`} title={t(`reader.labels.${where}Hint`)}>
+                      {t(`reader.labels.${where}`)}
                     </span>
                   )}
                   {onKeep && !onPick && (

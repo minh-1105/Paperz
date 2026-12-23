@@ -152,7 +152,7 @@ describe("NewProject", () => {
           onDone={() => {}}
         />,
       );
-    const select = () => screen.getByLabelText("Chữ trong hình") as HTMLSelectElement;
+    const select = () => screen.getByLabelText("Chữ trong hình và bảng") as HTMLSelectElement;
     const first = open("sha256:p");
     fireEvent.change(select(), { target: { value: "key_only" } });
     fireEvent.click(screen.getByRole("button", { name: "Tạo" }));

@@ -3,7 +3,7 @@ source: crates/core/tests/latex.rs
 expression: import.document
 ---
 {
-  "schema_version": 3,
+  "schema_version": 4,
   "doc_id": "sha256:test",
   "source": {
     "kind": "arxiv_latex",

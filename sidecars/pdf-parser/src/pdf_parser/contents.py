@@ -1,6 +1,7 @@
 """Finding the table of contents, whose entries look like headings and paragraphs."""
 
 import re
+from dataclasses import dataclass
 
 from .layout import Line
 
@@ -11,10 +12,29 @@ PAGE_NUMBER = re.compile(r"(?:^|\s)(?:\d{1,4}|[ivxl]{1,6})$")
 UNTITLED = 5
 # An entry's title may take this many lines before the one with the page number.
 WRAPPED = 2
+END = re.compile(r"(?P<dots>(?:\s?[.·•]){2,})?\s*(?P<page>\d{1,4}|[ivxl]{1,6})?$")
+NUMBER = re.compile(
+    r"^(?:(?:Appendix|Chapter|Part)\s+)?(?:\d{1,2}|[A-Z]|[IVX]{1,5})(?:\.\d{1,2})*\.?\s+"
+)
 
 
-def contents_lines(pages: list[list[Line]]) -> set[int]:
-    """The `id`s of the lines of tables of contents, their titles included."""
+@dataclass(slots=True)
+class Entry:
+    """A line of a table of contents, or its title."""
+
+    lines: list[Line]
+    text: str
+    """What it lists, without its number, the dots and the page."""
+    number: str | None = None
+    start: float = 0
+    """How far the text starts right of the number."""
+    page: str | None = None
+    dots: bool = False
+    title: bool = False
+
+
+def contents_entries(pages: list[list[Line]]) -> list[Entry]:
+    """The entries of tables of contents, their titles included."""
     rows: list[list[Line]] = []
     for lines in pages:
         for line in lines:
@@ -28,14 +48,24 @@ def contents_lines(pages: list[list[Line]]) -> set[int]:
                 rows[-1].append(line)
             else:
                 rows.append([line])
-    found: set[int] = set()
+    found: list[Entry] = []
     index = 0
     while index < len(rows):
         titled = len(rows[index]) == 1 and TITLE.match(rows[index][0].text) is not None
         end = _end(rows, index + 1 if titled else index, titled)
         entries = end - index - titled
         if entries >= (2 if titled else UNTITLED):
-            found.update(id(line) for row in rows[index:end] for line in row)
+            if titled:
+                found.append(Entry(rows[index], rows[index][0].text, title=True))
+            lines: list[Line] = []
+            for row in rows[index + titled : end]:
+                if len(row) == 1 and TITLE.match(row[0].text):  # The next list.
+                    found.append(Entry(row, row[0].text, title=True))
+                    continue
+                lines += row
+                if _is_entry(row, titled):
+                    found.append(_entry(lines))
+                    lines = []
             index = end
         else:
             index += 1
@@ -52,6 +82,28 @@ def _end(rows: list[list[Line]], start: int, titled: bool) -> int:
             break
         end = entry + 1
     return end
+
+
+def _entry(lines: list[Line]) -> Entry:
+    text = " ".join(line.text for line in lines)
+    end = END.search(text)
+    title = text[: end.start()] if end else text
+    number = NUMBER.match(title)
+    start = 0.0
+    if number:
+        title = title[number.end() :]
+        first = lines[0]
+        # The title may be a piece of its own, away from the number.
+        rest = first.chars[number.end() :] or lines[1].chars
+        start = max(rest[0].x0 - first.box.x0, 0)
+    return Entry(
+        lines,
+        title.strip(),
+        number=number[0].strip() if number else None,
+        start=start,
+        page=end["page"] if end else None,
+        dots=bool(end and end["dots"]),
+    )
 
 
 def _is_entry(row: list[Line], titled: bool) -> bool:

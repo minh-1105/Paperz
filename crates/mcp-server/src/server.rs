@@ -213,8 +213,8 @@ pub struct TranslationGuide {
     rules: String,
     /// The version of those rules.
     version: String,
-    /// The rules for figure labels (the words drawn inside a figure): translate all labels
-    /// of one figure together, with its caption in mind.
+    /// The rules for figure labels (the words drawn inside a figure or in a table's cells):
+    /// translate all labels of one figure or table together, with its caption in mind.
     label_rules: String,
     /// The version of the label rules.
     label_version: String,
@@ -414,7 +414,8 @@ impl<F: Fetch + 'static> PaperzServer<F> {
 
     /// Get one section of a paper: each block's original text and, where there is one, its
     /// Vietnamese translation. A figure's `block.labels` are the words drawn inside it (axis
-    /// titles, legend entries, boxes of a diagram), each with its own `id`; their
+    /// titles, legend entries, boxes of a diagram), a table's are its cells that hold words,
+    /// each with its own `id`; their
     /// translations are in the block's `labels`, in the same order.
     #[tool(annotations(
         read_only_hint = true,

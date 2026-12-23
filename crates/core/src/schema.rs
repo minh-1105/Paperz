@@ -12,7 +12,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// Current version of the Document schema.
-pub const SCHEMA_VERSION: u32 = 3;
+pub const SCHEMA_VERSION: u32 = 4;
 
 /// A parsed paper, normalized from any source (arXiv LaTeX or PDF).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -124,6 +124,10 @@ pub enum Block {
         caption: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         page: Option<u32>,
+        /// The cells that hold words, each translated on its own, like the labels of a
+        /// figure (schema version 4). Only for a paper read from a PDF.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        labels: Vec<FigureLabel>,
     },
     Code {
         id: String,
@@ -157,23 +161,24 @@ impl Block {
         }
     }
 
-    /// The labels drawn inside a figure; empty for every other block.
+    /// The labels drawn inside a figure, or the cells of a table that hold words; empty for
+    /// every other block.
     pub fn labels(&self) -> &[FigureLabel] {
         match self {
-            Block::Figure { labels, .. } => labels,
+            Block::Figure { labels, .. } | Block::Table { labels, .. } => labels,
             _ => &[],
         }
     }
 }
 
-/// The ID of label `n` (counted from 1) of the figure `figure_id`: `<figure_id>.l<n>`
+/// The ID of label `n` (counted from 1) of the figure or table `figure_id`: `<figure_id>.l<n>`
 /// (for example `s2.b4.l1`). It cannot clash with block or heading IDs.
 pub fn label_id(figure_id: &str, n: usize) -> String {
     format!("{figure_id}.l{n}")
 }
 
 /// A piece of text drawn inside a figure (an axis label, a legend entry, a box of a
-/// diagram). It is a translation unit like a paragraph; only labels that are words
+/// diagram), a cell of a table or a line of an algorithm. It is a translation unit like a paragraph; only labels that are words
 /// are kept, so math, numbers, units and code stay in the figure as they are.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct FigureLabel {

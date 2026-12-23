@@ -60,6 +60,11 @@
     },
     "labels": {
       "title": "Chữ trong hình",
+      "tableTitle": "Chữ trong bảng",
+      "table": "trong bảng",
+      "tableHint": "Trong PDF dịch, bản dịch nằm đúng ô chữ gốc trong bảng",
+      "tableKept": "giữ nguyên",
+      "tableKeptHint": "Trong PDF dịch, ô này giữ chữ gốc",
       "figure": "trong hình",
       "key": "ở chú giải",
       "kept": "giữ nguyên",
@@ -337,18 +342,18 @@
     "makingLayout": "Đang dịch vào mã nguồn và biên dịch…",
     "notLatex": "Bài này không có mã LaTeX nên không giữ được bố cục gốc.",
     "refused": "Mã nguồn của bài chạy Lua hoặc đọc tệp ngoài thư mục ({{where}}), nên không dùng được.",
-    "layoutPdfHint": "Đặt bản dịch vào chính các trang PDF của paper, đúng chỗ đoạn tiếng Anh; bảng và công thức giữ nguyên, chữ được thu nhỏ khi tiếng Việt cần thêm chỗ. Chữ trong hình theo lựa chọn bên dưới. Đoạn chưa dịch vẫn để tiếng Anh. Nếu đã cài TeX thì biên dịch luôn.",
+    "layoutPdfHint": "Đặt bản dịch vào chính các trang PDF của paper, đúng chỗ đoạn tiếng Anh; công thức giữ nguyên, chữ được thu nhỏ khi tiếng Việt cần thêm chỗ. Chữ trong hình và bảng theo lựa chọn bên dưới. Đoạn chưa dịch vẫn để tiếng Anh. Nếu đã cài TeX thì biên dịch luôn.",
     "makingLayoutPdf": "Đang gỡ chữ khỏi trang và đặt bản dịch vào…",
     "notPdf": "Paper này không được đọc từ PDF.",
     "noLayout": "PDF này được nhập trước khi PaperZ lưu vị trí của chữ. Hãy nhập lại file PDF rồi thử lại.",
     "labels": {
-      "title": "Chữ trong hình",
+      "title": "Chữ trong hình và bảng",
       "place": "Dịch trong hình",
       "key_only": "Chỉ chú giải",
-      "keep": "Giữ nguyên hình",
-      "placeHint": "Bản dịch thay chữ gốc ngay trong hình; chữ nào không đủ chỗ thì vào chú giải sau chú thích hình.",
-      "key_onlyHint": "Hình giữ nguyên; mọi bản dịch nằm trong chú giải sau chú thích hình.",
-      "keepHint": "Hình giữ nguyên, chỉ dịch chú thích hình."
+      "keep": "Giữ chữ gốc",
+      "placeHint": "Bản dịch thay chữ gốc ngay trong hình; chữ nào không đủ chỗ thì vào chú giải sau chú thích hình. Ô bảng không đủ chỗ thì giữ chữ gốc.",
+      "key_onlyHint": "Hình giữ nguyên; mọi bản dịch nằm trong chú giải sau chú thích hình. Bảng vẫn dịch ngay trong ô.",
+      "keepHint": "Hình và bảng giữ nguyên, chỉ dịch chú thích."
     }
   },
   "projects": {

@@ -145,6 +145,19 @@ pub fn escape(text: &str) -> String {
             '~' => out.push_str("\\textasciitilde{}"),
             '\n' | '\t' => out.push(c),
             c if c.is_control() => {}
+            // Text fonts often lack them.
+            '\u{2190}'..='\u{22FF}' | '\u{25A0}'..='\u{27BF}' | '\u{2A00}'..='\u{2AFF}'
+                if c != '−' =>
+            {
+                match math_command(c) {
+                    Some(command) => {
+                        out.push_str("\\ensuremath{");
+                        out.push_str(command);
+                        out.push('}');
+                    }
+                    None => out.push(c),
+                }
+            }
             c => out.push(c),
         }
     }
@@ -665,7 +678,7 @@ fn math_command(c: char) -> Option<&'static str> {
         'ι' => "\\iota",
         'κ' => "\\kappa",
         'λ' => "\\lambda",
-        'μ' => "\\mu",
+        'μ' | 'µ' => "\\mu",
         'ν' => "\\nu",
         'ξ' => "\\xi",
         'π' => "\\pi",
@@ -680,7 +693,7 @@ fn math_command(c: char) -> Option<&'static str> {
         'ψ' => "\\psi",
         'ω' => "\\omega",
         'Γ' => "\\Gamma",
-        'Δ' => "\\Delta",
+        'Δ' | '∆' => "\\Delta",
         'Θ' => "\\Theta",
         'Λ' => "\\Lambda",
         'Ξ' => "\\Xi",
@@ -688,7 +701,7 @@ fn math_command(c: char) -> Option<&'static str> {
         'Σ' => "\\Sigma",
         'Φ' => "\\Phi",
         'Ψ' => "\\Psi",
-        'Ω' => "\\Omega",
+        'Ω' | '\u{2126}' => "\\Omega",
         '≤' => "\\leq",
         '≥' => "\\geq",
         '≠' => "\\neq",
@@ -708,6 +721,29 @@ fn math_command(c: char) -> Option<&'static str> {
         '∘' => "\\circ",
         '⊕' => "\\oplus",
         '⊗' => "\\otimes",
+        '⊖' => "\\ominus",
+        '⊘' => "\\oslash",
+        '⊙' => "\\odot",
+        '⨀' => "\\bigodot",
+        '⨁' => "\\bigoplus",
+        '⨂' => "\\bigotimes",
+        '⋃' => "\\bigcup",
+        '⋂' => "\\bigcap",
+        '⋄' => "\\diamond",
+        '⊥' => "\\perp",
+        '∥' => "\\parallel",
+        '≍' => "\\asymp",
+        '≺' => "\\prec",
+        '≻' => "\\succ",
+        '⪯' => "\\preceq",
+        '⪰' => "\\succeq",
+        '⌈' => "\\lceil",
+        '⌉' => "\\rceil",
+        '⌊' => "\\lfloor",
+        '⌋' => "\\rfloor",
+        '†' => "\\dagger",
+        '‡' => "\\ddagger",
+        '•' => "\\bullet",
         '−' => "-",
         '∞' => "\\infty",
         '∂' => "\\partial",
@@ -751,6 +787,26 @@ fn math_command(c: char) -> Option<&'static str> {
         'ℚ' => "\\mathbb{Q}",
         'ℂ' => "\\mathbb{C}",
         '□' => "\\square",
+        '■' => "\\blacksquare",
+        '△' => "\\triangle",
+        '▲' => "\\blacktriangle",
+        '⋆' => "\\star",
+        '★' => "\\bigstar",
+        '✓' => "\\checkmark",
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn symbols_that_text_fonts_lack_are_set_as_math() {
+        assert_eq!(escape("a ≤ b"), "a \\ensuremath{\\leq} b");
+        assert_eq!(escape("★"), "\\ensuremath{\\bigstar}");
+        // Text fonts have these.
+        assert_eq!(escape("−5 – ế"), "−5 – ế");
+        assert_eq!(escape("50%"), "50\\%");
+    }
 }

@@ -79,7 +79,7 @@ async fn every_label_is_translated_in_one_request() {
             (TranslationStatus::Ok, Some("⟦M2⟧")),
         ]
     );
-    assert_eq!(out.prompt_version, "1");
+    assert_eq!(out.prompt_version, "2");
 
     let requests = mock.requests();
     assert_eq!(requests.len(), 1);

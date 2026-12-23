@@ -773,6 +773,13 @@
               ],
               "format": "uint32",
               "minimum": 0
+            },
+            "labels": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/FigureLabel"
+              },
+              "description": "The cells that hold words, each translated on its own, like the labels of a\nfigure (schema version 4). Only for a paper read from a PDF."
             }
           },
           "required": [
@@ -875,7 +882,7 @@
         "text",
         "kind"
       ],
-      "description": "A piece of text drawn inside a figure (an axis label, a legend entry, a box of a\ndiagram). It is a translation unit like a paragraph; only labels that are words\nare kept, so math, numbers, units and code stay in the figure as they are."
+      "description": "A piece of text drawn inside a figure (an axis label, a legend entry, a box of a\ndiagram), a cell of a table or a line of an algorithm. It is a translation unit like a paragraph; only labels that are words\nare kept, so math, numbers, units and code stay in the figure as they are."
     },
     "LabelKind": {
       "oneOf": [

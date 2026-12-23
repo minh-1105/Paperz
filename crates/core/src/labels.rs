@@ -50,7 +50,8 @@ pub fn is_kept(source: &str, translation: &StoredTranslation) -> bool {
 
 /// For every figure block with labels, the block whose caption holds their key: its own,
 /// or the next figure's when it has none (the images of one LaTeX figure are blocks in a
-/// row, with the caption on the last). Figures without such a caption are left out.
+/// row, with the caption on the last). Figures without such a caption are left out, and so
+/// are tables: a cell without room keeps its words.
 pub fn key_captions(sections: &[Section]) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
     for section in sections {
@@ -161,6 +162,7 @@ mod tests {
                     before: 0.0,
                     after: 0.0,
                     in_form: false,
+                    in_line: false,
                 }),
             }],
             ..Layout::default()

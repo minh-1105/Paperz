@@ -132,7 +132,7 @@ Add this to `claude_desktop_config.json`, using your PaperZ install folder and l
 ## Known limits
 
 - The words in pictures (screenshots, photos, scanned figures) are read by text recognition (OCR), which can miss or misread small or blurred ones.
-- Papers read from a PDF come out less exact than papers with LaTeX source: fractions and roots inside a line of text can be misread, and tables are not translated in place.
+- Papers read from a PDF come out less exact than papers with LaTeX source: unusual formulas inside a line of text can be misread, and a table cell without room for its translation keeps the English words.
 - Scanned papers without a text layer cannot be imported.
 
 ## Privacy and network use

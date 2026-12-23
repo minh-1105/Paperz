@@ -33,6 +33,7 @@ from .figures import (
     matrix_of,
 )
 from .layout import Line
+from .runs import address, glyphs_of
 from .unshow import Drawing, shown, unshow
 
 logger = logging.getLogger(__name__)
@@ -70,6 +71,8 @@ class Drawn(schema.Model):
     before: float = Field(default=0, ge=0)
     """Free room (points) before the label along its line: no ink, no other label."""
     after: float = Field(default=0, ge=0)
+    in_line: bool = False
+    """The label is text in a line with others: a table's cell, a line of an algorithm."""
 
 
 class UnitLayout(schema.Model):
@@ -83,6 +86,23 @@ class UnitLayout(schema.Model):
     """Only for a figure label."""
 
 
+class ContentsEntry(schema.Model):
+    """A line of the paper's table of contents, which is not in the Document: the app sets the
+    translation of what it lists there."""
+
+    region: Region
+    text: str
+    """What it lists, as printed; or the title of the table (`Contents`)."""
+    unit: str | None = None
+    """The unit it lists: a section's heading or a figure or table, by its caption."""
+    number: str | None = None
+    start: float = Field(default=0, ge=0)
+    """How far the text starts right of the number (points)."""
+    page: str | None = None
+    dots: bool = False
+    title: bool = False
+
+
 class PageSize(schema.Model):
     width: float
     height: float
@@ -91,6 +111,7 @@ class PageSize(schema.Model):
 class Layout(schema.Model):
     pages: list[PageSize]
     units: list[UnitLayout]
+    contents: list[ContentsEntry] = []
 
 
 def regions(lines: list[Line]) -> list[Region]:
@@ -98,7 +119,12 @@ def regions(lines: list[Line]) -> list[Region]:
     groups: list[list[Line]] = []
     for line in lines:
         last = groups[-1][-1] if groups else None
-        if last is None or last.page != line.page or last.column != line.column:
+        if (
+            last is None
+            or last.page != line.page
+            or last.column != line.column
+            or line.base - last.base > 3 * max(line.size, last.size)  # Around a quote.
+        ):
             groups.append([line])
         else:
             groups[-1].append(line)
@@ -153,7 +179,7 @@ class _Page:
 
 def strip(source: Path, target: Path, boxes: list[Region]) -> StripResult:
     """Writes `source` to `target` without the text objects inside `boxes`, those of included
-    figures (form XObjects) too.
+    figures (form XObjects) too, and without the bars of fractions among them.
 
     A text object counts as inside when its centre is, give or take `MARGIN` font sizes.
     """
@@ -185,9 +211,40 @@ def _choose(pdf: pdfium.PdfDocument, number: int, boxes: list[Region]) -> _Page:
     page = pdf[number - 1]
     left, _, _, high = page.get_cropbox() or page.get_mediabox() or (0, 0, 612, 792)
     covers: list[Box] = []
+    glyphs = glyphs_of(page)
+
+    def on_page(box: Region) -> Box:
+        """`box` with its margin, in PDF coordinates."""
+        margin = MARGIN * box.size
+        return Box(
+            box.x0 + left - margin,
+            high - box.bottom - margin,
+            box.x1 + left + margin,
+            high - box.top + margin,
+        )
+
+    areas = [on_page(box) for box in boxes]
+    lines_in = [
+        Box(box.x0 + left - 1, high - box.bottom, box.x1 + left + 1, high - box.top)
+        for box in boxes
+    ]
+
+    def reaches_out(bounds: Box) -> list[Box]:
+        """The areas that `bounds` is on a line with but goes beyond."""
+        y = (bounds.top + bounds.bottom) / 2
+        return [
+            a
+            for a in areas
+            if a.top <= y <= a.bottom
+            and bounds.x0 < a.x1
+            and bounds.x1 > a.x0
+            and (bounds.x0 < a.x0 or bounds.x1 > a.x1)
+        ]
 
     def walk(objects: list[PageObject], outer: Matrix | None, depth: int) -> Drawing:
-        drawing = Drawing()
+        drawing = Drawing(bars_in=lines_in)
+        if outer is not None:
+            drawing.place = outer
         for obj in objects:
             kind = raw.FPDFPageObj_GetType(obj)
             if kind == raw.FPDF_PAGEOBJ_FORM:
@@ -199,6 +256,9 @@ def _choose(pdf: pdfium.PdfDocument, number: int, boxes: list[Region]) -> _Page:
                 )
             elif kind == raw.FPDF_PAGEOBJ_TEXT:
                 bounds = bounds_of(obj, outer)
+                own = glyphs.get(address(obj), [])
+                if bounds is not None and outer is None and own and reaches_out(bounds):
+                    drawing.split[len(drawing.texts)] = own
                 if bounds is not None:
                     x = (bounds.x0 + bounds.x1) / 2 - left
                     y = high - (bounds.top + bounds.bottom) / 2
@@ -210,7 +270,9 @@ def _choose(pdf: pdfium.PdfDocument, number: int, boxes: list[Region]) -> _Page:
         return drawing
 
     try:
-        return _Page(walk([o.raw for o in page.get_objects(max_depth=1)], None, 0), covers)
+        drawing = walk([o.raw for o in page.get_objects(max_depth=1)], None, 0)
+        drawing.areas = areas
+        return _Page(drawing, covers)
     finally:
         page.close()
 

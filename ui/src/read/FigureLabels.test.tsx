@@ -77,6 +77,47 @@ const item = (index: number): HTMLElement => {
   return li;
 };
 
+describe("the words of a table", () => {
+  const table: SectionView = {
+    ...view,
+    blocks: [
+      {
+        block: {
+          type: "table",
+          id: "s1.b1",
+          markdown: "| Model |",
+          labels: [
+            { id: "s1.b1.l1", text: "Model", kind: "vector" },
+            { id: "s1.b1.l2", text: "Size", kind: "vector" },
+          ],
+        },
+        checks: [],
+        labels: [
+          labelView(1, { translation: machine("Mô hình"), placement: "figure" }),
+          labelView(2, { translation: machine("Kích thước"), placement: "kept" }),
+        ],
+      },
+    ],
+  };
+  const cells = () =>
+    within(screen.getByRole("region", { name: "Chữ trong bảng" }))
+      .getAllByRole("listitem")
+      .filter((li) => li.dataset.block);
+
+  it("are listed, and stay in their cells whatever the choice for figures", () => {
+    show({ view: table, labelMode: "key_only" });
+    const [model, size] = cells();
+    expect(model?.textContent).toContain("Mô hình");
+    expect(model?.textContent).toContain("trong bảng");
+    expect(size?.textContent).toContain("giữ nguyên");
+  });
+
+  it("can be edited", () => {
+    show({ view: table, editing: startEdit(table, "s1.b1.l1") ?? undefined });
+    expect(screen.getByRole("button", { name: "Lưu" })).toBeTruthy();
+  });
+});
+
 describe("the words of a figure", () => {
   it("lists each with its translation, where it goes, and its checks", () => {
     show();

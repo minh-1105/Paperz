@@ -103,6 +103,11 @@ id: string
 markdown: string
 caption?: (string | null)
 page?: (number | null)
+/**
+ * The cells that hold words, each translated on its own, like the labels of a
+ * figure (schema version 4). Only for a paper read from a PDF.
+ */
+labels?: FigureLabel[]
 } | {
 type: "code"
 id: string
@@ -490,7 +495,7 @@ labels?: LabelView[]
 }
 /**
  * A piece of text drawn inside a figure (an axis label, a legend entry, a box of a
- * diagram). It is a translation unit like a paragraph; only labels that are words
+ * diagram), a cell of a table or a line of an algorithm. It is a translation unit like a paragraph; only labels that are words
  * are kept, so math, numbers, units and code stay in the figure as they are.
  * 
  * This interface was referenced by `Api`'s JSON-Schema

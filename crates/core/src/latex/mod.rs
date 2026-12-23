@@ -577,6 +577,7 @@ impl Builder<'_> {
                     markdown,
                     caption: None,
                     page: None,
+                    labels: Vec::new(),
                 });
             }
             b if CODE.contains(&b) => self.code(base, inner),
@@ -742,6 +743,7 @@ impl Builder<'_> {
             markdown,
             caption,
             page: None,
+            labels: Vec::new(),
         });
     }
 

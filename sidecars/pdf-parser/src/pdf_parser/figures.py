@@ -410,7 +410,7 @@ def wrapped(
             ):
                 out[i] = replace(
                     above,
-                    text=f"{above.text} {label.text}",
+                    text=_continued(above.text, label.text),
                     box=above.box.union(label.box),
                     size=max(above.size, label.size),
                     base=label.base,
@@ -420,6 +420,12 @@ def wrapped(
         else:
             out.append(label)
     return _aligned(out)
+
+
+def _continued(above: str, below: str) -> str:
+    if re.search(r"[^\W\d_]{2}-$", above) and below[0].islower():
+        return above[:-1] + below  # A word cut at the end of its line.
+    return f"{above} {below}"
 
 
 def _goes_on(above: FoundLabel, below: FoundLabel) -> bool:

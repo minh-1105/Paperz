@@ -21,10 +21,10 @@ export interface EditTarget {
   error: string | null;
 }
 
-/** The words of a figure label by its ID, with the block's translations of its labels. */
+/** The words of a label of a figure or a table by its ID, with the block's translations of its labels. */
 function labelOf(view: SectionView, id: string) {
   for (const { block, labels } of view.blocks) {
-    if (block.type !== "figure") continue;
+    if (block.type !== "figure" && block.type !== "table") continue;
     const label = block.labels?.find((l) => l.id === id);
     if (label) return { text: label.text, view: labels?.find((l) => l.id === id) };
   }

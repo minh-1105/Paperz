@@ -8,7 +8,7 @@ import hashlib
 import re
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from statistics import median
 from typing import Literal
@@ -16,10 +16,12 @@ from typing import Literal
 import pypdfium2 as pdfium
 
 from . import PARSER, raster, schema
-from .chars import BAD, Page, read_page
-from .contents import contents_lines
+from .cells import stand_alone
+from .chars import BAD, BOLD_FONT, Page, read_page
+from .contents import Entry, contents_entries
 from .figures import labels, pieces, with_room
 from .floats import Float, Footnote, Item, Metrics, markdown, take_floats
+from .formulas import join_formulas, leading
 from .headings import (
     ALGORITHM,
     KNOWN,
@@ -32,7 +34,8 @@ from .headings import (
 from .inline import Inline, Vocabulary
 from .layout import Line, order_lines, running_lines, split_lines
 from .names import names_in
-from .overlay import Drawn, Layout, PageSize, Region, UnitLayout, regions
+from .overlay import ContentsEntry, Drawn, Layout, PageSize, Region, UnitLayout, regions
+from .runs import text_runs
 
 MAX_PAGES = 500
 PICTURE_SCALE = 200 / 72  # 200 dpi
@@ -124,11 +127,13 @@ class _Parser:
     def run(self) -> Parsed:
         flow = self._read()
         lines = [line for page_lines in flow for line in page_lines]
+        _regular_text(lines)
         self.body = _measure(lines)
         running = running_lines(flow, [page.height for page in self.pages])
         texts = [[line for line in page_lines if id(line) not in running] for page_lines in flow]
-        # The headings it lists are read where they stand; the page keeps it as it is.
-        listed = contents_lines(texts)
+        # The headings it lists are read where they stand.
+        entries_listed = contents_entries(texts)
+        listed = {id(line) for entry in entries_listed for line in entry.lines}
         texts = [[line for line in page_lines if id(line) not in listed] for page_lines in texts]
 
         title, authors = self._front_matter(texts[0])
@@ -155,8 +160,27 @@ class _Parser:
         layout = Layout(
             pages=[PageSize(width=page.width, height=page.height) for page in self.pages],
             units=self.units,
+            contents=[self._contents(entry) for entry in entries_listed],
         )
         return Parsed(document, self.warnings, layout)
+
+    def _contents(self, entry: Entry) -> ContentsEntry:
+        listed = {_plain(s.heading): f"{s.id}.h" for s in reversed(self.sections) if s.heading}
+        for block in (b for s in self.sections for b in s.blocks):
+            if isinstance(block, schema.Figure | schema.Table) and block.caption:
+                listed.setdefault(_plain(block.caption), block.id)
+        region = regions(entry.lines)[0]
+        right = max(line.box.x1 for line in entry.lines)
+        return ContentsEntry(
+            region=region.model_copy(update={"x1": round(right, 2), "indent": 0}),
+            text=entry.text,
+            unit=None if entry.title else listed.get(_plain(entry.text)),
+            number=entry.number,
+            start=round(entry.start, 2),
+            page=entry.page,
+            dots=entry.dots,
+            title=entry.title,
+        )
 
     def _warn(self, code: WarningCode, message: str) -> None:
         self.warnings.append(ParseWarning(code=code, message=message))
@@ -174,7 +198,7 @@ class _Parser:
             page = read_page(source, index + 1)
             source.close()
             self.pages.append(page)
-            lines = order_lines(page, split_lines(page), column)
+            lines = order_lines(page, join_formulas(page, split_lines(page)), column)
             column = max((line.column for line in lines), default=column) + 1
             flow.append(lines)
             if self.on_progress:
@@ -237,7 +261,7 @@ class _Parser:
                 paragraph.clear()
             for item in pending:
                 if isinstance(item, Footnote):
-                    self._add_notes(item.lines)
+                    self._add_notes(item)
                 else:
                     self._add_float(item)
             pending.clear()
@@ -257,12 +281,19 @@ class _Parser:
                 continue
             found = heading(item, self.body.size)
             if found:
-                close()
                 text, level = found
                 more = self._heading_lines(item, items[index:])
                 index += len(more)
                 if more:
                     text = f"{text} {self.inline.plain(more)}"
+                quote = _is_quote(item, text)
+                if not (quote and paragraph and self._goes_on(paragraph[-1], items[index:])):
+                    close()
+                if quote:
+                    pending.append(Footnote([item, *more]))
+                    if not paragraph:
+                        close()
+                    continue
                 self._start_section(re.sub(r"\s+", " ", text), level)
                 self._place(f"{self.sections[-1].id}.h", [item, *more], number_of(item))
                 continue
@@ -273,19 +304,37 @@ class _Parser:
                 if not item.drop_start(run_in.end()):
                     continue
             if paragraph and not self._continues(paragraph, item):
-                close()
+                small = _small_print(item, paragraph[-1], items[index:])
+                if small and self._goes_on(paragraph[-1], items[index + len(small) - 1 :]):
+                    pending.append(Footnote(small, several=True))
+                    index += len(small) - 1
+                    continue
+                if not (pending and self._goes_on(paragraph[-1], [item])):
+                    close()
             paragraph.append(item)
         close()
 
-    def _add_notes(self, lines: list[Line]) -> None:
+    def _add_notes(self, notes: Footnote) -> None:
         """Adds the paragraphs of a footnote or of the margin."""
         paragraph: list[Line] = []
-        for line in lines:
-            if line.aside and paragraph and not self._continues(paragraph, line):
+        for line in notes.lines:
+            if (line.aside or notes.several) and paragraph and not self._continues(paragraph, line):
                 self._add_text(paragraph)
                 paragraph = []
             paragraph.append(line)
         self._add_text(paragraph)
+
+    def _goes_on(self, last: Line, items: list[Item]) -> bool:
+        """Whether the sentence `last` leaves open goes on with the next line of `items`."""
+        line = next((x for x in items if isinstance(x, Line)), None)
+        return (
+            line is not None
+            and not SENTENCE_END.search(last.text)
+            and line.text[0].islower()
+            and abs(line.size - last.size) < 0.07 * last.size
+            and last.box.x1 > last.right - 3 * last.size
+            and line.box.x0 < line.left + 0.7 * line.size
+        )
 
     @staticmethod
     def _heading_lines(first: Line, items: list[Item]) -> list[Line]:
@@ -317,7 +366,10 @@ class _Parser:
         if BULLET.match(line.text):
             # `1.` or `(a)` can also be in the middle of a sentence that was wrapped.
             sure = not line.text[0].isalnum() and line.text[0] not in "(-–"
-            if sure or SENTENCE_END.search(last.text) or last.text[-1] in ";,":
+            # `..., the bias, u. For several designs`
+            letter = re.match(r"[a-z]\. [A-Z]", line.text) is not None
+            listed = last.text[-1] in ";," and not letter
+            if sure or listed or SENTENCE_END.search(last.text):
                 return False
         if line.column != last.column:
             if line.box.x0 > line.left + 0.7 * size:
@@ -325,9 +377,10 @@ class _Parser:
             full = last.box.x1 > last.right - 0.1 * size
             return full or not SENTENCE_END.search(last.text)
         step = line.base - last.base
-        if not -0.5 * size < step < 1.35 * self.body.leading * line.size / size:
+        room = min(leading([last, line]), 1.8) * self.body.leading * line.size / size
+        if not -0.5 * size < step < 1.35 * room:
             return False
-        indent = line.box.x0 - last.box.x0
+        indent = (line.box.x0 - line.left) - (last.box.x0 - last.left)
         if BULLET.match(paragraph[0].text):
             return indent > -0.7 * size
         if indent > 0.7 * size:
@@ -382,21 +435,61 @@ class _Parser:
         caption = self._caption(item.caption)
         if item.kind == "table":
             rows = markdown(item.rows)
-            self._add(schema.Table(id=block_id, markdown=rows, caption=caption, page=page))
+            labels = self._cell_labels(block_id, item)
+            self._add(
+                schema.Table(id=block_id, markdown=rows, caption=caption, page=page, labels=labels)
+            )
             return
         asset = self._picture(item)
         if item.kind == "equation" and asset is None:
             plain = re.sub(r"[\\{}%#&$_^~]", " ", item.text)
             self._add(schema.Equation(id=block_id, latex=f"\\text{{{plain}}}", page=page))
             return
-        labels = self._figure_labels(block_id, item) if self._has_labels(item) else []
+        if item.algorithm:
+            labels = self._cell_labels(block_id, item)
+        else:
+            labels = self._figure_labels(block_id, item) if item.kind == "figure" else []
         self._add(
             schema.Figure(id=block_id, caption=caption, asset=asset, page=page, labels=labels)
         )
 
-    @staticmethod
-    def _has_labels(item: Float) -> bool:
-        return item.kind == "figure" and not item.algorithm
+    def _cell_labels(self, block_id: str, item: Float) -> list[schema.FigureLabel]:
+        """The words of a table or an algorithm, each placed in the layout as a unit."""
+        if not item.cells:
+            return []
+        page = self.pdf[item.page - 1]
+        try:
+            found = text_runs(page)
+        finally:
+            page.close()
+        out: list[schema.FigureLabel] = []
+        for cell in item.cells:
+            if not stand_alone(cell, found):
+                continue
+            label_id = f"{block_id}.l{len(out) + 1}"
+            region = regions(cell.lines)[0]
+            region = region.model_copy(
+                update={"x0": round(cell.box.x0, 2), "x1": round(cell.box.x1, 2), "indent": 0}
+            )
+            out.append(
+                schema.FigureLabel(
+                    id=label_id,
+                    text=self.inline.text(cell.lines),
+                    kind="vector",
+                    box=schema.LabelBox(
+                        page=item.page,
+                        x0=region.x0,
+                        top=region.top,
+                        x1=region.x1,
+                        bottom=region.bottom,
+                    ),
+                    size=region.size,
+                    align=cell.align,
+                )
+            )
+            drawn = Drawn(align=cell.align, before=cell.before, after=cell.after, in_line=True)
+            self.units.append(UnitLayout(id=label_id, regions=[region], drawn=drawn))
+        return out
 
     def _figure_labels(self, figure_id: str, item: Float) -> list[schema.FigureLabel]:
         """The words drawn inside the figure, each placed in the layout as a unit."""
@@ -521,6 +614,11 @@ class _Parser:
             self._warn("empty_tables", f"the rows of {empty} tables were not recognized")
 
 
+def _plain(text: str) -> str:
+    """`text` for comparing: letters and digits only."""
+    return re.sub(r"[\W_]+", "", text).casefold()
+
+
 def _label_length(line: Line) -> int:
     """How many characters `Figure 1:` or `Algorithm 1` takes at the start of a caption."""
     found = caption_label(line)
@@ -528,6 +626,45 @@ def _label_length(line: Line) -> int:
         return found[1]
     algorithm = ALGORITHM.match(line.text)
     return algorithm.end() if algorithm else 0
+
+
+def _is_quote(line: Line, text: str) -> bool:
+    """A sentence of the paper repeated in large type between its lines."""
+    return (
+        NUMBERED.match(line.text) is None
+        and re.search(r"[.!]”?$", text) is not None
+        and len(text.split()) > 5
+    )
+
+
+def _small_print(first: Line, last: Line, items: list[Item]) -> list[Line]:
+    """`first` and the lines after it, if they are a note in small type under the column that
+    ends with `last`."""
+    if first.column != last.column or first.size > 0.9 * last.size:
+        return []
+    lines = [first]
+    for item in items:
+        if not isinstance(item, Line) or item.column != first.column:
+            break
+        if item.size > 0.9 * last.size:
+            return []
+        lines.append(item)
+    return lines
+
+
+def _regular_text(lines: list[Line]) -> None:
+    """The font of the running text is not bold, whatever its name says (`Medium`)."""
+    fonts = Counter(c.font for line in lines for c in line.glyphs)
+    main = fonts.most_common(1)[0][0]
+    weight = BOLD_FONT.search(main)
+    if weight is None:
+        return
+    name = main[: weight.end()]
+    for line in lines:
+        for i, c in enumerate(line.chars):
+            if c.font.startswith(name):
+                font = c.font.replace(weight[0], "-Book", 1)
+                line.chars[i] = replace(c, font=font)
 
 
 def _measure(lines: list[Line]) -> Metrics:

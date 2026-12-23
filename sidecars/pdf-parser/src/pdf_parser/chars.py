@@ -12,11 +12,13 @@ from typing import Any
 import pypdfium2 as pdfium
 import pypdfium2.raw as raw
 
+from .symbols import EXTENSIBLE_FONT, draws_bar, hangs, symbol
+
 # Fonts that hold only mathematics. CMR (roman) is left out: it is also a text font.
 MATH_FONT = re.compile(
     r"^(CMMI|CMSY|CMEX|CMBSY|CMMIB|LMMath|LMMI|LMSY|LMEX|MSAM|MSBM|EUFM|EUSM|EURM|LASY|RSFS|WASY"
     r"|STMARY|BBM|DSROM|TXSY|TXMI|TXEX|PXSY|PXMI|PXEX|NEWTXMI|NTXMI|NTXSY|RMTMI|MTMI|MTSY|MTEX"
-    r"|MT2MI|MT2SY|Symbol|FdSymbol)|Math",
+    r"|MT2MI|MT2SY|Symbol|FdSymbol|AdvP4C4E)|Math",
     re.IGNORECASE,
 )
 MONO_FONT = re.compile(r"CMTT|SFTT|LMMono|Mono|Courier|Typewriter|NimbusMonL|Consol|txtt", re.I)
@@ -26,6 +28,7 @@ BOLD_FONT = re.compile(r"Bold|-Medi|CMBX|SFBX|LMRoman\d+-Bold|Heavy|Black|Semibo
 # PDFium's text for a hyphen at the end of a line.
 LINE_HYPHENS = {0x02, 0xFFFE}
 LIGATURES = {
+    "⁄": "/",
     "ﬀ": "ff",
     "ﬁ": "fi",
     "ﬂ": "fl",
@@ -77,10 +80,15 @@ class Char:
     font: str
     color: int = 0
     """`0xRRGGBB`."""
+    top: float = 0
+    """The glyph's own bounds."""
+    bottom: float = 0
+    tex: str = ""
+    """Set for a fraction or a root (`formulas.py`), which is one character here."""
 
     @property
     def math(self) -> bool:
-        return MATH_FONT.search(self.font) is not None
+        return bool(self.tex) or MATH_FONT.search(self.font) is not None
 
     @property
     def bold(self) -> bool:
@@ -162,7 +170,7 @@ def _read_chars(
     chars = result.chars
     for i in range(textpage.count_chars()):
         code = raw.FPDFText_GetUnicode(textpage, i)
-        if code in (9, 10, 13, 32, 0xA0):
+        if code in (9, 10, 13, 32, 0xA0) and not _is_glyph(textpage, i):
             if chars and chars[-1] is not SPACE:
                 chars.append(SPACE)
             continue
@@ -180,19 +188,52 @@ def _read_chars(
         color = 0
         if raw.FPDFText_GetFillColor(textpage, i, red, green, blue, alpha):
             color = red.value << 16 | green.value << 8 | blue.value
-        for letter in _clean(code):
+        name = font.split("+")[-1]
+        base = high - y.value
+        top, bottom = high - y1.value, high - y0.value
+        if draws_bar(code, name):
+            _add_bar(result.rules, Box(x0.value - left, top, x1.value - left, bottom))
+            continue
+        letters = symbol(code, name) or _clean(code)
+        if hangs(letters, name):
+            # Centred on the line's axis, as TeX sets it.
+            base = (top + bottom) / 2 + 0.25 * size
+        for letter in letters:
             chars.append(
                 Char(
                     letter,
                     x0.value - left,
                     x1.value - left,
-                    high - y.value,
+                    base,
                     size,
-                    font.split("+")[-1],
+                    name,
                     color,
+                    top,
+                    bottom,
                 )
             )
     textpage.close()
+
+
+def _add_bar(rules: list[Box], piece: Box) -> None:
+    last = rules[-1] if rules else None
+    if last and abs(last.top - piece.top) < 0.1 and -5 < piece.x0 - last.x1 < 1:
+        rules[-1] = last.union(piece)
+    else:
+        rules.append(piece)
+
+
+def _is_glyph(textpage: Any, index: int) -> bool:
+    """Whether what reads as a space is a bracket: the code of one in TeX's font of large
+    symbols."""
+    fonts = ctypes.create_string_buffer(256)
+    length = raw.FPDFText_GetFontInfo(textpage, index, fonts, len(fonts), ctypes.c_int())
+    font = fonts.raw[: max(0, min(length, len(fonts)) - 1)].decode("utf-8", "replace")
+    if not EXTENSIBLE_FONT.match(font.split("+")[-1]):
+        return False
+    x0, x1, y0, y1 = (ctypes.c_double() for _ in range(4))
+    raw.FPDFText_GetCharBox(textpage, index, x0, x1, y0, y1)
+    return y1.value - y0.value > 0
 
 
 def _read_objects(page: pdfium.PdfPage, left: float, high: float, result: Page) -> None:

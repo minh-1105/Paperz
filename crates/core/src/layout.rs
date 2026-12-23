@@ -78,6 +78,36 @@ pub struct Drawn {
     /// versions before 9, whose `strip_text` left the text of included figures alone.
     #[serde(default)]
     pub in_form: bool,
+    /// The label is text in a line with others (a table's cell, a line of an algorithm), so
+    /// its translation must stand on the same baseline.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub in_line: bool,
+}
+
+/// A line of the paper's table of contents. It is not in the Document: the translation of
+/// what it lists is set there.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ContentsEntry {
+    pub region: Region,
+    /// What it lists, as printed; or the title of the table (`Contents`).
+    pub text: String,
+    /// The unit it lists: a section's heading ID, or a figure or table (by its caption).
+    #[serde(default)]
+    pub unit: Option<String>,
+    #[serde(default)]
+    pub number: Option<String>,
+    /// How far the text starts right of the number (points).
+    #[serde(default)]
+    pub start: f64,
+    /// The page number it ends with.
+    #[serde(default)]
+    pub page: Option<String>,
+    /// Whether dots lead to the page number.
+    #[serde(default)]
+    pub dots: bool,
+    /// The title of the table itself.
+    #[serde(default)]
+    pub title: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -114,6 +144,8 @@ pub struct Layout {
     pub units: Vec<UnitLayout>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub figures: Vec<FigureFile>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub contents: Vec<ContentsEntry>,
 }
 
 impl Layout {

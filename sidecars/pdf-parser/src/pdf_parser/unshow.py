@@ -8,7 +8,11 @@ the operators that show the chosen ones are taken out; the rest of the stream st
 PDFium makes one text object for every operator that shows text, and one form object for every
 one that draws a form XObject (an included figure), in the same order, which is how the two are
 matched. When their numbers differ, the page is left to the caller. A form is changed in a copy,
-since other pages may draw it too.
+since other pages may draw it too. An operator that draws several cells of a table is cut at its
+wide moves, and only the chosen cells go.
+
+The bars of fractions and roots, and lines under words, are drawings. They go with the text they
+belong to: every thin line that lies wholly inside the text's area.
 """
 
 import ctypes
@@ -26,9 +30,17 @@ from pypdf.generic import (
     StreamObject,
 )
 
+from .chars import Box
+from .figures import Matrix, apply, compose
+from .runs import WIDE, Glyph, cut
+
 SHOW = {b"Tj", b"TJ", b"'", b'"'}
 # Operators after which the next text no longer starts where the last one ended.
 MOVE = {b"Td", b"TD", b"Tm", b"T*", b"BT", b"ET"}
+PAINT = {b"f", b"F", b"f*", b"S", b"s", b"B", b"B*", b"b", b"b*"}
+PATH = {b"m", b"l", b"c", b"v", b"y", b"re", b"h", b"W", b"W*"}
+# A thicker line is not the bar of a fraction (points).
+BAR = 1.5
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,11 +61,29 @@ class Drawing:
     texts: list[Shown] = field(default_factory=list)
     remove: set[int] = field(default_factory=set)
     """Which of `texts` to take off."""
+    split: dict[int, list[Glyph]] = field(default_factory=dict)
+    """Those of `texts` that go beyond the chosen areas: only their parts inside `areas` go, if
+    they can be cut. If not, `remove` decides."""
+    areas: list[Box] = field(default_factory=list)
+    """In PDF coordinates: `top` is the lower edge."""
     forms: list["Drawing"] = field(default_factory=list)
+    bars_in: list[Box] = field(default_factory=list)
+    """Areas (PDF coordinates, `top` the lower edge) whose thin lines go too."""
+    place: Matrix = (1, 0, 0, 1, 0, 0)
+    """From the coordinates of its objects to the page's."""
 
     def count(self) -> int:
         """How many text objects to take off, forms included."""
-        return len(self.remove) + sum(form.count() for form in self.forms)
+        chosen = self.remove | {i for i, own in self.split.items() if self.holds_any(own)}
+        return len(chosen) + sum(form.count() for form in self.forms)
+
+    def holds(self, part: list[Glyph]) -> bool:
+        """Whether the middle of `part` is in one of the areas."""
+        x = (part[0].x0 + part[-1].x1) / 2
+        return any(a.x0 <= x <= a.x1 and a.top <= part[0].y <= a.bottom for a in self.areas)
+
+    def holds_any(self, glyphs: list[Glyph]) -> bool:
+        return any(self.holds([glyph]) for glyph in glyphs)
 
 
 class _MismatchError(Exception):
@@ -143,8 +173,10 @@ def _edited(
     """The content of `contents` without the text `drawing` marks, and its resources."""
     stream = ContentStream(contents, writer, "bytes")
     operations: list[tuple[Any, bytes]] = stream.operations
-    if drawing.remove:
+    if drawing.remove or drawing.split:
         operations = _without_text(operations, drawing)
+    if drawing.bars_in:
+        operations = _without_bars(operations, drawing.bars_in, _start(contents, drawing.place))
     if any(form.count() for form in drawing.forms):
         operations, resources = _with_forms(writer, operations, resources, drawing.forms)
     stream.operations = operations
@@ -205,6 +237,13 @@ def _without_text(operations: list[tuple[Any, bytes]], drawing: Drawing) -> list
     out: list[tuple[Any, bytes]] = []
     for index, (operands, op) in enumerate(operations):
         i = at.get(index)
+        if i is not None and i in drawing.split and op == b"TJ":
+            runs_on = i + 1 < len(shows) and _runs_on(operations, index, shows[i + 1])
+            following = (objects[i + 1], _lead(*operations[shows[i + 1]])) if runs_on else None
+            parts = _parts_kept(operands[0], objects[i], drawing, drawing.split[i], following)
+            if parts is not None:
+                out.append(([ArrayObject(parts)], op))
+                continue
         if i is None or i not in drawing.remove:
             out.append((operands, op))
             continue
@@ -221,6 +260,102 @@ def _without_text(operations: list[tuple[Any, bytes]], drawing: Drawing) -> list
         if step:
             out.append(([ArrayObject([FloatObject(round(step, 3))])], b"TJ"))
     return out
+
+
+def _parts_kept(
+    parts: list[Any],
+    this: Shown,
+    drawing: Drawing,
+    glyphs: list[Glyph],
+    following: tuple[Shown, float] | None,
+) -> list[Any] | None:
+    """The operand of a `TJ` without its parts in the chosen areas, each replaced by a move of
+    its length; `None` if it cannot be cut. `following` is the text object that starts where
+    this one ends, if there is one, and its own lead."""
+    runs: list[list[Any]] = [[]]
+    for part in parts:
+        if not _is_text(part) and float(part) < -1000 * WIDE and any(map(_is_text, runs[-1])):
+            runs[-1].append(part)
+            runs.append([])
+        else:
+            runs[-1].append(part)
+    if not any(map(_is_text, runs[-1])) and len(runs) > 1:
+        runs[-2] += runs.pop()
+    found = cut(glyphs, len(runs) - 1) if len(runs) > 1 else None
+    if found is None:
+        return None
+    out: list[Any] = []
+    for n, (run, own) in enumerate(zip(runs, found, strict=True)):
+        if not drawing.holds(own):
+            out += run
+            continue
+        start = Shown(this.a, this.b, own[0].x, own[0].y, this.size)
+        step = None
+        if n + 1 < len(runs):
+            after = found[n + 1][0]
+            end = Shown(this.a, this.b, after.x, after.y, this.size)
+            step = _step(start, end, 0, 0)
+        elif following is not None:
+            step = _step(start, following[0], 0, following[1])
+        if n == 0:
+            out += [FloatObject(_lead([ArrayObject(run)], b"TJ"))]
+        if step:
+            out.append(FloatObject(round(step, 3)))
+    return out
+
+
+def _start(contents: Any, place: Matrix) -> Matrix:
+    """The matrix the operators of `contents` start with: PDFium's objects of a form already
+    have the form's own."""
+    own = contents.get("/Matrix") if isinstance(contents, DictionaryObject) else None
+    if own is None or len(own) != 6:
+        return place
+    a, b, c, d, e, f = (float(v) for v in own)
+    return compose((a, b, c, d, e, f), place)
+
+
+def _without_bars(
+    operations: list[tuple[Any, bytes]], areas: list[Box], place: Matrix
+) -> list[tuple[Any, bytes]]:
+    """`operations`, which start with the matrix `place`, without the thin horizontal lines
+    inside `areas`."""
+    out: list[tuple[Any, bytes]] = []
+    saved: list[Matrix] = []
+    points: list[tuple[float, float]] = []
+    clips = False
+    for operands, op in operations:
+        if op == b"q":
+            saved.append(place)
+        elif op == b"Q":
+            place = saved.pop() if saved else place
+        elif op == b"cm" and len(operands) == 6:
+            a, b, c, d, e, f = (float(x) for x in operands)
+            place = compose((a, b, c, d, e, f), place)
+        elif op == b"re" and len(operands) == 4:
+            x, y, width, height = (float(v) for v in operands)
+            points += [apply(place, x, y), apply(place, x + width, y + height)]
+        elif op in PATH:
+            clips = clips or op in (b"W", b"W*")
+            values = [float(v) for v in operands]
+            points += [apply(place, *pair) for pair in zip(values[::2], values[1::2], strict=False)]
+        elif op in PAINT:
+            if points and not clips and _is_bar(points, areas):
+                operands, op = [], b"n"
+            points, clips = [], False
+        elif op == b"n":
+            points, clips = [], False
+        out.append((operands, op))
+    return out
+
+
+def _is_bar(points: list[tuple[float, float]], areas: list[Box]) -> bool:
+    x0, x1 = min(x for x, _ in points), max(x for x, _ in points)
+    y0, y1 = min(y for _, y in points), max(y for _, y in points)
+    return (
+        y1 - y0 < BAR
+        and x1 - x0 > 2
+        and any(a.x0 <= x0 and x1 <= a.x1 and a.top <= y0 and y1 <= a.bottom for a in areas)
+    )
 
 
 def _runs_on(operations: list[tuple[Any, bytes]], index: int, following: int) -> bool:

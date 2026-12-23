@@ -633,6 +633,7 @@ fn figure_paper(options: &str) -> FigurePaper {
                     before: 40.0,
                     after: 40.0,
                     in_form: n == 1,
+                    in_line: false,
                 }),
             });
             labels.push(FigureLabel {

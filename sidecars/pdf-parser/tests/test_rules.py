@@ -48,7 +48,7 @@ def test_a_ligature_is_not_cut() -> None:
 
 
 def test_a_symbol_set_above_its_line_goes_back_into_it() -> None:
-    root = Line(chars("√", 148, 92, font="CMSY10"), 1, left=100, right=500)
+    root = Line(chars("√", 148, 95, font="CMSY10"), 1, left=100, right=500)
     host = prose(100, "divide by d and then go on ")
     items = take_floats(page(), [prose(88), root, host, prose(112)], BODY)
     assert len(items) == 3

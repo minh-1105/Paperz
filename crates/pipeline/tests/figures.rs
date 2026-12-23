@@ -317,3 +317,67 @@ async fn progress_counts_labels_and_without_a_figure_agent_they_are_left() {
     assert_eq!(ids(&reports), ["s1.h", "s1.b1", "s1.b2"]);
     assert_eq!(plain.text("s1.b2.l1").await, None);
 }
+
+/// The document with a table in place of its figures, whose cells are `texts`.
+fn with_table(texts: &[String]) -> Document {
+    let mut doc = document();
+    let labels = texts.iter().enumerate();
+    doc.sections[0].blocks = vec![Block::Table {
+        id: "s1.b1".into(),
+        markdown: "| Model |".into(),
+        caption: None,
+        page: None,
+        labels: labels
+            .map(|(i, text)| label(&format!("s1.b1.l{}", i + 1), text))
+            .collect(),
+    }];
+    doc
+}
+
+async fn import(f: &Fixture, doc: &Document) {
+    f.pipeline
+        .import_document(doc)
+        .await
+        .unwrap_or_else(|e| panic!("import: {e}"));
+}
+
+#[tokio::test]
+async fn cells_with_the_same_words_are_sent_once() {
+    let f = fixture(true).await;
+    let texts = ["Model", "Size", "Model"].map(str::to_owned);
+    import(&f, &with_table(&texts)).await;
+    f.mock.push_text(answer("Mô hình"));
+    f.mock.push_text(
+        r#"{"labels": [
+            {"id": "s1.b1.l1", "translation": "Mô hình"},
+            {"id": "s1.b1.l2", "translation": "Kích thước"}
+        ]}"#,
+    );
+    let reports = f.translate(TranslateOptions::default()).await;
+    let mut done = ids(&reports);
+    done.sort_unstable();
+    assert_eq!(done, ["s1.b1.l1", "s1.b1.l2", "s1.b1.l3", "s1.h"]);
+    assert_eq!(f.text("s1.b1.l1").await.as_deref(), Some("Mô hình"));
+    assert_eq!(f.text("s1.b1.l3").await.as_deref(), Some("Mô hình"));
+    let request = &f.mock.requests()[1].messages[0].content;
+    assert!(!request.contains("s1.b1.l3"), "{request}");
+}
+
+#[tokio::test]
+async fn a_large_table_is_sent_in_parts() {
+    let f = fixture(true).await;
+    let texts: Vec<String> = (1..=100).map(|i| format!("Cell number {i}")).collect();
+    import(&f, &with_table(&texts)).await;
+    f.mock.push_text(answer("Mô hình"));
+    for part in [1..=80, 81..=100] {
+        let labels: Vec<serde_json::Value> = part
+            .map(|i| serde_json::json!({"id": format!("s1.b1.l{i}"), "translation": format!("Ô số {i}")}))
+            .collect();
+        f.mock
+            .push_text(serde_json::json!({ "labels": labels }).to_string());
+    }
+    let reports = f.translate(TranslateOptions::default()).await;
+    assert_eq!(reports.len(), 101);
+    assert_eq!(f.mock.requests().len(), 3);
+    assert_eq!(f.text("s1.b1.l100").await.as_deref(), Some("Ô số 100"));
+}

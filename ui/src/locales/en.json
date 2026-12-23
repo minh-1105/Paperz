@@ -60,6 +60,11 @@
     },
     "labels": {
       "title": "Words in the figure",
+      "tableTitle": "Words in the table",
+      "table": "in the table",
+      "tableHint": "In the translated PDF, the translation takes the original's place in its cell",
+      "tableKept": "kept",
+      "tableKeptHint": "In the translated PDF, the cell keeps the original words",
       "figure": "in the figure",
       "key": "in the key",
       "kept": "kept",
@@ -337,18 +342,18 @@
     "makingLayout": "Writing the translation into the source and compiling…",
     "notLatex": "This paper has no LaTeX source, so its layout cannot be kept.",
     "refused": "The paper's source runs Lua or reads files outside its folder ({{where}}), so it cannot be used.",
-    "layoutPdfHint": "Sets the translation into the paper's own PDF pages, where the English text was; tables and formulas stay as they are, and the font shrinks where Vietnamese needs more room. What happens to words in figures is chosen below. Untranslated passages stay in English. With TeX installed it compiles right away.",
+    "layoutPdfHint": "Sets the translation into the paper's own PDF pages, where the English text was; formulas stay as they are, and the font shrinks where Vietnamese needs more room. What happens to words in figures and tables is chosen below. Untranslated passages stay in English. With TeX installed it compiles right away.",
     "makingLayoutPdf": "Taking the text off the pages and setting the translation…",
     "notPdf": "This paper was not read from a PDF.",
     "noLayout": "This PDF was imported before PaperZ kept where its text sits. Import the PDF again, then try once more.",
     "labels": {
-      "title": "Words in figures",
+      "title": "Words in figures and tables",
       "place": "Translate in the figure",
       "key_only": "Key only",
-      "keep": "Keep figures as they are",
-      "placeHint": "Translations replace the original words in the figure; those without room go into a key after the caption.",
-      "key_onlyHint": "Figures stay as they are; every translation goes into a key after the caption.",
-      "keepHint": "Figures stay as they are; only captions are translated."
+      "keep": "Keep the originals",
+      "placeHint": "Translations replace the original words in the figure; those without room go into a key after the caption. A table cell without room keeps its words.",
+      "key_onlyHint": "Figures stay as they are; every translation goes into a key after the caption. Tables are translated in their cells.",
+      "keepHint": "Figures and tables stay as they are; only captions are translated."
     }
   },
   "projects": {

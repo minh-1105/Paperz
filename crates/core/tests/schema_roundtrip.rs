@@ -64,6 +64,10 @@ fn figure_labels_parse_with_their_box() {
     assert_eq!(labels[0].bbox.as_ref().map(|b| b.page), Some(1));
     assert_eq!(labels[1].kind, LabelKind::Tikz);
     assert!(labels[1].bbox.is_none());
+    // A table's cells are labels too.
+    let cells = doc.sections[0].blocks[3].labels();
+    assert_eq!(cells.len(), 1);
+    assert_eq!(cells[0].text, "Model");
     // Other blocks have none, and a figure without labels writes no `labels` key.
     assert!(doc.sections[0].blocks[0].labels().is_empty());
     let bare: Block = serde_json::from_str(r#"{"id": "s1.b9", "type": "figure"}"#)
@@ -74,10 +78,15 @@ fn figure_labels_parse_with_their_box() {
 }
 
 #[test]
-fn schema_version_2_documents_still_load() {
-    let old = SAMPLE.replace("\"schema_version\": 3", "\"schema_version\": 2");
-    let doc: Document = serde_json::from_str(&old).unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(doc.schema_version, 2);
+fn documents_of_older_schema_versions_still_load() {
+    for version in [2, 3] {
+        let old = SAMPLE.replace(
+            "\"schema_version\": 4",
+            &format!("\"schema_version\": {version}"),
+        );
+        let doc: Document = serde_json::from_str(&old).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(doc.schema_version, version);
+    }
 }
 
 #[test]

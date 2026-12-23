@@ -2,7 +2,7 @@
 
 import re
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from statistics import median
 
 from .chars import SPACE, Box, Char, Page
@@ -11,6 +11,8 @@ from .chars import SPACE, Box, Char, Page
 CELL_GAP = 1.35
 # ...except after a full stop in a justified line, where TeX stretches the space most.
 SENTENCE_GAP = 3.0
+# Set over the letter before them (or after), in TeX's fonts.
+ACCENTS = "¯ˉ˜ˆ˙ˇ"
 
 
 @dataclass(slots=True)
@@ -80,7 +82,7 @@ def split_lines(page: Page) -> list[Line]:
     current: list[Char] = []
     base = size = 0.0
     previous: Char | None = None
-    space = False
+    space = joined = False
     for char in page.chars:
         if char is SPACE:
             space = True
@@ -90,6 +92,8 @@ def split_lines(page: Page) -> list[Line]:
             gap = char.x0 - previous.x1
             # Scripts are set over each other: the second starts left of the first's end.
             back = 2.5 if char.size < 0.85 * size or previous.size < 0.85 * size else 0.6
+            if char.text in ACCENTS:
+                back = 1.2  # Over a wide letter.
             ligature = (char.x0, char.x1, char.base) == (previous.x0, previous.x1, previous.base)
             same = ligature or (
                 abs(char.base - base) < 0.5 * reference
@@ -99,8 +103,9 @@ def split_lines(page: Page) -> list[Line]:
                 pieces.append(current)
                 current = []
                 size = 0
-            elif _is_space(gap / reference, space, char, previous):
+            elif _is_space(gap / reference, space, char, previous, joined):
                 current.append(SPACE)
+            joined = ligature
         if char.size > size:
             base, size = char.base, char.size
         current.append(char)
@@ -110,14 +115,18 @@ def split_lines(page: Page) -> list[Line]:
     return [Line(chars, page.number) for chars in pieces]
 
 
-def _is_space(gap: float, seen: bool, char: Char, previous: Char) -> bool:
-    """Whether a gap (in font sizes) separates words. `seen`: PDFium reports a space."""
+def _is_space(gap: float, seen: bool, char: Char, previous: Char, joined: bool) -> bool:
+    """Whether a gap (in font sizes) separates words. `seen`: PDFium reports a space.
+    `joined`: `previous` is the end of a ligature, whose width some fonts give too small."""
     if char.mono and previous.mono:
         return gap > 0.5  # Narrow letters such as `.` leave wide gaps.
     if abs(char.size - previous.size) > 0.15 * max(char.size, previous.size):
         return gap > 0.2  # PDFium also reports a space before scripts.
-    if previous.text in ".," and char.text.isdigit():
-        return gap > 0.2  # `4.1`
+    if (previous.text in ".," or previous.text.isdigit()) and char.text.isdigit():
+        # `4.1`, and a narrow `1` in the width of the other digits.
+        return gap > (0.2 if seen else 0.3)
+    if joined:
+        return gap > 0.2
     return gap > 0.22 or (seen and gap > 0.06)
 
 
@@ -143,6 +152,46 @@ def order_lines(page: Page, pieces: list[Line], first_column: int) -> list[Line]
     """
     if not pieces:
         return []
+    pieces, wrapped = _drop_caps(pieces)
+    ordered = _in_order(page, pieces, first_column)
+    for line in ordered:
+        if id(line.glyphs[0]) in wrapped:  # Set in beside the large letter, not indented.
+            line.left = line.box.x0
+    return ordered
+
+
+def _drop_caps(pieces: list[Line]) -> tuple[list[Line], set[int]]:
+    """Puts the large letter a text starts with back before its first word. Also the `id`s of
+    the first characters of the further lines beside it."""
+    body = median(p.size for p in pieces)
+    wrapped: set[int] = set()
+    kept = list(pieces)
+    for cap in pieces:
+        if len(cap.glyphs) != 1 or cap.size < 2 * body or not cap.text.isupper():
+            continue
+        beside = sorted(
+            (
+                p
+                for p in pieces
+                if p is not cap
+                and p.size < 0.5 * cap.size
+                and cap.box.x0 < p.box.x0 < cap.box.x1 + p.size
+                and cap.base - 0.8 * cap.size < p.base < cap.base + 0.3 * p.size
+            ),
+            key=lambda p: p.base,
+        )
+        if len(beside) < 2 or not beside[0].text[0].isalpha():
+            continue
+        first = beside[0]
+        letter = replace(cap.glyphs[0], size=first.size, base=first.base, font=first.glyphs[0].font)
+        first.chars = [letter, *first.chars]
+        first.refresh()
+        wrapped.update(id(p.glyphs[0]) for p in beside[1:])
+        kept = [p for p in kept if p is not cap]
+    return kept, wrapped
+
+
+def _in_order(page: Page, pieces: list[Line], first_column: int) -> list[Line]:
     beside = _asides(page, pieces)
     if beside:
         ids = {id(p) for p in beside}
@@ -207,13 +256,17 @@ def _gutters(page: Page, pieces: list[Line]) -> list[float]:
     return []
 
 
+def _span(piece: Line, cuts: list[float]) -> tuple[int, int]:
+    """The first and the last column `piece` is in, counted from 1."""
+    first = 1 + sum(piece.box.x0 >= cut - 2 for cut in cuts)
+    last = 1 + sum(piece.box.x1 > cut + 2 for cut in cuts)
+    return min(first, last), last
+
+
 def _side(piece: Line, cuts: list[float]) -> int:
     """The column `piece` is in, counted from 1; 0 if it is across several."""
-    edges = [float("-inf"), *cuts, float("inf")]
-    for number in range(1, len(edges)):
-        if piece.box.x0 >= edges[number - 1] - 2 and piece.box.x1 <= edges[number] + 2:
-            return number
-    return 0
+    first, last = _span(piece, cuts)
+    return first if first == last else 0
 
 
 def _in_columns(page: Page, pieces: list[Line], first_column: int) -> list[Line]:
@@ -233,37 +286,50 @@ def _in_columns(page: Page, pieces: list[Line], first_column: int) -> list[Line]
             p.right, p.column = right, first_column
         return _join_rows(pieces)
 
-    sides = {id(p): _side(p, cuts) for p in pieces}
-    _add_last_lines(pieces, sides)
-    numbers = range(1, len(cuts) + 2)
-    extents = {0: (left, right)}
-    for number in numbers:
-        inside = [p for p in wide if sides[id(p)] == number] or [
-            p for p in pieces if sides[id(p)] == number
+    spans = {id(p): _span(p, cuts) for p in pieces}
+    _add_last_lines(pieces, spans)
+    count = len(cuts) + 1
+    extents: dict[int, tuple[float, float]] = {}
+    for number in range(1, count + 1):
+        inside = [p for p in wide if spans[id(p)] == (number, number)] or [
+            p for p in pieces if spans[id(p)] == (number, number)
         ]
         if inside:
             low = left if number == 1 else min(p.box.x0 for p in inside)
-            high = right if number == numbers[-1] else max(p.box.x1 for p in inside)
+            high = right if number == count else max(p.box.x1 for p in inside)
             extents[number] = (low, high)
     for p in pieces:
-        p.left, p.right = extents[sides[id(p)]]
+        first, last = spans[id(p)]
+        p.left = extents[first][0] if first in extents else left
+        p.right = extents[last][1] if last in extents else right
     ordered: list[Line] = []
     column = first_column
-    band: list[Line] = []
 
-    def flush() -> None:
+    def add(lines: list[Line]) -> None:
         nonlocal column
-        for number in numbers:
-            lines = [p for p in band if sides[id(p)] == number]
-            for p in lines:
-                p.column = column
-            if lines:
-                ordered.extend(_join_rows(lines))
-                column += 1
+        for p in lines:
+            p.column = column
+        if lines:
+            ordered.extend(_join_rows(lines))
+            column += 1
+
+    def add_band() -> None:
+        """Column by column. What is over two of three columns interrupts only the first of
+        them: the text of the others goes on beside it."""
+        for number in range(1, count + 1):
+            inside = [p for p in band if spans[id(p)][0] == number]
+            alone = [p for p in inside if spans[id(p)][1] == number]
+            for line in _join_rows([p for p in inside if spans[id(p)][1] > number]):
+                add([p for p in alone if p.base < line.base - 0.3 * line.size])
+                alone = [p for p in alone if p.base >= line.base - 0.3 * line.size]
+                add([line])
+            add(alone)
         band.clear()
 
-    across = _join_rows([p for p in pieces if sides[id(p)] == 0])
-    rest = sorted((p for p in pieces if sides[id(p)] != 0), key=lambda p: p.base)
+    across = _join_rows([p for p in pieces if spans[id(p)] == (1, count)])
+    ids = {id(p) for p in pieces if spans[id(p)] == (1, count)}
+    rest = sorted((p for p in pieces if id(p) not in ids), key=lambda p: p.base)
+    band: list[Line] = []
     after_across = False
     for line in across:
         while rest and rest[0].base < line.base - 0.3 * line.size:
@@ -271,24 +337,25 @@ def _in_columns(page: Page, pieces: list[Line], first_column: int) -> list[Line]
         if band:
             if after_across:
                 column += 1
-            flush()
+            add_band()
         line.column = column
         ordered.append(line)
         after_across = True
     band.extend(rest)
     if after_across:
         column += 1
-    flush()
+    add_band()
     return ordered
 
 
-def _add_last_lines(pieces: list[Line], sides: dict[int, int]) -> None:
+def _add_last_lines(pieces: list[Line], spans: dict[int, tuple[int, int]]) -> None:
     """The last line of a paragraph across the columns may be too short to reach over them."""
-    across = [p for p in pieces if sides[id(p)] == 0]
+    across = [p for p in pieces if spans[id(p)][0] < spans[id(p)][1]]
     for last in across:
+        first = spans[id(last)][0]
         for p in pieces:
             if (
-                sides[id(p)] == 1
+                spans[id(p)] == (first, first)
                 and abs(p.box.x0 - last.box.x0) < 1.5
                 and abs(p.size - last.size) < 0.3
                 and p.glyphs[0].font == last.glyphs[-1].font
@@ -298,7 +365,7 @@ def _add_last_lines(pieces: list[Line], sides: dict[int, int]) -> None:
                     for o in pieces
                 )
             ):
-                sides[id(p)] = 0
+                spans[id(p)] = spans[id(last)]
 
 
 def _join_rows(pieces: list[Line]) -> list[Line]:
@@ -310,7 +377,9 @@ def _join_rows(pieces: list[Line]) -> list[Line]:
             gap = piece.box.x0 - row.box.x1
             wide = SENTENCE_GAP if _justified(row, piece, size) else CELL_GAP
             if abs(row.base - piece.base) < 0.2 * size and -0.2 * size < gap < wide * size:
-                row.chars = [*row.chars, SPACE, *piece.chars]
+                # A fraction may touch the bracket before it.
+                near = gap < 0.15 * size and (row.glyphs[-1].tex or piece.glyphs[0].tex)
+                row.chars = [*row.chars, *([] if near else [SPACE]), *piece.chars]
                 row.refresh()
                 break
         else:
