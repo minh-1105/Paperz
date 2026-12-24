@@ -120,6 +120,7 @@
     "layout": "Layout",
     "show": "Show",
     "both": "{{left}} & {{right}}",
+    "bothTooNarrow": "The window is too narrow to show both sides",
     "only": "Only {{name}}",
     "sidePanel": "Side panel",
     "swap": "Swap original / translation",

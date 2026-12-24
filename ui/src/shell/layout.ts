@@ -94,3 +94,29 @@ export function saveShell(state: ShellState, storage: Storage = localStorage): v
     // Storage full or blocked: the layout is only not remembered.
   }
 }
+
+/** How much room the app has, in CSS pixels (a zoomed interface has fewer): under 900 px one
+ *  pane at a time, under 1100 px the side panel over the panes. */
+export type Fit = "wide" | "medium" | "narrow";
+
+export function fitFor(width: number): Fit {
+  if (width < 900) return "narrow";
+  if (width < 1100) return "medium";
+  return "wide";
+}
+
+/** The layout shown: the chosen one, except that a narrow window shows one pane, the one
+ *  picked while narrow (never stored), else the translation in read mode (`translationSide`)
+ *  and the editor in write mode. */
+export function shownLayout(
+  chosen: Layout,
+  fit: Fit,
+  narrowPick: "left" | "right" | null,
+  mode: Mode,
+  translationSide: "left" | "right",
+): Layout {
+  if (fit !== "narrow") return chosen;
+  if (narrowPick) return narrowPick;
+  if (chosen !== "both") return chosen;
+  return mode === "read" ? translationSide : "left";
+}

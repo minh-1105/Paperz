@@ -16,6 +16,10 @@ interface Props {
   sync?: { toPdf: () => void; toSource: () => void };
 }
 
+/** The PDF pane never gets narrower than this when both show: room for its toolbar's
+ *  controls that never fold, and the more button. */
+const PDF_PANE_MIN = 280;
+
 /** Write mode's two panes (source, PDF) with a divider to drag or move with ← / →. */
 export function WritePanes({ layout, split, onSplit, left, right, sync }: Props) {
   const { t } = useTranslation();
@@ -29,7 +33,7 @@ export function WritePanes({ layout, split, onSplit, left, right, sync }: Props)
     <div
       className="write-panes"
       ref={box}
-      style={{ gridTemplateColumns: readerColumns(layout, split) }}
+      style={{ gridTemplateColumns: readerColumns(layout, split, 28, PDF_PANE_MIN) }}
     >
       <div className={layout === "right" ? "pane hidden" : "pane"}>{left}</div>
       {layout === "both" ? (

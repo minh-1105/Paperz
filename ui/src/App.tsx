@@ -92,6 +92,7 @@ import { ProjectFiles } from "./write/ProjectFiles";
 import { LanguageSection } from "./settings/LanguageSection";
 import { ZoomSection } from "./settings/ZoomSection";
 import { useZoomKeys } from "./shell/uiZoom";
+import { useAppWidth } from "./shell/useAppWidth";
 import { UpdateNotice } from "./update/UpdateNotice";
 import { UpdateSection } from "./update/UpdateSection";
 import { useUpdate, type UpdateApi } from "./update/useUpdate";
@@ -125,7 +126,15 @@ import {
 import { cachedLoader } from "./read/FigureView";
 import { Reader, type Side } from "./Reader";
 import { Settings } from "./settings/Settings";
-import { clampPanelWidth, clampSplit, loadShell, panelForMode, saveShell } from "./shell/layout";
+import {
+  clampPanelWidth,
+  clampSplit,
+  fitFor,
+  loadShell,
+  panelForMode,
+  saveShell,
+  shownLayout,
+} from "./shell/layout";
 import type { Layout, Mode, PanelId, ShellState } from "./shell/layout";
 import { Rail, railClick } from "./shell/Rail";
 import { SidePanel } from "./shell/SidePanel";
@@ -226,6 +235,12 @@ export function App() {
   const [imports, setImports] = useState(0);
   const [chosenSection, setChosenSection] = useState<string | null>(null);
   const [side, setSide] = useState<Side>(savedSide);
+  // A narrow window shows one pane; the one picked then is not stored, so the chosen layout
+  // comes back when the window is wide again.
+  const fit = fitFor(useAppWidth());
+  const [narrowPick, setNarrowPick] = useState<"left" | "right" | null>(null);
+  if (fit !== "narrow" && narrowPick !== null) setNarrowPick(null);
+  const layout = shownLayout(shell.layout, fit, narrowPick, shell.mode, side);
   // The one translation running (or the last one, with its result) and its section.
   const [progress, setProgress] = useState<TranslateProgress | null>(null);
   // The last run over a whole paper, and whether it was asked to stop: `progress` follows the
@@ -268,6 +283,15 @@ export function App() {
     [],
   );
   const togglePanel = useCallback(() => setShell((s) => ({ ...s, panelOpen: !s.panelOpen })), []);
+  const closePanel = useCallback(() => update({ panelOpen: false }), [update]);
+  /** The panel lying over the panes closes once something in it was picked. */
+  const picked = () => {
+    if (fit !== "wide") closePanel();
+  };
+  const chooseLayout = (next: Layout) => {
+    if (fit !== "narrow") update({ layout: next });
+    else if (next !== "both") setNarrowPick(next);
+  };
 
   // Ctrl/Cmd+B toggles the side panel; Escape closes the overwrite question, else Add paper or
   // Settings. Menus handle their own Escape first and stop it, so one press closes only the menu.
@@ -835,7 +859,10 @@ export function App() {
           <LibraryPanel
             papers={papers}
             selected={docId}
-            onSelect={openPaper}
+            onSelect={(id) => {
+              openPaper(id);
+              picked();
+            }}
             onAdd={() => {
               if (shell.mode !== "read") setMode("read");
               setAdding(true);
@@ -843,7 +870,10 @@ export function App() {
             adding={adding}
             projects={projects}
             project={reading ? null : project.projectId}
-            onProject={(id) => openProject(id)}
+            onProject={(id) => {
+              openProject(id);
+              picked();
+            }}
             onNewProject={startProject}
             onRenamePaper={(id, title) =>
               renamePaper(id, title).then(() => {
@@ -870,6 +900,7 @@ export function App() {
               chooseReadView("text");
               setChosenSection(id);
               setFocus(null);
+              picked();
             }}
           />
         );
@@ -884,12 +915,24 @@ export function App() {
             outline={fileOutline}
             onGoto={(line) => project.file && goto(project.file, line)}
             {...fileActions(projectId)}
+            onOpen={(path) => {
+              fileActions(projectId).onOpen(path);
+              picked();
+            }}
           />
         ) : (
           <p className="muted">{t("write.noProject")}</p>
         );
       case "search":
-        return <SearchPanel search={searchLibrary} onOpen={openHit} />;
+        return (
+          <SearchPanel
+            search={searchLibrary}
+            onOpen={(hit) => {
+              openHit(hit);
+              picked();
+            }}
+          />
+        );
       case "glossary":
         return (
           <GlossaryPanel
@@ -908,15 +951,16 @@ export function App() {
   };
 
   return (
-    <div className="app">
+    <div className={fit === "narrow" ? "app narrow" : "app"}>
       <TopBar
         title={title}
         mode={shell.mode}
         onMode={setMode}
         panelOpen={shell.panelOpen}
         onTogglePanel={togglePanel}
-        layout={shell.layout}
-        onLayout={(layout: Layout) => update({ layout })}
+        layout={layout}
+        onLayout={chooseLayout}
+        narrow={fit === "narrow"}
         paneNames={paneNames}
         onSwap={reading && !readingPdf ? swap : undefined}
         view={viewSwitch}
@@ -945,6 +989,8 @@ export function App() {
             }
             width={shell.panelWidth}
             onWidth={(px) => update({ panelWidth: clampPanelWidth(px) })}
+            overlay={fit !== "wide"}
+            onClose={closePanel}
           >
             {panelBody()}
           </SidePanel>
@@ -1008,7 +1054,7 @@ export function App() {
           )}
           {!reading && !screen && projectId && (
             <WritePanes
-              layout={shell.layout}
+              layout={layout}
               split={shell.split.write}
               onSplit={(pct) => update({ split: { ...shell.split, write: clampSplit(pct) } })}
               sync={synctexReady && project.file ? { toPdf, toSource: () => toSource() } : undefined}
@@ -1054,8 +1100,9 @@ export function App() {
                     syncTarget={syncTarget}
                     onPick={synctexReady ? toSource : undefined}
                     pointRef={pdfPoint}
-                    wide={shell.layout === "right"}
-                    onWide={(wide) => update({ layout: wide ? "right" : "both" })}
+                    wide={layout === "right"}
+                    onWide={(wide) => chooseLayout(wide ? "right" : "both")}
+                    narrow={fit === "narrow"}
                     note={syncNote}
                   />
                 ) : null
@@ -1139,22 +1186,22 @@ export function App() {
               running={Boolean(shownRun?.running)}
               // The Layout menu says the same, by side: `left` is whichever pane is on the left.
               view={
-                shell.layout === "both"
+                layout === "both"
                   ? "both"
-                  : (shell.layout === "left") === (side === "left")
+                  : (layout === "left") === (side === "left")
                     ? "translated"
                     : "original"
               }
               onView={(choice) =>
-                update({
-                  layout:
-                    choice === "both"
-                      ? "both"
-                      : (choice === "translated") === (side === "left")
-                        ? "left"
-                        : "right",
-                })
+                chooseLayout(
+                  choice === "both"
+                    ? "both"
+                    : (choice === "translated") === (side === "left")
+                      ? "left"
+                      : "right",
+                )
               }
+              narrow={fit === "narrow"}
               onExport={() => {
                 setNewFromPaper(true);
                 setScreen("newProject");
@@ -1170,7 +1217,7 @@ export function App() {
               focus={focus ?? undefined}
               summary={sections.find((s) => s.id === sectionId)}
               translationSide={side}
-              layout={shell.layout}
+              layout={layout}
               split={shell.split.read}
               onSplit={(pct) => update({ split: { ...shell.split, read: clampSplit(pct) } })}
               onSwap={swap}

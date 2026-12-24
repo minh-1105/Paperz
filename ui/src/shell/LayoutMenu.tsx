@@ -22,6 +22,8 @@ interface Props {
   /** Read mode only: swap original and translation. */
   onSwap?: () => void;
   onClose: () => void;
+  /** The window is too narrow for both panes. */
+  narrow?: boolean;
 }
 
 /** The Layout menu under its button in the top bar. It closes on a choice, on a press
@@ -34,6 +36,7 @@ export function LayoutMenu({
   paneNames,
   onSwap,
   onClose,
+  narrow = false,
 }: Props) {
   const { t } = useTranslation();
   const ref = useRef<HTMLDivElement>(null);
@@ -55,6 +58,8 @@ export function LayoutMenu({
       type="button"
       role="menuitemradio"
       aria-checked={layout === value}
+      disabled={narrow && value === "both"}
+      title={narrow && value === "both" ? t("shell.bothTooNarrow") : undefined}
       onClick={() => choose(value)}
     >
       <span className="chk" aria-hidden />

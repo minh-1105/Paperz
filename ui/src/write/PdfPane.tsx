@@ -77,6 +77,8 @@ interface Props {
   onWide?: (wide: boolean) => void;
   /** A short message about the last jump (nothing found there, say). */
   note?: string | null;
+  /** The window is too narrow for two PDFs: side by side shows the translation. */
+  narrow?: boolean;
 }
 
 /** Write mode's right pane: compile controls, the compiled PDF (the last good one stays after
@@ -242,8 +244,9 @@ export function PdfPane(props: Props) {
       <div className="pdf-body">
         {comparable ? (
           <PdfViews
-            view={view}
+            view={props.narrow && view === "both" ? "translated" : view}
             onView={choose}
+            narrow={props.narrow}
             translated={bytes}
             empty={empty}
             original={original}

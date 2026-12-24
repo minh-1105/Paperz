@@ -5,9 +5,11 @@ import {
   type ShellState,
   clampPanelWidth,
   clampSplit,
+  fitFor,
   loadShell,
   panelForMode,
   saveShell,
+  shownLayout,
 } from "./layout";
 
 class MemoryStorage implements Storage {
@@ -141,5 +143,26 @@ describe("saveShell", () => {
       storage.setItem("paperz.shell", JSON.stringify({ mode: "write", panel }));
       expect(loadShell(storage).panel).toBe(panel);
     }
+  });
+});
+
+describe("narrow windows", () => {
+  it("sorts the app's width into wide, medium and narrow", () => {
+    expect(fitFor(899)).toBe("narrow");
+    expect(fitFor(900)).toBe("medium");
+    expect(fitFor(1099)).toBe("medium");
+    expect(fitFor(1100)).toBe("wide");
+  });
+
+  it("shows one pane when narrow, and the chosen layout otherwise", () => {
+    expect(shownLayout("both", "wide", "left", "read", "right")).toBe("both");
+    expect(shownLayout("both", "medium", null, "read", "right")).toBe("both");
+    // Narrow: the translation in read mode, the editor in write mode, unless a side was picked.
+    expect(shownLayout("both", "narrow", null, "read", "right")).toBe("right");
+    expect(shownLayout("both", "narrow", null, "read", "left")).toBe("left");
+    expect(shownLayout("both", "narrow", null, "write", "right")).toBe("left");
+    expect(shownLayout("both", "narrow", "right", "write", "right")).toBe("right");
+    expect(shownLayout("left", "narrow", null, "read", "right")).toBe("left");
+    expect(shownLayout("left", "narrow", "right", "read", "right")).toBe("right");
   });
 });

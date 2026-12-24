@@ -181,6 +181,8 @@ button {
 }
 
 .workspace {
+  /* Holds the side panel when it lies over the panes. */
+  position: relative;
   display: flex;
   flex: 1;
   min-height: 0;
@@ -2671,4 +2673,27 @@ button.log-item:hover {
   .pdf-toolbar:has(> [data-fold="7"]) .fold-more {
     display: block;
   }
+}
+
+/* A narrower window (or a zoomed interface): the side panel lies over the panes, beside the
+   48 px rail, with an outline and a shadow instead of pushing them. */
+.side.overlay {
+  position: absolute;
+  z-index: 30;
+  top: 0;
+  bottom: 0;
+  left: 48px;
+  border-right: var(--edge);
+  box-shadow: 12px 0 32px -12px rgba(0, 0, 0, 0.25);
+}
+
+/* Narrow: the top bar keeps its icons; the names stay in tooltips and labels. */
+.app.narrow .tbtn-label,
+.app.narrow .mode-label {
+  display: none;
+}
+
+/* One language shown: the text keeps a comfortable measure, centred. */
+.sheet.single {
+  max-width: calc(75ch + 28px + 40px);
 }

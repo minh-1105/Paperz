@@ -33,6 +33,8 @@ interface Props {
   pointRef?: RefObject<(() => PagePoint | null) | null>;
   /** The pane's own controls, in the one toolbar row above the pages. */
   tools?: PdfTools;
+  /** The window is too narrow for both: that choice is off. */
+  narrow?: boolean;
 }
 
 /** The PDF of a project in a paper's own layout: the translation, the original, or both,
@@ -85,6 +87,7 @@ export function PdfViews(props: Props) {
   const choice = (value: PdfChoice, icon: IconName, label: string) => ({
     value,
     ariaLabel: label,
+    disabled: props.narrow && value === "both",
     icon: (
       <span className="seg-icon" title={label}>
         <Icon name={icon} />

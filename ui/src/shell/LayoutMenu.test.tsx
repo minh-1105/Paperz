@@ -3,8 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 import "../i18n";
 import { LayoutMenu } from "./LayoutMenu";
 
-function setup(onSwap?: () => void) {
+function setup(onSwap?: () => void, narrow = false) {
   const props = {
+    narrow,
     layout: "both" as const,
     onLayout: vi.fn(),
     panelOpen: true,
@@ -72,5 +73,14 @@ describe("LayoutMenu", () => {
     );
     expect(screen.getByRole("menuitemradio", { name: "Chỉ PDF" })).toBeTruthy();
     expect(screen.getByRole("menuitemradio", { name: "Chỉ trình soạn" })).toBeTruthy();
+  });
+
+  it("cannot show both panes when the window is narrow", () => {
+    const p = setup(undefined, true);
+    const both = screen.getByRole("menuitemradio", { name: "Bản gốc & Bản dịch" }) as HTMLButtonElement;
+    expect(both.disabled).toBe(true);
+    expect(both.title).toBe("Cửa sổ hẹp quá để hiện hai bên cùng lúc");
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "Chỉ bản gốc" }));
+    expect(p.onLayout).toHaveBeenCalledWith("left");
   });
 });

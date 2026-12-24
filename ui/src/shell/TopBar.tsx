@@ -25,6 +25,8 @@ interface Props {
   /** The mode's actions, before the Layout button. */
   actions?: ReactNode;
   windowActions: WindowActions;
+  /** The window is too narrow for both panes. */
+  narrow?: boolean;
 }
 
 /** The app's title bar (the window has none of its own): it moves the window when dragged
@@ -43,6 +45,7 @@ export function TopBar({
   tag,
   actions,
   windowActions,
+  narrow,
 }: Props) {
   const { t } = useTranslation();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -110,6 +113,7 @@ export function TopBar({
             paneNames={paneNames}
             onSwap={onSwap}
             onClose={closeMenu}
+            narrow={narrow}
           />
         )}
       </div>

@@ -298,6 +298,39 @@ describe("App", () => {
     expect(screen.queryByRole("heading", { name: "Thêm paper" })).toBeNull();
   });
 
+  it("shows one pane in a narrow window, and the chosen layout again when it widens", async () => {
+    const resize = (width: number) =>
+      act(() => {
+        Object.defineProperty(window, "innerWidth", { value: width, configurable: true, writable: true });
+        window.dispatchEvent(new Event("resize"));
+      });
+    await openPaper();
+    expect(savedShell()?.layout ?? "both").toBe("both");
+    resize(800);
+    fireEvent.click(screen.getByRole("button", { name: "Bố cục" }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /^Chỉ bản gốc/ }));
+    const cols = () => document.querySelector(".sheet")?.getAttribute("style") ?? "";
+    expect(cols()).toMatch(/--cols: 1fr \d+px 0/);
+    expect(document.querySelector(".sheet.single")).toBeTruthy();
+    resize(1300);
+    expect(cols()).not.toMatch(/--cols: 1fr \d+px 0/);
+    expect(document.querySelector(".sheet.single")).toBeNull();
+    expect(savedShell()?.layout ?? "both").toBe("both");
+  });
+
+  it("lays the side panel over the panes in a medium window, closing it after a pick", async () => {
+    Object.defineProperty(window, "innerWidth", { value: 1000, configurable: true, writable: true });
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Thư viện" }));
+    const panel = screen.getByRole("complementary", { name: "Thư viện" });
+    expect(panel.className).toContain("overlay");
+    fireEvent.click(await screen.findByText("Attention Is All You Need"));
+    expect(screen.queryByRole("complementary")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Thư viện" }));
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(screen.queryByRole("complementary")).toBeNull();
+  });
+
   it("Escape with the Layout menu open closes only the menu", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Thư viện" }));

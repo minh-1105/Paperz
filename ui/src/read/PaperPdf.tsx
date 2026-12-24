@@ -29,6 +29,8 @@ interface Props {
   status?: string;
   /** The whole paper is being translated now. */
   running?: boolean;
+  /** The window is too narrow for both PDFs. */
+  narrow?: boolean;
 }
 
 /** Read mode's PDF view: the paper's own PDF beside the translated one. */
@@ -60,6 +62,7 @@ function Pdfs({
   onOpenProject,
   status,
   running,
+  narrow,
 }: Props & { project: ProjectMeta }) {
   const { t, i18n } = useTranslation();
   const [translated] = useAsync(() => api.preview(project.id), `preview:${project.id}`);
@@ -86,6 +89,7 @@ function Pdfs({
           }
           original={original}
           onRetry={() => setAttempt((n) => n + 1)}
+          narrow={narrow}
           tools={{
             buttons: [
               {

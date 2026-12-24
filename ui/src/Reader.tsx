@@ -27,9 +27,10 @@ export type Side = "left" | "right";
 const SHEET_DIVIDER = 44;
 
 /** The sheet's grid columns: left pane, divider, right pane. A hidden pane gets no width. */
-export function readerColumns(layout: Layout, split: number, divider = 28): string {
+export function readerColumns(layout: Layout, split: number, divider = 28, minRight = 0): string {
   if (layout === "left") return `1fr ${divider}px 0`;
   if (layout === "right") return `0 ${divider}px 1fr`;
+  if (minRight > 0) return `min(${split}%, calc(100% - ${minRight + divider}px)) ${divider}px 1fr`;
   return `${split}% ${divider}px 1fr`;
 }
 
@@ -323,7 +324,7 @@ export function Reader({
   return (
     <AssetContext.Provider value={loadAsset ?? null}>
       <div
-        className={picking ? "sheet picking" : "sheet"}
+        className={["sheet", picking && "picking", layout !== "both" && "single"].filter(Boolean).join(" ")}
         style={{ "--cols": readerColumns(layout, split, SHEET_DIVIDER) } as React.CSSProperties}>
         <div className="row labels" ref={labelsRef}>
           {label("left", leftLabel)}

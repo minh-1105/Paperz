@@ -120,6 +120,7 @@
     "layout": "Bố cục",
     "show": "Hiển thị",
     "both": "{{left}} & {{right}}",
+    "bothTooNarrow": "Cửa sổ hẹp quá để hiện hai bên cùng lúc",
     "only": "Chỉ {{name}}",
     "sidePanel": "Bảng bên",
     "swap": "Đổi bên gốc / dịch",
