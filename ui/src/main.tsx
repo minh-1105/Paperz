@@ -9,6 +9,11 @@ import "./styles.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { applyUiZoom, loadUiZoom } from "./shell/uiZoom";
+
+// The interface zoom the user chose, before the first paint if the webview allows.
+const zoom = loadUiZoom();
+if (zoom !== 1) void applyUiZoom(zoom);
 
 const root = document.getElementById("root");
 if (root) {

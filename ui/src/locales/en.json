@@ -202,6 +202,8 @@
     "model": "Model",
     "language": "Language",
     "languageHint": "The language of the app. Papers are still translated into Vietnamese.",
+    "zoom": "Interface size",
+    "zoomHint": "Makes the whole app larger or smaller, useful on a laptop. Shortcuts: Ctrl + = , Ctrl + − , Ctrl + 0. PDF pages keep their own zoom.",
     "languages": { "vi": "Tiếng Việt", "en": "English" },
     "modelsHint": "Each block is translated with this model, then reviewed with the review model below. This is the model's name, not an API key; keys go in the section below.",
     "reviewModel": "Review model",

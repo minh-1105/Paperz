@@ -414,8 +414,24 @@ export function PdfPages({
 
 /** One page, drawn only while it is within a screen of the visible part: two long papers
  *  side by side would otherwise hold every page's pixels at once. */
+/** The window's pixel ratio, kept up to date: it changes with the interface zoom and when the
+ *  window moves to a screen of another scaling. */
+export function useDevicePixelRatio(): number {
+  const [ratio, setRatio] = useState(() => window.devicePixelRatio || 1);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    // A query for the ratio now: it stops matching when the ratio changes; then ask again.
+    const query = window.matchMedia(`(resolution: ${ratio}dppx)`);
+    const onChange = () => setRatio(window.devicePixelRatio || 1);
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, [ratio]);
+  return ratio;
+}
+
 function PageCanvas({ page, scale, n }: { page: PdfPage; scale: number; n: number }) {
   const { t } = useTranslation();
+  const ratio = useDevicePixelRatio();
   const canvas = useRef<HTMLCanvasElement>(null);
   const [near, setNear] = useState(typeof IntersectionObserver === "undefined");
   useEffect(() => {
@@ -438,7 +454,8 @@ function PageCanvas({ page, scale, n }: { page: PdfPage; scale: number; n: numbe
     const run = page.render(el, scale);
     run.done.catch(() => {});
     return () => run.cancel();
-  }, [page, scale, near]);
+    // `ratio`: pdf.js reads the pixel ratio when it draws; a new one needs a new drawing.
+  }, [page, scale, near, ratio]);
   return (
     <canvas
       ref={canvas}

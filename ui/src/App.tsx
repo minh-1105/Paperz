@@ -90,6 +90,8 @@ import { EditorPane } from "./write/EditorPane";
 import { outline } from "./write/outline";
 import { ProjectFiles } from "./write/ProjectFiles";
 import { LanguageSection } from "./settings/LanguageSection";
+import { ZoomSection } from "./settings/ZoomSection";
+import { useZoomKeys } from "./shell/uiZoom";
 import { UpdateNotice } from "./update/UpdateNotice";
 import { UpdateSection } from "./update/UpdateSection";
 import { useUpdate, type UpdateApi } from "./update/useUpdate";
@@ -210,6 +212,7 @@ function translateError(error: string, t: TFunction): string {
 
 export function App() {
   const { t } = useTranslation();
+  useZoomKeys();
   const [shell, setShell] = useState<ShellState>(() => loadShell());
   const [papers, reloadPapers] = useAsync(listPapers, "papers");
   const [docId, setDocId] = useState<string | null>(null);
@@ -965,6 +968,7 @@ export function App() {
               }}
             >
               <LanguageSection />
+              <ZoomSection />
               <UpdateSection updates={updates} api={UPDATE_API} />
             </Settings>
           )}
