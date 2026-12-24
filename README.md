@@ -64,15 +64,19 @@ The script is [`install.ps1`](install.ps1) in this repository; read it before ru
 - Under each figure, a list of its words shows the translation of each and where it will go. Edit one, or keep the original word.
 - Rename or delete papers and LaTeX projects you no longer need, each on its own.
 - After a re-import, translations whose source text changed are set aside for you to review, not silently reused.
+- In a translated PDF made from a paper's PDF, edit the translations in `main.tex`, where each block sits below its English original, then save them back as your own with one button. PaperZ checks every formula and citation first and never replaces a translation you changed in the app without asking. With MiKTeX or TeX Live, clicking a block in the PDF opens its line in `main.tex`.
+- Three themes in Settings: black and white (the default), ivory paper and night. PDF pages stay white, as printed.
 
 **Publish**
 - A translated PDF in the paper's original layout: written into the paper's own LaTeX source when there is one, or laid over the original PDF pages when there is only a PDF.
+- One step from a partly translated paper to its translated PDF: tick **Translate the missing blocks first**, and PaperZ translates what is still in English, showing each block as it arrives, then makes the PDF.
 - Figures in the translated PDF, one choice per paper:
   - **Translate in the figure**: each translation takes the place of the original word, at a size that fits. One that does not fit goes into a short key after the caption.
   - **Key only**: figures stay as they are, and all translations go into the key.
   - **Keep figures as they are**: only captions are translated.
 - The translated PDF and the original side by side while you read, scrolling together page by page. Each side zooms on its own: its − and + buttons, or Ctrl and the mouse wheel over it; drag with the left button to move the pages.
 - A built-in LaTeX workspace: file tree, editor, compile, PDF preview and an error list that jumps to the line.
+- Save a paper as an XLIFF 2.1 file to translate or review it in another translation tool, then read the file back. Formulas and citations travel as tags that cannot be deleted; for a PDF paper the file also carries where each block sits on its page.
 
 ## Using the glossary and the notes
 
