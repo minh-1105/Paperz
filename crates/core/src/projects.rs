@@ -392,14 +392,23 @@ impl Projects {
                 io::copy(&mut fs::File::open(path)?, &mut zip)?;
                 Ok(())
             };
+            // Names compared without case: Windows would merge two that differ only so.
+            let mut taken = std::collections::HashSet::new();
             for entry in self.tree(id)? {
                 if entry.kind == EntryKind::File && !is_build_leftover(&entry.path) {
                     add(&entry.path, &dir.join(&entry.path))?;
+                    taken.insert(entry.path.to_lowercase());
                 }
             }
             let preview = dir.join(PREVIEW_FILE);
             if preview.is_file() {
-                add(&format!("{folder}.pdf"), &preview)?;
+                let mut name = format!("{folder}.pdf");
+                let mut n = 2;
+                while taken.contains(&name.to_lowercase()) {
+                    name = format!("{folder} ({n}).pdf");
+                    n += 1;
+                }
+                add(&name, &preview)?;
             }
             let mut out = zip.finish().map_err(zip_error)?;
             out.flush()?;
@@ -695,8 +704,12 @@ fn is_build_leftover(path: &str) -> bool {
     ENDS.iter().any(|end| lower.ends_with(end))
 }
 
+/// Characters kept of a project's name for the top folder of its zip.
+const ZIP_FOLDER_MAX: usize = 60;
+
 /// The top folder of a zip export: the project's name with the characters Windows forbids
-/// in a file name as `_`, without spaces or dots at its ends; `project` when nothing is left.
+/// in a file name as `_`, at most [`ZIP_FOLDER_MAX`] characters, without spaces or dots at
+/// its ends; `project` when nothing is left.
 fn zip_folder_name(name: &str) -> String {
     let safe: String = name
         .chars()
@@ -708,7 +721,15 @@ fn zip_folder_name(name: &str) -> String {
             }
         })
         .collect();
-    let trimmed = safe.trim_matches(|c: char| c == ' ' || c == '.');
+    let end = |c: char| c == ' ' || c == '.';
+    // Short enough that the folder and the PDF named after it stay well inside Windows'
+    // 260-character path limit once extracted.
+    let short: String = safe
+        .trim_matches(end)
+        .chars()
+        .take(ZIP_FOLDER_MAX)
+        .collect();
+    let trimmed = short.trim_end_matches(end);
     if trimmed.is_empty() {
         "project".to_owned()
     } else {

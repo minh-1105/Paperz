@@ -513,3 +513,38 @@ fn export_zip_replaces_existing_dest() {
     assert!(zip_names(&dest).contains(&"Paper/main.tex".to_owned()));
     assert!(!dir.path().join("out.zip.part").exists());
 }
+
+#[test]
+fn export_zip_numbers_the_pdf_around_a_source_of_its_name() {
+    let (dir, projects, id) = zip_setup("Paper");
+    ok(std::fs::write(
+        projects.dir(&id).join("Paper.pdf"),
+        b"a figure",
+    ));
+    let dest = dir.path().join("out.zip");
+    ok(projects.export_zip(&id, &dest));
+    assert_eq!(zip_read(&dest, "Paper/Paper.pdf"), b"a figure");
+    assert_eq!(
+        zip_read(&dest, "Paper/Paper (2).pdf"),
+        b"%PDF-1.7 translated"
+    );
+}
+
+#[test]
+fn export_zip_keeps_the_folder_name_short() {
+    let long = "Attention Is All You Need: a very long paper title that goes on and on and on";
+    let (dir, projects, id) = zip_setup(long);
+    let dest = dir.path().join("out.zip");
+    ok(projects.export_zip(&id, &dest));
+    let names = zip_names(&dest);
+    let folder = names[0].split('/').next().unwrap_or_default().to_owned();
+    assert!(folder.chars().count() <= 60, "{folder:?}");
+    assert!(
+        !folder.ends_with(' ') && !folder.ends_with('.'),
+        "{folder:?}"
+    );
+    assert!(
+        names.contains(&format!("{folder}/{folder}.pdf")),
+        "{names:?}"
+    );
+}
