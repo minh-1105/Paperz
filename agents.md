@@ -154,7 +154,7 @@ uv run pdf-parser                      # run the stdio MCP server
 ### TypeScript (UI)
 - Strict mode on. No `any` without a clear reason.
 - Types for data coming from Rust are generated from the JSON Schema, not hand-written: add the type to `Api` in `xtask/src/main.rs`, run `gen-schema`, then `pnpm gen-types`.
-- Black and white only; show status by shape (outline, marks), never by colour (`docs/superpowers/specs/2026-12-15-ui-design.md`).
+- Three themes, black and white by default (`docs/superpowers/specs/2026-12-24-themes-design.md`). Colours come only from the tokens in `styles.css`, never literals in components. Show status by shape (outline, marks), never by colour alone.
 - `src/components/ui/` holds affectUI items as published (MIT): theme them through the `--aui-*` tokens in `styles.css`, do not restyle or edit them.
 - Every user-visible string goes through i18n (`vi`, `en`). Do not hard-code Vietnamese or English text in components.
 

@@ -231,6 +231,13 @@
     "languageHint": "Ngôn ngữ của ứng dụng. Bài báo vẫn được dịch sang tiếng Việt.",
     "zoom": "Cỡ giao diện",
     "zoomHint": "Phóng to hoặc thu nhỏ cả ứng dụng, hữu ích trên laptop. Phím tắt: Ctrl + = , Ctrl + − , Ctrl + 0. Trang PDF vẫn có mức phóng riêng.",
+    "theme": "Màu giao diện",
+    "themeHint": "Đổi màu của ứng dụng. Trang PDF vẫn giữ màu trắng như bản in.",
+    "themes": {
+      "mono": "Đen trắng",
+      "ivory": "Giấy ngà",
+      "night": "Đêm"
+    },
     "languages": { "vi": "Tiếng Việt", "en": "English" },
     "modelsHint": "Mỗi đoạn được dịch bằng model này, rồi được rà soát bằng model rà soát bên dưới. Đây là tên model, không phải API key; key nhập ở mục dưới.",
     "reviewModel": "Model rà soát",

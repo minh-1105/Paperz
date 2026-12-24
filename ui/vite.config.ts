@@ -7,5 +7,6 @@ export default defineConfig({
   clearScreen: false,
   server: { port: 5173, strictPort: true },
   build: { target: "es2022" },
-  test: { environment: "jsdom", setupFiles: ["src/testSetup.ts"] },
+  // styles.css is read as text by the theme contrast test (src/themes.test.ts).
+  test: { environment: "jsdom", setupFiles: ["src/testSetup.ts"], css: { include: [/styles\.css/] } },
 });

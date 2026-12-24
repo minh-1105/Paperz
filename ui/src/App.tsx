@@ -96,6 +96,7 @@ import { EditorPane } from "./write/EditorPane";
 import { outline } from "./write/outline";
 import { ProjectFiles } from "./write/ProjectFiles";
 import { LanguageSection } from "./settings/LanguageSection";
+import { ThemeSection } from "./settings/ThemeSection";
 import { ZoomSection } from "./settings/ZoomSection";
 import { useZoomKeys } from "./shell/uiZoom";
 import { useAppWidth } from "./shell/useAppWidth";
@@ -1052,6 +1053,7 @@ export function App() {
               }}
             >
               <LanguageSection />
+              <ThemeSection />
               <ZoomSection />
               <UpdateSection updates={updates} api={UPDATE_API} />
             </Settings>

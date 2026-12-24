@@ -1,8 +1,10 @@
-/* Black and white only (docs/superpowers/specs/2026-12-15-ui-design.md). Status is shown by
-   shape (outline style, marks), never by colour.
+/* Three themes (docs/superpowers/specs/2026-12-24-themes-design.md): black and white, the
+   default, in :root; ivory paper and night after it, as [data-theme] on <html>. Every colour
+   of this file is one of these tokens. Status is shown by shape (outline style, marks), never
+   by colour alone, in every theme. PDF pages and figure images stay white.
 
    Ink is spent on the paper, on status and on one main action per screen. The chrome around
-   them (bars, panels) sits on a light grey ground with hairlines and stays quiet. */
+   them (bars, panels) sits on a quieter ground with hairlines. */
 :root {
   --ink: #111;
   --paper: #fff;
@@ -12,10 +14,33 @@
   --wash: rgba(0, 0, 0, 0.05);
   --wash-strong: rgba(0, 0, 0, 0.1);
   /* Lines, lightest first: structure, buttons, fields (at least 3:1), status. */
-  --hair: 1px solid #e2e2e2;
-  --edge: 1px solid #cfcfcf;
-  --field: 1px solid #8a8a8a;
+  --line-hair: #e2e2e2;
+  --line-edge: #cfcfcf;
+  --line-field: #8a8a8a;
+  --hair: 1px solid var(--line-hair);
+  --edge: 1px solid var(--line-edge);
+  --field: 1px solid var(--line-field);
   --rule: 1px solid var(--ink);
+  /* The main action of a screen, and progress. */
+  --accent: var(--ink);
+  --on-accent: var(--paper);
+  --accent-hover: #333;
+  --split-line: rgba(255, 255, 255, 0.35);
+  --hover: #f0f0f0;
+  --row-hover: #f8f8f8;
+  --disabled-bg: rgba(0, 0, 0, 0.05);
+  --disabled-ink: #767676;
+  --placeholder: #757575;
+  --empty-mark: #8a8a8a;
+  --scrollbar: #bdbdbd;
+  --shadow-menu: 0 12px 32px -8px rgba(0, 0, 0, 0.22);
+  --shadow-side: 12px 0 32px -12px rgba(0, 0, 0, 0.25);
+  /* PDF pages and figure images: white in every theme, as printed. */
+  --page: #fff;
+  --editor-line: #f6f6f6;
+  --editor-selection: #d9d9d9;
+  --editor-math: #ededed;
+  --editor-comment: #666;
   --radius: 6px;
   --radius-lg: 10px;
   --sans: "Inter", system-ui, sans-serif;
@@ -24,12 +49,12 @@
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   color: var(--ink);
   background: var(--paper);
-  accent-color: var(--ink);
+  accent-color: var(--accent);
   font-family: var(--sans);
   font-size: 13px;
   line-height: 1.45;
   scrollbar-width: thin;
-  scrollbar-color: #bdbdbd transparent;
+  scrollbar-color: var(--scrollbar) transparent;
 
   /* affectUI design tokens (src/components/ui). */
   --aui-font: var(--sans);
@@ -39,12 +64,72 @@
   --aui-ink: var(--ink);
   --aui-muted: var(--muted);
   --aui-surface: var(--paper);
-  --aui-subtle: rgba(0, 0, 0, 0.07);
-  --aui-border: #e2e2e2;
-  --aui-primary: var(--ink);
-  --aui-on-primary: var(--paper);
+  --aui-subtle: var(--wash-strong);
+  --aui-border: var(--line-hair);
+  --aui-primary: var(--accent);
+  --aui-on-primary: var(--on-accent);
   --aui-focus: var(--ink);
   --aui-ease: var(--ease);
+}
+
+/* Ivory paper: warm paper and brown ink, for reading a translation for a long time. */
+:root[data-theme="ivory"] {
+  --ink: #3a2e22;
+  --paper: #f5eedf;
+  --chrome: #ebe2cf;
+  --muted: #6b5c48;
+  --wash: rgba(58, 46, 34, 0.06);
+  --wash-strong: rgba(58, 46, 34, 0.12);
+  --line-hair: #d9cbb2;
+  --line-edge: #c9b89a;
+  --line-field: #8f7b5f;
+  --accent: #8a5a2b;
+  --on-accent: #fffaf0;
+  --accent-hover: #6f4620;
+  --hover: #e6dcc6;
+  --row-hover: #efe6d4;
+  --disabled-bg: rgba(58, 46, 34, 0.07);
+  --disabled-ink: #6f604c;
+  --placeholder: #6f604c;
+  --empty-mark: #8f7b5f;
+  --scrollbar: #c2b190;
+  --shadow-menu: 0 12px 32px -8px rgba(58, 46, 34, 0.25);
+  --shadow-side: 12px 0 32px -12px rgba(58, 46, 34, 0.28);
+  --editor-line: #efe6d4;
+  --editor-selection: #dccdb0;
+  --editor-math: #e8ddc7;
+  --editor-comment: #6b5c48;
+}
+
+/* Night, after the Nord palette (MIT, Arctic Ice Studio): for working in the evening. */
+:root[data-theme="night"] {
+  color-scheme: dark;
+  --ink: #e5e9f0;
+  --paper: #2e3440;
+  --chrome: #272c36;
+  --muted: #a3acbb;
+  --wash: rgba(229, 233, 240, 0.06);
+  --wash-strong: rgba(229, 233, 240, 0.12);
+  --line-hair: #3b4252;
+  --line-edge: #4c566a;
+  --line-field: #7b88a1;
+  --accent: #88c0d0;
+  --on-accent: #1d222b;
+  --accent-hover: #9fd0dd;
+  --split-line: rgba(29, 34, 43, 0.35);
+  --hover: #3b4252;
+  --row-hover: #343b48;
+  --disabled-bg: rgba(229, 233, 240, 0.06);
+  --disabled-ink: #959eae;
+  --placeholder: #959eae;
+  --empty-mark: #7b88a1;
+  --scrollbar: #4c566a;
+  --shadow-menu: 0 12px 32px -8px rgba(0, 0, 0, 0.5);
+  --shadow-side: 12px 0 32px -12px rgba(0, 0, 0, 0.55);
+  --editor-line: #353c4a;
+  --editor-selection: #434c5e;
+  --editor-math: #3b4252;
+  --editor-comment: #a3acbb;
 }
 
 @media (prefers-contrast: more) {
@@ -52,9 +137,9 @@
     --ink: #000;
     --chrome: #fff;
     --muted: #333;
-    --hair: 1px solid #767676;
-    --edge: 1px solid #000;
-    --field: 1px solid #000;
+    --line-hair: #767676;
+    --line-edge: #000;
+    --line-field: #000;
   }
 }
 
@@ -347,7 +432,7 @@ button {
 }
 
 .pmark.empty {
-  border-color: #8a8a8a;
+  border-color: var(--empty-mark);
 }
 
 .pmark.full {
@@ -396,7 +481,7 @@ button {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: var(--ink);
+  background: var(--accent);
   transition: width 0.3s var(--ease);
 }
 
@@ -462,7 +547,7 @@ button {
 }
 
 .btn:hover {
-  background: #f0f0f0;
+  background: var(--hover);
 }
 
 /* Reader: one grid row per block, original and translation side by side. */
@@ -528,7 +613,7 @@ button {
 }
 
 .mid .swap:hover {
-  background: #f0f0f0;
+  background: var(--hover);
 }
 
 .cell.hidden {
@@ -571,11 +656,11 @@ button {
 }
 
 .row:hover .cell {
-  background: #f8f8f8;
+  background: var(--row-hover);
 }
 
 .row.on .cell {
-  background: #f8f8f8;
+  background: var(--row-hover);
   border-color: var(--ink);
 }
 
@@ -633,7 +718,7 @@ button {
   max-width: 100%;
   height: auto;
   margin: 0 auto 6px;
-  background: #fff;
+  background: var(--page);
 }
 
 .figure-pdf {
@@ -809,20 +894,20 @@ button {
 }
 
 .btn.solid {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--paper);
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
   font-weight: 600;
 }
 
 .btn.solid:hover {
-  background: #333;
+  background: var(--accent-hover);
 }
 
 .btn:disabled {
   border-color: transparent;
-  background: rgba(0, 0, 0, 0.05);
-  color: #767676;
+  background: var(--disabled-bg);
+  color: var(--disabled-ink);
   cursor: default;
   pointer-events: none;
 }
@@ -879,7 +964,7 @@ button {
 }
 
 ::placeholder {
-  color: #757575;
+  color: var(--placeholder);
   opacity: 1;
 }
 
@@ -1029,7 +1114,7 @@ select.input {
 
 .tbtn:hover,
 .tbtn[aria-expanded="true"] {
-  background: #f0f0f0;
+  background: var(--hover);
 }
 
 .menu-wrap {
@@ -1046,7 +1131,7 @@ select.input {
   border: var(--edge);
   border-radius: var(--radius-lg);
   padding: 6px;
-  box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.22);
+  box-shadow: var(--shadow-menu);
   animation: menu-in 0.14s var(--ease);
 }
 
@@ -1218,20 +1303,20 @@ select.input {
 }
 
 .tbtn.solid {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--paper);
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
   font-weight: 600;
 }
 
 .tbtn.solid:hover {
-  background: #333;
+  background: var(--accent-hover);
 }
 
 .tbtn:disabled {
   border-color: transparent;
-  background: rgba(0, 0, 0, 0.05);
-  color: #767676;
+  background: var(--disabled-bg);
+  color: var(--disabled-ink);
   cursor: default;
 }
 
@@ -1247,7 +1332,7 @@ select.input {
 .row.labels .progress span {
   display: block;
   height: 100%;
-  background: var(--ink);
+  background: var(--accent);
   transition: width 0.2s ease-out;
 }
 
@@ -1291,7 +1376,7 @@ select.input {
 .split-btn > .tbtn.more {
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
-  border-left: 1px solid rgba(255, 255, 255, 0.35);
+  border-left: 1px solid var(--split-line);
   padding: 0 7px;
 }
 
@@ -1566,7 +1651,7 @@ select.input {
 }
 
 .mini:hover {
-  background: #f0f0f0;
+  background: var(--hover);
 }
 
 /* Picking a block for a set-aside translation: rows read as targets. */
@@ -1624,20 +1709,20 @@ select.input {
 }
 
 .mini.solid {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--paper);
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
   font-weight: 600;
 }
 
 .mini.solid:hover {
-  background: #333;
+  background: var(--accent-hover);
 }
 
 .mini:disabled {
   border-color: transparent;
-  background: rgba(0, 0, 0, 0.05);
-  color: #767676;
+  background: var(--disabled-bg);
+  color: var(--disabled-ink);
   cursor: default;
 }
 
@@ -1924,14 +2009,19 @@ select.input {
   border-right: var(--hair);
 }
 
+/* CodeMirror draws its cursor black: the theme's ink instead, so Night shows it. */
+.latex-editor .cm-cursor {
+  border-left-color: var(--ink);
+}
+
 .latex-editor .cm-activeLine,
 .latex-editor .cm-activeLineGutter {
-  background: #f6f6f6;
+  background: var(--editor-line);
 }
 
 .latex-editor .cm-selectionBackground,
 .latex-editor .cm-focused .cm-selectionBackground {
-  background: #d9d9d9 !important;
+  background: var(--editor-selection) !important;
 }
 
 .latex-editor .cm-matchingBracket {
@@ -1951,7 +2041,7 @@ select.input {
 
 /* Math on a light grey ground. */
 .cm-math {
-  background: #ededed;
+  background: var(--editor-math);
 }
 
 /* Files panel. */
@@ -2229,7 +2319,7 @@ select.input {
 
 .pdf-page {
   flex: none;
-  background: var(--paper);
+  background: var(--page);
   border: var(--hair);
 }
 
@@ -2402,7 +2492,7 @@ button.log-item:hover {
 }
 
 .sync-arrows .swap:hover {
-  background: #f0f0f0;
+  background: var(--hover);
 }
 
 .pdf-page-wrap {
@@ -2711,7 +2801,7 @@ button.log-item:hover {
   bottom: 0;
   left: 48px;
   border-right: var(--edge);
-  box-shadow: 12px 0 32px -12px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--shadow-side);
 }
 
 /* Narrow: the top bar keeps its icons; the names stay in tooltips and labels. */

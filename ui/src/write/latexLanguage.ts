@@ -1,4 +1,4 @@
-/** LaTeX in CodeMirror, in black and white (spec §5.4): commands bold, environment names
+/** LaTeX in CodeMirror, in the theme's ink (spec §5.4): commands bold, environment names
  *  underlined, comments grey italic, math on a light grey ground; `\begin…\end` folds. */
 import { RangeSetBuilder, type EditorState, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
@@ -12,7 +12,7 @@ const style = HighlightStyle.define([
   { tag: tags.tagName, fontWeight: "700" },
   { tag: tags.keyword, fontWeight: "700" },
   { tag: tags.atom, textDecoration: "underline" },
-  { tag: tags.comment, color: "#666", fontStyle: "italic" },
+  { tag: tags.comment, color: "var(--editor-comment)", fontStyle: "italic" },
   { tag: tags.invalid, textDecoration: "underline wavy" },
 ]);
 

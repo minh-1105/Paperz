@@ -9,7 +9,11 @@ import "./styles.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { applyTheme, loadTheme } from "./shell/theme";
 import { applyUiZoom, loadUiZoom } from "./shell/uiZoom";
+
+// The chosen theme, before the first paint.
+applyTheme(loadTheme());
 
 // The interface zoom the user chose, before the first paint if the webview allows.
 const zoom = loadUiZoom();
