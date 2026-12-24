@@ -20,11 +20,13 @@ export function saveLogShown(on: boolean, storage: Storage = localStorage): void
   }
 }
 
+/** A run that did not succeed, or gave errors: the log may be the only place saying why. */
 const hasErrors = (result: ProjectCompile | null) =>
-  result !== null && result.messages.some((m) => m.severity === "error");
+  result !== null &&
+  (result.status !== "success" || result.messages.some((m) => m.severity === "error"));
 
 /** The log's state for the last compile `result`: as the user last chose, except that a
- *  result with errors opens it (without changing that choice). */
+ *  failed run, or one with errors, opens it (without changing that choice). */
 export function useLogShown(result: ProjectCompile | null): { shown: boolean; toggle: () => void } {
   const [shown, setShown] = useState(() => hasErrors(result) || loadLogShown());
   const [seen, setSeen] = useState(result);

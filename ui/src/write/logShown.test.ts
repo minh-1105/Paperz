@@ -50,6 +50,18 @@ describe("the compile log's shown state", () => {
     expect(log.current.shown).toBe(true);
   });
 
+  it("opens for a failed or timed-out run that gave no error message", () => {
+    saveLogShown(false);
+    const { result: log, rerender } = renderHook(({ r }) => useLogShown(r), {
+      initialProps: { r: null as ProjectCompile | null },
+    });
+    rerender({ r: { ...result(0), status: "failed" } });
+    expect(log.current.shown).toBe(true);
+    rerender({ r: { ...result(0), status: "timed_out" } });
+    expect(log.current.shown).toBe(true);
+    expect(localStorage.getItem(LOG_KEY)).toBe("0");
+  });
+
   it("remembers showing it again", () => {
     saveLogShown(false);
     const { result: log, rerender } = renderHook(({ r }) => useLogShown(r), {
