@@ -219,6 +219,10 @@ function translateError(error: string, t: TFunction): string {
   return settingsMessage(error, t) ?? t("translate.stopped", { message: error });
 }
 
+/** A little past the usual double-click interval, so a double-click in the panel lying over
+ * the panes reaches it before the first click closes it. */
+const PICK_CLOSE_MS = 350;
+
 export function App() {
   const { t } = useTranslation();
   useZoomKeys();
@@ -284,9 +288,18 @@ export function App() {
   );
   const togglePanel = useCallback(() => setShell((s) => ({ ...s, panelOpen: !s.panelOpen })), []);
   const closePanel = useCallback(() => update({ panelOpen: false }), [update]);
-  /** The panel lying over the panes closes once something in it was picked. */
+  /** The panel lying over the panes closes once something in it was picked: after the
+   * double-click interval, and not when that second click opened a field in it (a rename). */
+  const pickTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(pickTimer.current), []);
   const picked = () => {
-    if (fit !== "wide") closePanel();
+    if (fit === "wide") return;
+    window.clearTimeout(pickTimer.current);
+    pickTimer.current = window.setTimeout(() => {
+      const field = document.activeElement;
+      if (field instanceof HTMLInputElement && field.closest(".side.overlay")) return;
+      closePanel();
+    }, PICK_CLOSE_MS);
   };
   const chooseLayout = (next: Layout) => {
     if (fit !== "narrow") update({ layout: next });

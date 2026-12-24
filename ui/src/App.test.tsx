@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "./i18n";
 import {
@@ -325,10 +325,23 @@ describe("App", () => {
     const panel = screen.getByRole("complementary", { name: "Thư viện" });
     expect(panel.className).toContain("overlay");
     fireEvent.click(await screen.findByText("Attention Is All You Need"));
-    expect(screen.queryByRole("complementary")).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("complementary")).toBeNull());
     fireEvent.click(screen.getByRole("button", { name: "Thư viện" }));
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(screen.queryByRole("complementary")).toBeNull();
+  });
+
+  it("keeps the medium overlay open when a double-click on a row starts a rename", async () => {
+    Object.defineProperty(window, "innerWidth", { value: 1000, configurable: true, writable: true });
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Thư viện" }));
+    const row = await screen.findByText("Attention Is All You Need");
+    fireEvent.click(row);
+    fireEvent.click(row);
+    fireEvent.doubleClick(row);
+    await act(() => new Promise((done) => setTimeout(done, 400)));
+    const panel = screen.getByRole("complementary", { name: "Thư viện" });
+    expect(within(panel).getByRole("textbox")).toBeTruthy();
   });
 
   it("Escape with the Layout menu open closes only the menu", () => {
