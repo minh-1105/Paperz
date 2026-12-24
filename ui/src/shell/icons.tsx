@@ -1,5 +1,7 @@
 /** Line icons for the shell: 24-unit grid, 1.5 stroke, drawn in the current text colour.
- *  Shapes from the approved prototype's icon sprite. */
+ *  Shapes from the approved prototype's icon sprite, and from Iconoir (regular set, MIT,
+ *  © 2021 Luca Burgio, https://github.com/iconoir-icons/iconoir; licence in ICONOIR-LICENSE
+ *  beside this file), each marked with its Iconoir name. */
 
 export type IconName =
   | "panel"
@@ -30,7 +32,23 @@ export type IconName =
   | "download"
   | "back"
   | "toRight"
-  | "toLeft";
+  | "toLeft"
+  | "original"
+  | "translated"
+  | "sideBySide"
+  | "link"
+  | "hideSource"
+  | "showSource"
+  | "exportAgain"
+  | "openProject"
+  | "log"
+  | "auto"
+  | "fitWidth"
+  | "zip"
+  | "statusOk"
+  | "statusFailed"
+  | "statusTimedOut"
+  | "statusInfo";
 
 const PATHS: Record<IconName, React.ReactNode> = {
   search: (
@@ -46,7 +64,15 @@ const PATHS: Record<IconName, React.ReactNode> = {
       <path d="m9 11 2-5 2 5M9.7 9.4h2.6" />
     </>
   ),
-  more: <path strokeWidth={2.5} d="M5 12h.01M12 12h.01M19 12h.01" />,
+  // Iconoir: more-horiz, with dots of radius 1.25 instead of 0.5: at 14 px its own dots
+  // are about 1.5 px wide and the button looked empty.
+  more: (
+    <>
+      <path fill="currentColor" d="M20 13.25a1.25 1.25 0 1 0 0-2.5 1.25 1.25 0 0 0 0 2.5Z" />
+      <path fill="currentColor" d="M12 13.25a1.25 1.25 0 1 0 0-2.5 1.25 1.25 0 0 0 0 2.5Z" />
+      <path fill="currentColor" d="M4 13.25a1.25 1.25 0 1 0 0-2.5 1.25 1.25 0 0 0 0 2.5Z" />
+    </>
+  ),
   check: <path d="m5 12 5 5 9-10" />,
   tex: (
     <>
@@ -133,6 +159,102 @@ const PATHS: Record<IconName, React.ReactNode> = {
       <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
       <circle cx="15" cy="7" r="2" />
       <circle cx="9" cy="17" r="2" />
+    </>
+  ),
+  // Iconoir: page
+  original: (
+    <>
+      <path d="M4 21.4V2.6c0-.33.27-.6.6-.6h11.65c.16 0 .31.06.42.18l3.15 3.14c.11.12.18.27.18.43V21.4c0 .33-.27.6-.6.6H4.6a.6.6 0 0 1-.6-.6Z" />
+      <path d="M8 10h8M8 18h8M8 14h4M16 2v3.4c0 .33.27.6.6.6H20" />
+    </>
+  ),
+  // Iconoir: translate
+  translated: (
+    <>
+      <path d="M2 5h7m7 0h-2.5M9 5h4.5M9 5V3m4.5 2c-.82 2.74-2.54 5.32-4.5 7.59M4 17.5c1.59-1.36 3.38-3.03 5-4.91m0 0C8 11.5 6.4 9.3 6 8.5m3 4.09 3 2.91" />
+      <path d="m13.5 21 1.14-3m6.86 3-1.14-3m-5.72 0 2.86-7.5 2.86 7.5m-5.72 0h5.72" />
+    </>
+  ),
+  // Iconoir: view-columns-2
+  sideBySide: (
+    <path d="M12 3h8.4c.33 0 .6.27.6.6v16.8a.6.6 0 0 1-.6.6H12m0-18H3.6a.6.6 0 0 0-.6.6v16.8c0 .33.27.6.6.6H12m0-18v18" />
+  ),
+  // Iconoir: link
+  link: (
+    <>
+      <path d="M14 12c0-2.49-2.32-5-5.14-5H7.14C4.3 7 2 9.24 2 12c0 2.38 1.71 4.37 4 4.87.37.08.75.13 1.14.13" />
+      <path d="M10 12c0 2.49 2.32 5 5.14 5h1.72C19.7 17 22 14.76 22 12c0-2.38-1.71-4.37-4-4.88A5.3 5.3 0 0 0 16.86 7" />
+    </>
+  ),
+  // Iconoir: sidebar-collapse
+  hideSource: (
+    <>
+      <path d="M19 21H5a2 2 0 0 1-2-2V5c0-1.1.9-2 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2Z" />
+      <path d="M7.25 10 5.5 12l1.75 2M9.5 21V3" />
+    </>
+  ),
+  // Iconoir: sidebar-expand
+  showSource: (
+    <>
+      <path d="M19 21H5a2 2 0 0 1-2-2V5c0-1.1.9-2 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2Z" />
+      <path d="M9.5 21V3M5.5 10l1.75 2-1.75 2" />
+    </>
+  ),
+  // Iconoir: refresh-double
+  exportAgain: (
+    <>
+      <path d="M21.17 8A10 10 0 0 0 2.05 11" />
+      <path d="M17 8h4.4c.33 0 .6-.27.6-.6V3" />
+      <path d="M2.88 16A10 10 0 0 0 22 13" />
+      <path d="M7.05 16h-4.4a.6.6 0 0 0-.6.6V21" />
+    </>
+  ),
+  // Iconoir: open-new-window
+  openProject: (
+    <>
+      <path d="M21 3h-6m6 0-9 9m9-9v6" />
+      <path d="M21 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5c0-1.1.9-2 2-2h6" />
+    </>
+  ),
+  // Iconoir: terminal
+  log: <path d="M13 17h7M5 7l5 5-5 5" />,
+  // Iconoir: flash
+  auto: <path d="M13 10V3L5 14h6v7l8-11h-6Z" />,
+  // Iconoir: arrow-separate
+  fitWidth: <path d="m8 7-5 5 5 5M16 7l5 5-5 5" />,
+  // Iconoir: archive
+  zip: (
+    <>
+      <path d="M7 6h10M7 9h10M9 17h6" />
+      <path d="M3 12h-.4a.6.6 0 0 0-.6.6v8.8c0 .33.27.6.6.6h18.8c.33 0 .6-.27.6-.6v-8.8a.6.6 0 0 0-.6-.6H21M3 12V2.6c0-.33.27-.6.6-.6h16.8c.33 0 .6.27.6.6V12M3 12h18" />
+    </>
+  ),
+  // Iconoir: check-circle
+  statusOk: (
+    <>
+      <path d="m7 12.5 3 3 7-7" />
+      <circle cx="12" cy="12" r="10" />
+    </>
+  ),
+  // Iconoir: xmark-circle
+  statusFailed: (
+    <>
+      <path d="M9.17 14.83 12 12m2.83-2.83L12 12m0 0L9.17 9.17M12 12l2.83 2.83" />
+      <circle cx="12" cy="12" r="10" />
+    </>
+  ),
+  // Iconoir: clock
+  statusTimedOut: (
+    <>
+      <path d="M12 6v6h6" />
+      <circle cx="12" cy="12" r="10" />
+    </>
+  ),
+  // Iconoir: info-circle
+  statusInfo: (
+    <>
+      <path d="M12 11.5v5M12 7.51l.01-.01" />
+      <circle cx="12" cy="12" r="10" />
     </>
   ),
 };
