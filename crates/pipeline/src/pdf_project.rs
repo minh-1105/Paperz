@@ -3,7 +3,8 @@
 //! paper keeps the original pages, figures, tables and formulas; only the text changes.
 //!
 //! The sidecar takes the translated units' text off a copy of `source/source.pdf`
-//! (`original.pdf` in the project); `main.tex` places those pages and sets the
+//! (`original.pdf` in the project); `main.tex` holds the translations, `paperz-layout.tex`
+//! where they go and `paperz-overlay.sty` the macros that place those pages and set the
 //! translations over them, compiled with XeLaTeX and the bundled font. A paper imported
 //! before layouts were recorded has none: it must be imported again.
 //!
@@ -22,7 +23,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use paperz_core::export::overlay::{ORIGINAL_PDF, Overlay, OverlayOptions, PATCH_DIR, overlay};
+use paperz_core::export::overlay::{
+    LAYOUT_TEX, MAIN_TEX, ORIGINAL_PDF, OVERLAY_STY, Overlay, OverlayOptions, PATCH_DIR, STY_FILE,
+    overlay,
+};
 use paperz_core::labels::LabelMode;
 use paperz_core::layout::Layout;
 use paperz_core::library::{self, Library, LibraryError, StoredTranslation};
@@ -38,7 +42,10 @@ use crate::tex::bisect::{MAX_CULPRITS, find_culprits};
 use crate::tex::compile::{CompileError, CompileRequest, CompileStatus, compile};
 use crate::tex::fonts::{FONTSPEC_PREAMBLE, install_fonts};
 
-const MAIN: &str = "main.tex";
+const MAIN: &str = MAIN_TEX;
+/// What the last write put in `main.tex`, to read the user's edits back
+/// ([`paperz_core::export::overlay::WrittenUnit`] list).
+pub const WRITTEN_FILE: &str = ".paperz/overlay.json";
 
 /// A project made by [`project_from_pdf`].
 #[derive(Debug, Clone, Serialize, JsonSchema)]
@@ -203,7 +210,8 @@ impl Builder<'_> {
         Ok(out)
     }
 
-    /// Writes `main.tex` with every translation except those in `skip`.
+    /// Writes `main.tex`, its layout and macros with every translation except those in
+    /// `skip`, and the record of what `main.tex` holds.
     fn write(&self, skip: &BTreeSet<String>) -> Result<Overlay, FromPdfError> {
         let options = OverlayOptions {
             font_preamble: FONTSPEC_PREAMBLE.to_owned(),
@@ -212,6 +220,14 @@ impl Builder<'_> {
         };
         let out = overlay(&self.doc, &self.translations, &self.layout, &options);
         fs::write(self.project_dir.join(MAIN), &out.main_tex)?;
+        fs::write(self.project_dir.join(LAYOUT_TEX), &out.layout_tex)?;
+        fs::write(self.project_dir.join(STY_FILE), OVERLAY_STY)?;
+        let written = serde_json::to_vec_pretty(&out.written).map_err(io::Error::other)?;
+        let record = self.project_dir.join(WRITTEN_FILE);
+        if let Some(dir) = record.parent() {
+            fs::create_dir_all(dir)?;
+        }
+        fs::write(record, written)?;
         Ok(out)
     }
 

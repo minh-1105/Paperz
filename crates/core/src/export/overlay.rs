@@ -1,8 +1,12 @@
 //! A translated PDF in the paper's own layout, for papers read from a PDF (the rosettex PDF
-//! route, architecture.md section 5.4): the `main.tex` of a project that places each page
-//! of the original PDF, with the translated units' text taken off (`original.pdf`, made by
-//! the sidecar's `strip_text`), and sets each translation into the boxes its original
-//! took ([`Layout`]), shrinking the font until it fits.
+//! route, architecture.md section 5.4): a project that places each page of the original
+//! PDF, with the translated units' text taken off (`original.pdf`, made by the sidecar's
+//! `strip_text`), and sets each translation into the boxes its original took ([`Layout`]),
+//! shrinking the font until it fits.
+//!
+//! The project has three files, linked by unit ID: [`MAIN_TEX`] holds the translations in
+//! reading order for the user to read and edit, [`LAYOUT_TEX`] the generated geometry, and
+//! [`STY_FILE`] the fixed macros ([`OVERLAY_STY`]).
 //!
 //! Only units with a translation whose placeholders restore are placed; the others keep
 //! their original text on the page and are not stripped. Text is escaped as in the LaTeX
@@ -30,7 +34,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
-use serde::Serialize;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 
 use super::last_group;
 use super::latex::{escape, placeholder_latex};
@@ -45,8 +50,6 @@ const BULLET_REACH: f64 = 2.0;
 /// The stripped PDF, in the project.
 pub const ORIGINAL_PDF: &str = "original.pdf";
 
-/// The font may shrink to this share of the original size before the text overflows.
-const MIN_SCALE: f64 = 0.45;
 /// A figure label may shrink to this share of its size, but not below [`LABEL_MIN_SIZE`].
 const LABEL_MIN_SCALE: f64 = 0.7;
 const LABEL_MIN_SIZE: f64 = 5.0;
@@ -86,10 +89,26 @@ pub struct OverlayOptions {
     pub labels: LabelMode,
 }
 
+/// The project's text, for the user: the translations in reading order.
+pub const MAIN_TEX: &str = "main.tex";
+/// The generated geometry: where each unit of [`MAIN_TEX`] goes.
+pub const LAYOUT_TEX: &str = "paperz-layout.tex";
+/// The fixed macros, as [`OVERLAY_STY`].
+pub const STY_FILE: &str = "paperz-overlay.sty";
+/// The macros the project uses.
+pub const OVERLAY_STY: &str = include_str!("paperz-overlay.sty");
+/// The format of the files, named in their headers.
+pub const FORMAT: u32 = 2;
+
 /// The generated project text.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Overlay {
+    /// [`MAIN_TEX`]: one `pztext` environment per piece, in reading order.
     pub main_tex: String,
+    /// [`LAYOUT_TEX`]: where each piece goes.
+    pub layout_tex: String,
+    /// What `main.tex` says for each placed unit, to read the user's edits back.
+    pub written: Vec<WrittenUnit>,
     /// The units set in Vietnamese, in document order.
     pub placed: Vec<String>,
     /// Where text must be taken off the original pages: the regions of `placed`.
@@ -141,10 +160,36 @@ impl Patch {
     }
 }
 
+/// A unit as `main.tex` gives it, to tell later what the user changed there.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WrittenUnit {
+    /// The unit's ID (a heading, a block or a label).
+    pub id: String,
+    /// The stored translation it was written from, with its placeholders.
+    pub translation: String,
+    /// Its pieces in order: their IDs in `main.tex` and the LaTeX written there.
+    pub pieces: Vec<WrittenPiece>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WrittenPiece {
+    pub id: String,
+    pub latex: String,
+}
+
 /// One region's share of a unit, ready to set.
 struct Piece {
+    /// Its ID in `main.tex`: the unit's, with `/<n>` after it when the unit is split.
+    id: String,
     region: Region,
+    /// The translation, as LaTeX, without what goes before it (`lead`) or after (`key`).
     latex: String,
+    /// What goes before the text: a heading's number, a bullet, a caption's label.
+    lead: Option<String>,
+    /// The key of a figure's words, after its caption.
+    key: Option<String>,
+    /// The original text, for the comment above it.
+    english: Option<String>,
     /// Set for a figure label: drawn centred on its original, not in a paragraph box.
     label: Option<LabelPlace>,
     /// Set for a label read by OCR: the painted-over picture set under it.
@@ -180,6 +225,7 @@ pub fn overlay(
     // The last piece of each placed caption, which a key may follow.
     let mut captions: BTreeMap<String, (u32, usize)> = BTreeMap::new();
     let mut keys: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
+    let mut written = Vec::new();
     let ids = unit_ids(doc);
     for (id, figure) in &ids {
         let id = id.clone();
@@ -193,7 +239,10 @@ pub fn overlay(
             if options.labels == LabelMode::Keep {
                 continue;
             }
-            if original_label(doc, &id).is_some_and(|l| is_kept(&l.text, stored)) {
+            let Some(source) = original_label(doc, &id) else {
+                continue;
+            };
+            if is_kept(&source.text, stored) {
                 continue;
             }
             let in_table = is_table(doc, figure);
@@ -205,11 +254,20 @@ pub fn overlay(
             };
             match label_piece(doc, unit, &stored.text, mode) {
                 Some(Label::Key(..)) if in_table => {}
-                Some(Label::Place(piece)) => {
+                Some(Label::Place(mut piece)) => {
                     match &piece.patch {
                         Some(patch) => patches.push(patch.clone()),
                         None => strip.push(piece.region.clone()),
                     }
+                    piece.english = Some(one_line(&source.text));
+                    written.push(WrittenUnit {
+                        id: id.clone(),
+                        translation: stored.text.clone(),
+                        pieces: vec![WrittenPiece {
+                            id: piece.id.clone(),
+                            latex: piece.latex.trim().to_owned(),
+                        }],
+                    });
                     pages.entry(piece.region.page).or_default().push(*piece);
                     placed.push(id);
                 }
@@ -230,25 +288,46 @@ pub fn overlay(
         if regions.is_empty() || stored.text.trim().is_empty() {
             continue;
         }
-        let Some(mut chunks) = pieces(doc, &stored.text, &regions) else {
+        let Some(chunks) = pieces(doc, &stored.text, &regions) else {
             continue;
         };
-        if let (Some(label), Some(first)) = (&unit.label, chunks.first_mut()) {
-            *first = with_label(label, first);
-        }
-        for (region, latex) in regions.iter().zip(chunks) {
-            let latex = colored(region, latex);
+        let split = chunks.len() > 1;
+        let mut unit_pieces = Vec::with_capacity(chunks.len());
+        for (n, (region, latex)) in regions.iter().zip(chunks).enumerate() {
+            let piece_id = if split {
+                format!("{id}/{}", n + 1)
+            } else {
+                id.clone()
+            };
+            let first = n == 0;
+            unit_pieces.push(WrittenPiece {
+                id: piece_id.clone(),
+                latex: latex.trim().to_owned(),
+            });
             let page = pages.entry(region.page).or_default();
             page.push(Piece {
+                id: piece_id,
                 region: (*region).clone(),
                 latex,
+                lead: unit
+                    .label
+                    .as_deref()
+                    .filter(|_| first)
+                    .map(|l| with_label(l, "")),
+                key: None,
+                english: first.then(|| english(doc, &id)).flatten(),
                 label: None,
                 patch: None,
             });
             captions.insert(id.clone(), (region.page, page.len() - 1));
             strip.push((*region).clone());
         }
-        // `with_label` writes the bullet again.
+        written.push(WrittenUnit {
+            id: id.clone(),
+            translation: stored.text.clone(),
+            pieces: unit_pieces,
+        });
+        // The lead writes the bullet again.
         if let (Some(label), Some(first)) = (&unit.label, regions.first())
             && is_bullet(label)
         {
@@ -257,11 +336,15 @@ pub fn overlay(
         placed.push(id);
     }
     let listed = contents(doc, translations, layout, &options.skip);
-    for (region, latex) in listed {
+    for (n, (region, latex, english)) in listed.into_iter().enumerate() {
         strip.push(region.clone());
         pages.entry(region.page).or_default().push(Piece {
+            id: format!("toc.{}", n + 1),
             region,
             latex,
+            lead: None,
+            key: None,
+            english: Some(english),
             label: None,
             patch: None,
         });
@@ -279,7 +362,7 @@ pub fn overlay(
         let mut seen = BTreeSet::new();
         texts.retain(|t| seen.insert(t.clone()));
         piece.region = key_room(layout, &figure, &piece.region);
-        let _ = write!(piece.latex, "\\par {KEY_TITLE} {}.", texts.join("; "));
+        piece.key = Some(format!("{KEY_TITLE} {}.", texts.join("; ")));
         placed.extend(label_ids);
     }
     let order: BTreeMap<&str, usize> = ids
@@ -288,12 +371,37 @@ pub fn overlay(
         .map(|(i, (id, _))| (id.as_str(), i))
         .collect();
     placed.sort_by_key(|id| order.get(id.as_str()).copied().unwrap_or(usize::MAX));
+    written.sort_by_key(|w| order.get(w.id.as_str()).copied().unwrap_or(usize::MAX));
     Overlay {
-        main_tex: main_tex(layout, &pages, &options.font_preamble),
+        main_tex: main_tex(&pages, &options.font_preamble),
+        layout_tex: layout_tex(layout, &pages),
+        written,
         placed,
         strip,
         patches,
     }
+}
+
+/// The original text of unit `id` (a heading or a block) on one line, its placeholders
+/// restored.
+fn english(doc: &Document, id: &str) -> Option<String> {
+    let text = doc.sections.iter().find_map(|s| {
+        if s.heading_id() == id {
+            return s.translatable_heading();
+        }
+        s.blocks
+            .iter()
+            .find(|b| b.id() == id)
+            .and_then(Block::translatable_text)
+    })?;
+    let restored =
+        placeholder::restore(text, &doc.placeholders).unwrap_or_else(|_| text.to_owned());
+    Some(one_line(&restored))
+}
+
+/// `text` with its runs of white space made one space each.
+fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// The lines of the table of contents whose section (or figure) is translated, with their
@@ -303,7 +411,7 @@ fn contents(
     translations: &BTreeMap<String, StoredTranslation>,
     layout: &Layout,
     skip: &BTreeSet<String>,
-) -> Vec<(Region, String)> {
+) -> Vec<(Region, String, String)> {
     let set = |entry: &ContentsEntry| {
         let r = &entry.region;
         if page_of(layout, r).is_none() || r.width() < 2.0 || r.height() < 2.0 {
@@ -328,7 +436,7 @@ fn contents(
             None => String::new(),
         };
         let latex = format!("{number}{}{page}", text.trim());
-        Some((r.clone(), colored(r, latex)))
+        Some((r.clone(), latex, one_line(&entry.text)))
     };
     if !layout.contents.iter().any(|e| !e.title && set(e).is_some()) {
         return Vec::new();
@@ -343,14 +451,6 @@ fn contents_title(title: &str) -> Option<&'static str> {
         "list of tables" => Some("Danh sách bảng"),
         "list of algorithms" => Some("Danh sách thuật toán"),
         _ => None,
-    }
-}
-
-/// `latex` in the colour of `region`, if it has one.
-fn colored(region: &Region, latex: String) -> String {
-    match region.color.as_deref().filter(|c| is_color(c)) {
-        Some(color) => format!("\\color[HTML]{{{color}}}{latex}"),
-        None => latex,
     }
 }
 
@@ -468,8 +568,12 @@ fn label_piece(doc: &Document, unit: &UnitLayout, text: &str, mode: LabelMode) -
     let patch = (source.kind == LabelKind::Raster).then(|| Patch::around(&unit.id, region));
     match label_place(region, drawn, text) {
         Some(place) if mode != LabelMode::KeyOnly => Some(Label::Place(Box::new(Piece {
+            id: unit.id.clone(),
             region: region.clone(),
             latex,
+            lead: None,
+            key: None,
+            english: None,
             label: Some(place),
             patch,
         }))),
@@ -625,82 +729,77 @@ fn vietnamese_label(label: &str) -> String {
     format!("{name}{rest}")
 }
 
-const PREAMBLE_HEAD: &str = "% PaperZ: the translation set into the pages of the original PDF.\n\
-% Each \\pzfit box holds one unit where its original text was; the font shrinks until it fits.\n\
+const MAIN_HEAD: &str = "% PaperZ overlay project, format FORMAT: the translation set into the pages of the\n\
+% original PDF. Each pztext environment below holds one unit, in reading order, under the\n\
+% page it is on; the \"% EN:\" line above it is the original. Edit the text between\n\
+% \\begin{pztext}{...} and \\end{pztext}, and keep the IDs: paperz-layout.tex says where\n\
+% each one goes, and paperz-overlay.sty sets it there, shrinking the font until it fits.\n\
 \\documentclass{article}\n\
-\\usepackage{pdfpages}\n\
 \\usepackage{amsmath,amssymb}\n\
 \\usepackage{url}\n\
-\\usepackage{graphicx}\n\
-\\usepackage{xcolor}\n";
+\\usepackage{paperz-overlay}\n";
 
-const PREAMBLE_TAIL: &str = "\\setlength{\\unitlength}{1bp}\n\
-\\newsavebox\\pzbox\n\
-\\newdimen\\pzsize\n\
-\\newdimen\\pzmin\n\
-\\newif\\ifpzshrink\n\
-% \\pzfit{width}{height}{font size}{first-line indent}{text}, lengths in bp.\n\
-\\newcommand\\pzfit[5]{%\n\
-  \\pzsize=#3bp\\relax\n\
-  \\pzmin=MINSCALE\\pzsize\n\
-  \\loop\n\
-    \\sbox\\pzbox{\\parbox[t]{#1bp}{\\fontsize{\\the\\pzsize}{\\the\\dimexpr 1.18\\pzsize\\relax}\\selectfont\n\
-      \\sloppy\\emergencystretch=2em\\parindent=0pt\\hspace*{#4bp}#5\\par}}%\n\
-    \\pzshrinkfalse\n\
-    \\ifdim\\dp\\pzbox>\\dimexpr #2bp-ASCENTdimexpr #3bp\\relax+0.15\\pzsize\\relax\n\
-      \\ifdim\\pzsize>\\pzmin \\pzshrinktrue\\fi\n\
-    \\fi\n\
-  \\ifpzshrink \\pzsize=0.94\\pzsize \\repeat\n\
-  \\usebox\\pzbox}\n\
-% \\pzlabel{width}{font size}{smallest size}{text}: a figure label on one line, shrunk until\n\
-% it fits the width or reaches the smallest size.\n\
-\\newcommand\\pzlabel[4]{%\n\
-  \\pzsize=#2bp\\relax\n\
-  \\loop\n\
-    \\sbox\\pzbox{\\fontsize{\\the\\pzsize}{\\the\\dimexpr 1.18\\pzsize\\relax}\\selectfont #4}%\n\
-    \\pzshrinkfalse\n\
-    \\ifdim\\wd\\pzbox>#1bp \\ifdim\\pzsize>#3bp \\pzshrinktrue\\fi\\fi\n\
-  \\ifpzshrink \\pzsize=0.94\\pzsize \\repeat\n\
-  \\usebox\\pzbox}\n\
-% \\pzlabels{width}{font size}{smallest size}{height}{alignment}{text}: a label on several lines.\n\
-\\newcommand\\pzlabels[6]{%\n\
-  \\pzsize=#2bp\\relax\n\
-  \\loop\n\
-    \\sbox\\pzbox{\\parbox[c]{#1bp}{\\fontsize{\\the\\pzsize}{\\the\\dimexpr 1.18\\pzsize\\relax}\\selectfont\n\
-      #5\\parindent=0pt\\parskip=0pt #6\\par}}%\n\
-    \\pzshrinkfalse\n\
-    \\ifdim\\dimexpr\\ht\\pzbox+\\dp\\pzbox\\relax>#4bp \\ifdim\\pzsize>#3bp \\pzshrinktrue\\fi\\fi\n\
-  \\ifpzshrink \\pzsize=0.94\\pzsize \\repeat\n\
-  \\usebox\\pzbox}\n\
-\\newcommand\\pzpage{}\n";
+const LAYOUT_HEAD: &str = "% paperz-layout.tex, format FORMAT: where each unit of main.tex goes on the pages of\n\
+% original.pdf. PaperZ writes this file again with each project: edit main.tex instead.\n\
+% Lengths are in PostScript points (bp), from the lower-left corner of the page, y upwards;\n\
+% turns are in degrees counter-clockwise. A \\pzbox's (x, y) is where its first baseline\n\
+% starts; a \\pzlabelbox hangs from (x, y) on its `side' (centred when none is given).\n";
 
-fn main_tex(layout: &Layout, pages: &BTreeMap<u32, Vec<Piece>>, font_preamble: &str) -> String {
-    let mut out = String::from(PREAMBLE_HEAD);
+fn main_tex(pages: &BTreeMap<u32, Vec<Piece>>, font_preamble: &str) -> String {
+    let mut out = MAIN_HEAD.replace("FORMAT", &FORMAT.to_string());
     out.push_str(font_preamble);
-    out.push_str(
-        &PREAMBLE_TAIL
-            .replace("MINSCALE", &format!("{MIN_SCALE}"))
-            .replace("ASCENT", &format!("{ASCENT}\\")),
-    );
+    let _ = writeln!(out, "\\input{{{}}}", LAYOUT_TEX.trim_end_matches(".tex"));
     out.push_str("\\begin{document}\n");
+    for (number, pieces) in pages {
+        let _ = writeln!(out, "\n% ===== Trang {number} =====");
+        for piece in pieces {
+            out.push('\n');
+            if let Some(english) = &piece.english {
+                let _ = writeln!(out, "% EN: {english}");
+            }
+            if let Some(key) = &piece.key {
+                let _ = writeln!(
+                    out,
+                    "% The key of the figure's words, after its caption: edit them in PaperZ.\n\
+                     \\begin{{pzkey}}{{{}}}\n{key}\n\\end{{pzkey}}",
+                    piece.id
+                );
+            }
+            let _ = writeln!(
+                out,
+                "\\begin{{pztext}}{{{}}}\n{}\n\\end{{pztext}}",
+                piece.id,
+                piece.latex.trim()
+            );
+        }
+    }
+    out.push_str("\n\\pzpages\n\\end{document}\n");
+    out
+}
+
+fn layout_tex(layout: &Layout, pages: &BTreeMap<u32, Vec<Piece>>) -> String {
+    let mut out = LAYOUT_HEAD.replace("FORMAT", &FORMAT.to_string());
+    for (index, page) in layout.pages.iter().enumerate() {
+        let _ = writeln!(
+            out,
+            "\\pzpagesize{{{}}}{{{:.2}}}{{{:.2}}}",
+            index + 1,
+            page.width,
+            page.height
+        );
+    }
     for (index, page) in layout.pages.iter().enumerate() {
         let number = u32::try_from(index + 1).unwrap_or(u32::MAX);
         let Some(pieces) = pages.get(&number) else {
-            let _ = writeln!(
-                out,
-                "\\includepdf[pages={number},fitpaper]{{{ORIGINAL_PDF}}}"
-            );
             continue;
         };
-        // The text goes in a macro, not in the option list, so its commas and `=` are safe.
-        // pdfpages sets its own unit for the picture, so the preamble's does not hold there.
-        out.push_str("\\renewcommand\\pzpage{\\unitlength=1bp\\relax\n");
+        let _ = writeln!(out, "% ===== Trang {number} =====");
         // Covers first, so no label's cover hides another's translation.
         for piece in pieces {
             if let Some(patch) = &piece.patch {
                 let _ = writeln!(
                     out,
-                    "  \\put({:.2},{:.2}){{\\includegraphics[width={:.2}bp,height={:.2}bp]{{{}}}}}%",
+                    "\\pzpatch{{page={number}, x={:.2}, y={:.2}, w={:.2}, h={:.2}, file={}}}",
                     patch.x0,
                     page.height - patch.bottom,
                     patch.x1 - patch.x0,
@@ -708,23 +807,46 @@ fn main_tex(layout: &Layout, pages: &BTreeMap<u32, Vec<Piece>>, font_preamble: &
                     patch.path(),
                 );
             } else if piece.label.as_ref().is_some_and(|l| l.cover) {
-                out.push_str(&cover_tex(&piece.region, page.height, "bp"));
+                let c = cover(&piece.region, page.height);
+                let _ = writeln!(
+                    out,
+                    "\\pzcover{{page={number}, x={:.2}, y={:.2}, w={:.2}, h={:.2}}}",
+                    c.0, c.1, c.2, c.3
+                );
             }
         }
         for piece in pieces {
             let r = &piece.region;
             if let Some(label) = &piece.label {
-                out.push_str(&label_tex(r, page.height, label, &piece.latex, "\\pzlabel"));
+                let (x, y, side) = label_anchor(r, page.height, label);
+                let _ = write!(
+                    out,
+                    "\\pzlabelbox{{{}}}{{page={number}, x={x:.2}, y={y:.2}, room={:.2}, size={:.2}, min={:.2}",
+                    piece.id, label.room, r.size, label.min_size,
+                );
+                if label.rotation != 0 && !label.in_line {
+                    let _ = write!(out, ", turn={}", label.rotation);
+                }
+                if !side.is_empty() {
+                    let _ = write!(out, ", side={side}");
+                }
+                if label.in_line {
+                    out.push_str(", inline");
+                }
+                if let Some(height) = label.height {
+                    let align = match label.align {
+                        DrawnAlign::Left => "left",
+                        DrawnAlign::Center => "center",
+                    };
+                    let _ = write!(out, ", lines={height:.2}, align={align}");
+                }
+                out.push_str("}\n");
                 continue;
             }
-            let text = if r.bold {
-                format!("\\raggedright\\bfseries {}", piece.latex)
-            } else {
-                piece.latex.clone()
-            };
-            let _ = writeln!(
+            let _ = write!(
                 out,
-                "  \\put({:.2},{:.2}){{\\pzfit{{{:.2}}}{{{:.2}}}{{{:.2}}}{{{:.2}}}{{{}}}}}%",
+                "\\pzbox{{{}}}{{page={number}, x={:.2}, y={:.2}, w={:.2}, h={:.2}, size={:.2}, indent={:.2}",
+                piece.id,
                 r.x0,
                 // The first line stands on the baseline of the original's.
                 page.height - r.top - ASCENT * r.size,
@@ -732,29 +854,39 @@ fn main_tex(layout: &Layout, pages: &BTreeMap<u32, Vec<Piece>>, font_preamble: &
                 r.height(),
                 r.size,
                 r.indent,
-                text.trim(),
             );
+            if r.bold {
+                out.push_str(", bold");
+            }
+            if let Some(color) = r.color.as_deref().filter(|c| is_color(c)) {
+                let _ = write!(out, ", color={color}");
+            }
+            out.push_str("}\n");
+            if let Some(lead) = &piece.lead {
+                let _ = writeln!(out, "\\pzlead{{{}}}{{{lead}}}", piece.id);
+            }
         }
-        out.push_str("}\n");
-        let _ = writeln!(
-            out,
-            "\\includepdf[pages={number},fitpaper,picturecommand=\\pzpage]{{{ORIGINAL_PDF}}}"
-        );
     }
-    out.push_str("\\end{document}\n");
     out
+}
+
+/// The white box over the label at `r`: its lower-left corner, width and height.
+fn cover(r: &Region, page_height: f64) -> (f64, f64, f64, f64) {
+    let pad = COVER_PAD * r.size;
+    (
+        r.x0 - pad,
+        page_height - r.bottom - pad,
+        r.width() + 2.0 * pad,
+        r.height() + 2.0 * pad,
+    )
 }
 
 /// A `\put` of a white box over the label at `r`, a little larger than its bounds (which
 /// may stop short of its glyphs' tops); `unit` is what the picture's lengths count in.
 pub(crate) fn cover_tex(r: &Region, page_height: f64, unit: &str) -> String {
-    let pad = COVER_PAD * r.size;
+    let (x, y, w, h) = cover(r, page_height);
     format!(
-        "  \\put({:.2},{:.2}){{\\textcolor{{white}}{{\\rule{{{:.2}{unit}}}{{{:.2}{unit}}}}}}}%\n",
-        r.x0 - pad,
-        page_height - r.bottom - pad,
-        r.width() + 2.0 * pad,
-        r.height() + 2.0 * pad,
+        "  \\put({x:.2},{y:.2}){{\\textcolor{{white}}{{\\rule{{{w:.2}{unit}}}{{{h:.2}{unit}}}}}}}%\n"
     )
 }
 
@@ -769,8 +901,6 @@ pub(crate) fn label_tex(
     latex: &str,
     command: &str,
 ) -> String {
-    let cx = (r.x0 + r.x1) / 2.0;
-    let cy = page_height - (r.top + r.bottom) / 2.0;
     let mut text = format!(
         "{command}{}{{{:.2}}}{{{:.2}}}{{{:.2}}}",
         if label.height.is_some() { "s" } else { "" },
@@ -786,24 +916,15 @@ pub(crate) fn label_tex(
         let _ = write!(text, "{{{height:.2}}}{{{align}}}");
     }
     let _ = write!(text, "{{{}}}", latex.trim());
-    if label.in_line {
-        let baseline = page_height - (r.bottom - DESCENT * r.size);
-        let (x, side) = match label.align {
-            DrawnAlign::Left => (r.x0, "[bl]"),
-            DrawnAlign::Center => (cx, "[b]"),
-        };
-        return format!(
-            "  \\put({x:.2},{baseline:.2}){{\\makebox(0,0){side}{{\\smash{{{text}}}}}}}%\n"
-        );
-    }
-    // The point the text hangs from, and which side of it the text goes.
-    let (x, y, side) = match (label.align, label.rotation) {
-        (DrawnAlign::Center, _) => (cx, cy, ""),
-        (DrawnAlign::Left, 90) => (cx, page_height - r.bottom, "[l]"),
-        (DrawnAlign::Left, 180) => (r.x1, cy, "[l]"),
-        (DrawnAlign::Left, 270) => (cx, page_height - r.top, "[l]"),
-        (DrawnAlign::Left, _) => (r.x0, cy, "[l]"),
+    let (x, y, side) = label_anchor(r, page_height, label);
+    let side = if side.is_empty() {
+        String::new()
+    } else {
+        format!("[{side}]")
     };
+    if label.in_line {
+        return format!("  \\put({x:.2},{y:.2}){{\\makebox(0,0){side}{{\\smash{{{text}}}}}}}%\n");
+    }
     let boxed = format!("\\makebox(0,0){side}{{{text}}}");
     let turned = if label.rotation == 0 {
         boxed
@@ -811,6 +932,28 @@ pub(crate) fn label_tex(
         format!("\\rotatebox{{{}}}{{{boxed}}}", label.rotation)
     };
     format!("  \\put({x:.2},{y:.2}){{{turned}}}%\n")
+}
+
+/// The point a label's translation hangs from, and which side of it the text goes
+/// (`makebox` positions; empty for centred): on the original's baseline for a label in a
+/// line, else centred on the original, or from where it started if it is left-aligned.
+fn label_anchor(r: &Region, page_height: f64, label: &LabelPlace) -> (f64, f64, &'static str) {
+    let cx = (r.x0 + r.x1) / 2.0;
+    let cy = page_height - (r.top + r.bottom) / 2.0;
+    if label.in_line {
+        let baseline = page_height - (r.bottom - DESCENT * r.size);
+        return match label.align {
+            DrawnAlign::Left => (r.x0, baseline, "bl"),
+            DrawnAlign::Center => (cx, baseline, "b"),
+        };
+    }
+    match (label.align, label.rotation) {
+        (DrawnAlign::Center, _) => (cx, cy, ""),
+        (DrawnAlign::Left, 90) => (cx, page_height - r.bottom, "l"),
+        (DrawnAlign::Left, 180) => (r.x1, cy, "l"),
+        (DrawnAlign::Left, 270) => (cx, page_height - r.top, "l"),
+        (DrawnAlign::Left, _) => (r.x0, cy, "l"),
+    }
 }
 
 #[cfg(test)]
@@ -871,9 +1014,13 @@ mod tests {
     #[test]
     fn text_that_is_not_black_keeps_its_colour() {
         let out = one_paragraph(|unit| unit.regions[0].color = Some("FFFFFF".to_owned()));
-        assert!(out.main_tex.contains("\\color[HTML]{FFFFFF}Một ý."));
+        assert!(
+            out.layout_tex.contains(", color=FFFFFF}"),
+            "{}",
+            out.layout_tex
+        );
         let out = one_paragraph(|unit| unit.regions[0].color = Some("}\\bad".to_owned()));
-        assert!(!out.main_tex.contains("bad"));
+        assert!(!out.layout_tex.contains("bad"));
     }
 
     fn stored(text: &str) -> StoredTranslation {
@@ -1008,19 +1155,57 @@ mod tests {
         assert_eq!(out.placed, ["s1.h", "s1.b1", "s1.b2"]);
         // Two regions for the paragraph: each is stripped and gets part of the text.
         assert_eq!(out.strip.len(), 4);
-        let tex = &out.main_tex;
+        let (tex, layout) = (&out.main_tex, &out.layout_tex);
         // The first line stands on the baseline of the original's.
-        assert!(tex.contains("\\put(72.00,704.00){\\pzfit"), "{tex}");
-        assert!(tex.contains("\\bfseries Giới thiệu"), "{tex}");
+        assert!(
+            layout.contains("\\pzbox{s1.h}{page=1, x=72.00, y=704.00, w=200.00, h=12.00, size=10.00, indent=0.00, bold}\n"),
+            "{layout}"
+        );
+        assert!(
+            tex.contains("% EN: Introduction\n\\begin{pztext}{s1.h}\nGiới thiệu\n\\end{pztext}\n"),
+            "{tex}"
+        );
+        assert!(
+            tex.contains("% EN: Long text \\cite{3,4} with α + 1.\n"),
+            "{tex}"
+        );
         assert!(tex.contains("[3, 4]"), "{tex}");
         assert!(tex.contains("\\(\\alpha"), "{tex}");
         assert!(tex.contains("100\\%"), "{tex}");
-        assert!(tex.contains("Hình 1: Một biểu đồ."), "{tex}");
+        assert!(
+            tex.contains("\\begin{pztext}{s1.b2}\nMột biểu đồ.\n"),
+            "{tex}"
+        );
+        assert!(layout.contains("\\pzlead{s1.b2}{Hình 1: }\n"), "{layout}");
         // The untranslated paragraph is neither stripped nor overlaid.
         assert!(!tex.contains("Not translated"));
-        assert_eq!(tex.matches("\\includepdf").count(), 2);
-        assert!(tex.contains("picturecommand=\\pzpage]{original.pdf}"));
-        assert!(tex.contains("\\renewcommand\\pzpage{\\unitlength=1bp\\relax\n"));
+        assert!(
+            layout.contains("\\pzpagesize{2}{612.00}{792.00}\n"),
+            "{layout}"
+        );
+        assert!(tex.contains("\\input{paperz-layout}\n\\begin{document}\n"));
+        assert!(tex.ends_with("\\pzpages\n\\end{document}\n"));
+        // What main.tex holds, to read edits back.
+        let written: Vec<(&str, Vec<&str>)> = out
+            .written
+            .iter()
+            .map(|w| {
+                (
+                    w.id.as_str(),
+                    w.pieces.iter().map(|p| p.id.as_str()).collect(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            written,
+            [
+                ("s1.h", vec!["s1.h"]),
+                ("s1.b1", vec!["s1.b1/1", "s1.b1/2"]),
+                ("s1.b2", vec!["s1.b2"])
+            ]
+        );
+        assert_eq!(out.written[2].pieces[0].latex, "Một biểu đồ.");
+        assert_eq!(out.written[2].translation, "Một biểu đồ.");
     }
 
     #[test]
@@ -1035,11 +1220,11 @@ mod tests {
         let first = tex.find("Một đoạn").unwrap_or(usize::MAX);
         let last = tex.find("chữ.").unwrap_or(0);
         assert!(first < last, "{tex}");
-        let lines: Vec<&str> = tex
-            .lines()
-            .filter(|l| l.contains("\\put(") && (l.contains("đoạn") || l.contains("chữ")))
-            .collect();
-        assert_eq!(lines.len(), 2, "{tex}");
+        let first_piece = tex.find("\\begin{pztext}{s1.b1/1}\nMột đoạn");
+        let second_piece = tex.find("\\begin{pztext}{s1.b1/2}\n");
+        assert!(first_piece.is_some() && first_piece < second_piece, "{tex}");
+        // The original goes above the first piece only.
+        assert_eq!(tex.matches("% EN: Long text").count(), 1, "{tex}");
     }
 
     #[test]
@@ -1052,11 +1237,10 @@ mod tests {
         };
         let out = overlay(&doc(), &t, &layout(), &options);
         assert_eq!(out.placed, ["s1.b1"]);
-        assert_eq!(out.main_tex.matches("\\put(").count(), 2);
-        assert!(
-            out.main_tex
-                .contains("\\includepdf[pages=2,fitpaper]{original.pdf}")
-        );
+        assert_eq!(out.layout_tex.matches("\n\\pzbox{").count(), 2);
+        assert_eq!(out.main_tex.matches("\n\\begin{pztext}").count(), 2);
+        // Nothing is set over page 2.
+        assert!(!out.layout_tex.contains("Trang 2"), "{}", out.layout_tex);
     }
 
     fn label(id: &str, text: &str) -> crate::schema::FigureLabel {
@@ -1151,32 +1335,36 @@ mod tests {
             out.placed,
             ["s1.h", "s1.b1", "s1.b2", "s1.b2.l1", "s1.b2.l2", "s1.b2.l3"]
         );
-        let tex = &out.main_tex;
+        let (tex, layout) = (&out.main_tex, &out.layout_tex);
         // Centred on the original x label, with the room beside it.
         assert!(
-            tex.contains("\\put(163.50,508.00){\\makebox(0,0){\\pzlabel{147.00}{9.00}{6.30}{Số vòng huấn luyện}}}"),
-            "{tex}"
+            layout.contains("\\pzlabelbox{s1.b2.l1}{page=2, x=163.50, y=508.00, room=147.00, size=9.00, min=6.30}\n"),
+            "{layout}"
+        );
+        assert!(
+            layout.contains("\\pzlabelbox{s1.b2.l2}{page=2, x=64.00, y=570.00, room=124.00, size=9.00, min=6.30, turn=90}\n"),
+            "{layout}"
         );
         assert!(
             tex.contains(
-                "{\\rotatebox{90}{\\makebox(0,0){\\pzlabel{124.00}{9.00}{6.30}{Giá trị mất mát}}}}"
+                "% EN: Epoch\n\\begin{pztext}{s1.b2.l1}\nSố vòng huấn luyện\n\\end{pztext}"
             ),
             "{tex}"
         );
         // The text is inside an included figure: a white box covers it first.
-        let cover = tex.find("\\textcolor{white}{\\rule{30.24bp}{11.24bp}}");
-        let text = tex.find("Số vòng");
-        assert!(cover.is_some() && cover < text, "{tex}");
+        let cover = layout.find("\\pzcover{page=2, x=148.38, y=502.38, w=30.24, h=11.24}\n");
+        let label = layout.find("\\pzlabelbox{s1.b2.l1}");
+        assert!(cover.is_some() && cover < label, "{layout}");
         // Placed labels are stripped too; the keyed one keeps its original words.
         assert_eq!(out.strip.len(), 4 + 2);
         // The legend entry has no room: it goes into the key under the caption.
-        assert!(
-            tex.contains(
-                "Hình 1: Một biểu đồ.\\par Chữ trong hình: Our method: Phương pháp của chúng tôi."
-            ),
-            "{tex}"
+        let key = tex.find(
+            "\\begin{pzkey}{s1.b2}\nChữ trong hình: Our method: Phương pháp của chúng tôi.\n\\end{pzkey}\n",
         );
-        assert!(tex.contains("\\usepackage{xcolor}"));
+        let caption = tex.find("\\begin{pztext}{s1.b2}\nMột biểu đồ.\n");
+        assert!(key.is_some() && key < caption, "{tex}");
+        // A keyed label is not a unit of main.tex.
+        assert!(!tex.contains("{s1.b2.l3}"), "{tex}");
     }
 
     #[test]
@@ -1195,13 +1383,13 @@ mod tests {
         let p = &out.patches[0];
         assert_eq!((p.x0, p.top, p.x1, p.bottom), (147.3, 277.3, 179.7, 290.7));
         assert_eq!((p.label.x0, p.label.bottom), (150.0, 288.0));
-        let tex = &out.main_tex;
-        let patch = tex.find(
-            "\\put(147.30,501.30){\\includegraphics[width=32.40bp,height=13.40bp]{pz-patches/s1-b2-l1.png}}%",
+        let layout = &out.layout_tex;
+        let patch = layout.find(
+            "\\pzpatch{page=2, x=147.30, y=501.30, w=32.40, h=13.40, file=pz-patches/s1-b2-l1.png}\n",
         );
-        let text = tex.find("Số vòng");
-        assert!(patch.is_some() && patch < text, "{tex}");
-        assert!(!tex.contains("\\textcolor{white}{\\rule{30.24bp}"), "{tex}");
+        let label = layout.find("\\pzlabelbox{s1.b2.l1}");
+        assert!(patch.is_some() && patch < label, "{layout}");
+        assert!(!layout.contains("\\pzcover"), "{layout}");
     }
 
     #[test]
@@ -1246,7 +1434,11 @@ mod tests {
             unit.regions[0].size = 3.5;
         }
         let out = overlay(&d, &t, &l, &OverlayOptions::default());
-        assert!(!out.main_tex.contains("{\\pzlabel{"), "{}", out.main_tex);
+        assert!(
+            !out.layout_tex.contains("\n\\pzlabelbox"),
+            "{}",
+            out.layout_tex
+        );
         assert!(out.main_tex.contains(
             "Chữ trong hình: Epoch: Số vòng huấn luyện; Loss value: Giá trị mất mát; Our method:"
         ));
@@ -1261,7 +1453,7 @@ mod tests {
             ..OverlayOptions::default()
         };
         let out = overlay(&d, &t, &l, &key_only);
-        assert!(!out.main_tex.contains("{\\pzlabel{"));
+        assert!(!out.layout_tex.contains("\n\\pzlabelbox"));
         assert!(out.main_tex.contains("Chữ trong hình: Epoch:"));
         assert_eq!(out.placed.len(), 6);
         let keep = OverlayOptions {
@@ -1410,10 +1602,11 @@ mod tests {
             let out = overlay(&d, &t, &l, &options(mode));
             assert_eq!(out.placed, ["s1.b9.l1"], "the long one keeps its words");
             assert!(
-                out.main_tex
-                    .contains("{\\makebox(0,0)[bl]{\\smash{\\pzlabel"),
+                out.layout_tex.contains(
+                    "\\pzlabelbox{s1.b9.l1}{page=2, x=100.00, y=486.25, room=70.00, size=9.00, min=6.30, side=bl, inline}\n"
+                ),
                 "{}",
-                out.main_tex
+                out.layout_tex
             );
             assert!(!out.main_tex.contains(KEY_TITLE));
         }
@@ -1444,17 +1637,45 @@ mod tests {
         ];
         let t = BTreeMap::from([("s1.h".to_owned(), stored("Phương pháp"))]);
         let out = overlay(&doc(), &t, &l, &OverlayOptions::default());
-        assert!(out.main_tex.contains("{Mục lục}"), "{}", out.main_tex);
         assert!(
             out.main_tex
-                .contains("{\\makebox[20.00bp][l]{2.1}Phương pháp\\ \\dotfill\\ 7}"),
+                .contains("% EN: Contents\n\\begin{pztext}{toc.1}\nMục lục\n"),
             "{}",
             out.main_tex
         );
+        assert!(
+            out.main_tex.contains(
+                "\\begin{pztext}{toc.2}\n\\makebox[20.00bp][l]{2.1}Phương pháp\\ \\dotfill\\ 7\n"
+            ),
+            "{}",
+            out.main_tex
+        );
+        // The table of contents is not a unit to read back.
+        assert!(out.written.iter().all(|w| !w.id.starts_with("toc.")));
         let tops: Vec<f64> = out.strip.iter().map(|r| r.top).collect();
         assert!(tops.contains(&120.0) && !tops.contains(&140.0));
         // Without a translated entry the title stays English too.
         let none = overlay(&doc(), &BTreeMap::new(), &l, &OverlayOptions::default());
         assert!(none.strip.is_empty() && !none.main_tex.contains("Mục lục"));
+    }
+
+    #[test]
+    fn the_macros_know_every_command_the_files_use() {
+        for name in [
+            "\\NewDocumentCommand \\pzpagesize",
+            "\\NewDocumentCommand \\pzbox",
+            "\\NewDocumentCommand \\pzlabelbox",
+            "\\NewDocumentCommand \\pzlead",
+            "\\NewDocumentCommand \\pzcover",
+            "\\NewDocumentCommand \\pzpatch",
+            "\\NewDocumentCommand \\pzpages",
+            "\\NewDocumentEnvironment { pztext }",
+            "\\NewDocumentEnvironment { pzkey }",
+        ] {
+            assert!(OVERLAY_STY.contains(name), "{name}");
+        }
+        // The layout's baselines are where the macros set the first line.
+        assert!(OVERLAY_STY.contains(&format!("\\def\\pz@ascent{{{ASCENT}}}")));
+        assert!(!OVERLAY_STY.contains('\r'));
     }
 }

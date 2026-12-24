@@ -653,7 +653,16 @@ mod overlay_project {
             Some(PDF)
         );
         let tex = std::fs::read_to_string(dir.join("main.tex")).unwrap_or_default();
-        assert!(tex.contains("Một đoạn văn."), "{tex}");
+        assert!(
+            tex.contains("\\begin{pztext}{s1.b1}\nMột đoạn văn.\n\\end{pztext}"),
+            "{tex}"
+        );
+        let layout = std::fs::read_to_string(dir.join("paperz-layout.tex")).unwrap_or_default();
+        assert!(layout.contains("\\pzbox{s1.b1}{page=1, "), "{layout}");
+        assert!(dir.join("paperz-overlay.sty").is_file());
+        // What main.tex holds, for reading the user's edits back.
+        let written = std::fs::read_to_string(dir.join(".paperz/overlay.json")).unwrap_or_default();
+        assert!(written.contains("\"s1.b1\""), "{written}");
         assert!(dir.join("fonts").is_dir());
     }
 
@@ -685,7 +694,8 @@ mod overlay_project {
         .unwrap_or_else(|e| panic!("{e}"));
         let dir = projects.dir(&made.project.id);
         let tex = std::fs::read_to_string(dir.join("main.tex")).unwrap_or_default();
-        (dir.join("pz-patches/s1-b2-l1.png").is_file(), tex)
+        let layout = std::fs::read_to_string(dir.join("paperz-layout.tex")).unwrap_or_default();
+        (dir.join("pz-patches/s1-b2-l1.png").is_file(), tex + &layout)
     }
 
     #[tokio::test]
@@ -696,7 +706,7 @@ mod overlay_project {
         };
         let (patched, tex) = raster_project(&fake, LabelMode::Place).await;
         assert!(patched);
-        assert!(tex.contains("{pz-patches/s1-b2-l1.png}"), "{tex}");
+        assert!(tex.contains("file=pz-patches/s1-b2-l1.png}"), "{tex}");
         assert!(tex.contains("Số vòng"), "{tex}");
     }
 

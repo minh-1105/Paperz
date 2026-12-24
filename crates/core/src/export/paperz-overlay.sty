@@ -1,0 +1,317 @@
+% paperz-overlay.sty: the macros of a PaperZ overlay project, format 2.
+% PaperZ writes this file with each project and may write it again: do not edit it.
+%
+% main.tex holds the text, one pztext environment per unit, in reading order:
+%   \begin{pztext}{<unit id>} <translation> \end{pztext}
+% A pzkey environment holds the key of a figure's words, which follows its caption.
+% paperz-layout.tex says where each unit goes on the pages of original.pdf (\pzbox for
+% text, \pzlabelbox for the words of a figure or a table), what is covered first (\pzcover,
+% \pzpatch) and the size of each page (\pzpagesize). \pzpages then sets every page.
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{paperz-overlay}[2026/12/24 v2 PaperZ overlay]
+\RequirePackage{pdfpages}
+\RequirePackage{graphicx}
+\RequirePackage{xcolor}
+
+\setlength{\unitlength}{1bp}
+\newsavebox\pz@box
+\newdimen\pzsize
+\newdimen\pzmin
+\newif\ifpzshrink
+% The share of its size a unit's font may shrink to before its text overflows.
+\def\pz@minscale{0.45}
+% How far a box begins over the baseline of its first line, in font sizes.
+\def\pz@ascent{0.8}
+
+% \pzfitbox{width}{height}{font size}{first-line indent}{text}, lengths in bp: sets the
+% text into \pz@box, shrinking the font until it fits the height.
+\newcommand\pzfitbox[5]{%
+  \pzsize=#3bp\relax
+  \pzmin=\pz@minscale\pzsize
+  \loop
+    \sbox\pz@box{\parbox[t]{#1bp}{\fontsize{\the\pzsize}{\the\dimexpr 1.18\pzsize\relax}\selectfont
+      \sloppy\emergencystretch=2em\parindent=0pt\hspace*{#4bp}#5\par}}%
+    \pzshrinkfalse
+    \ifdim\dp\pz@box>\dimexpr #2bp-\pz@ascent\dimexpr #3bp\relax+0.15\pzsize\relax
+      \ifdim\pzsize>\pzmin \pzshrinktrue\fi
+    \fi
+  \ifpzshrink \pzsize=0.94\pzsize \repeat}
+% \pzfitlabel{width}{font size}{smallest size}{text}: a label on one line, shrunk until it
+% fits the width or reaches the smallest size.
+\newcommand\pzfitlabel[4]{%
+  \pzsize=#2bp\relax
+  \loop
+    \sbox\pz@box{\fontsize{\the\pzsize}{\the\dimexpr 1.18\pzsize\relax}\selectfont #4}%
+    \pzshrinkfalse
+    \ifdim\wd\pz@box>#1bp \ifdim\pzsize>#3bp \pzshrinktrue\fi\fi
+  \ifpzshrink \pzsize=0.94\pzsize \repeat}
+% \pzfitlabels{width}{font size}{smallest size}{height}{alignment}{text}: a label on
+% several lines.
+\newcommand\pzfitlabels[6]{%
+  \pzsize=#2bp\relax
+  \loop
+    \sbox\pz@box{\parbox[c]{#1bp}{\fontsize{\the\pzsize}{\the\dimexpr 1.18\pzsize\relax}\selectfont
+      #5\parindent=0pt\parskip=0pt #6\par}}%
+    \pzshrinkfalse
+    \ifdim\dimexpr\ht\pz@box+\dp\pz@box\relax>#4bp \ifdim\pzsize>#3bp \pzshrinktrue\fi\fi
+  \ifpzshrink \pzsize=0.94\pzsize \repeat}
+
+\ExplSyntaxOn
+\msg_new:nnn { paperz } { no-layout }
+  { Unit~'#1'~of~main.tex~has~no~place~in~paperz-layout.tex.~Check~its~ID. }
+\msg_new:nnn { paperz } { twice }
+  { Unit~'#1'~is~in~main.tex~twice. }
+\msg_new:nnn { paperz } { twice-layout }
+  { Unit~'#1'~has~two~places~in~paperz-layout.tex. }
+\msg_new:nnn { paperz } { unused }
+  { paperz-layout.tex~has~a~place~for~unit~'#1',~but~main.tex~has~no~text~for~it:~
+    the~place~stays~empty. }
+
+\int_new:N \g__pz_pages_int
+\seq_new:N \g__pz_ids_seq
+\prop_new:N \g__pz_used_prop
+\int_new:N \l__pz_page_int
+\int_new:N \l__pz_turn_int
+\tl_new:N \l__pz_x_tl
+\tl_new:N \l__pz_y_tl
+\tl_new:N \l__pz_w_tl
+\tl_new:N \l__pz_h_tl
+\tl_new:N \l__pz_size_tl
+\tl_new:N \l__pz_indent_tl
+\tl_new:N \l__pz_color_tl
+\tl_new:N \l__pz_room_tl
+\tl_new:N \l__pz_min_tl
+\tl_new:N \l__pz_side_tl
+\tl_new:N \l__pz_lines_tl
+\tl_new:N \l__pz_align_tl
+\tl_new:N \l__pz_file_tl
+\bool_new:N \l__pz_bold_bool
+\bool_new:N \l__pz_inline_bool
+
+\keys_define:nn { paperz }
+  {
+    page .int_set:N = \l__pz_page_int,
+    x .tl_set:N = \l__pz_x_tl,
+    y .tl_set:N = \l__pz_y_tl,
+    w .tl_set:N = \l__pz_w_tl,
+    h .tl_set:N = \l__pz_h_tl,
+    size .tl_set:N = \l__pz_size_tl,
+    indent .tl_set:N = \l__pz_indent_tl,
+    indent .initial:n = 0.00,
+    bold .bool_set:N = \l__pz_bold_bool,
+    bold .default:n = true,
+    color .tl_set:N = \l__pz_color_tl,
+    room .tl_set:N = \l__pz_room_tl,
+    min .tl_set:N = \l__pz_min_tl,
+    turn .int_set:N = \l__pz_turn_int,
+    side .tl_set:N = \l__pz_side_tl,
+    inline .bool_set:N = \l__pz_inline_bool,
+    inline .default:n = true,
+    lines .tl_set:N = \l__pz_lines_tl,
+    align .tl_set:N = \l__pz_align_tl,
+    align .initial:n = center,
+    file .tl_set:N = \l__pz_file_tl,
+  }
+
+% The drawings of page #1: what is set under the text (covers, patches) and the text.
+\cs_new_protected:Npn \__pz_page_tls:n #1
+  {
+    \tl_if_exist:cF { g__pz_back_#1_tl }
+      {
+        \tl_new:c { g__pz_back_#1_tl }
+        \tl_new:c { g__pz_front_#1_tl }
+      }
+  }
+
+% \pzpagesize{page}{width}{height}
+\NewDocumentCommand \pzpagesize { m m m }
+  {
+    \int_gset:Nn \g__pz_pages_int { \int_max:nn { \g__pz_pages_int } {#1} }
+    \tl_gset:cn { g__pz_paper_#1_tl } { {#2} {#3} }
+    \__pz_page_tls:n {#1}
+  }
+
+% \pzbox{unit id}{page=, x=, y=, w=, h=, size=, indent=, bold, color=}: a unit of text in a
+% box w wide and h high, its first baseline starting at (x, y).
+\NewDocumentCommand \pzbox { m m } { \__pz_place:nnn { text } {#1} {#2} }
+% \pzlabelbox{unit id}{page=, x=, y=, room=, size=, min=, turn=, side=, inline, lines=,
+% align=}: a label hanging from (x, y) on the side `side` of it, turned `turn` degrees.
+\NewDocumentCommand \pzlabelbox { m m } { \__pz_place:nnn { label } {#1} {#2} }
+% \pzlead{unit id}{text}: what goes before the unit's text (a number, a bullet, a
+% caption's label).
+\NewDocumentCommand \pzlead { m m } { \tl_gset:cn { g__pz_lead_#1_tl } {#2} }
+
+\cs_new_protected:Npn \__pz_place:nnn #1#2#3
+  {
+    \seq_if_in:NnT \g__pz_ids_seq {#2} { \msg_error:nnn { paperz } { twice-layout } {#2} }
+    \seq_gput_right:Nn \g__pz_ids_seq {#2}
+    \tl_gclear_new:c { g__pz_text_#2_tl }
+    \tl_gclear_new:c { g__pz_lead_#2_tl }
+    \tl_gclear_new:c { g__pz_key_#2_tl }
+    \group_begin:
+      \keys_set:nn { paperz } {#3}
+      \use:c { __pz_define_#1:n } {#2}
+      \__pz_page_tls:n { \int_use:N \l__pz_page_int }
+      \tl_gput_right:cn { g__pz_front_ \int_use:N \l__pz_page_int _tl } { \__pz_draw:n {#2} }
+    \group_end:
+  }
+
+\cs_new_protected:Npn \__pz_define_text:n #1
+  {
+    \tl_gset:cx { g__pz_fit_#1_tl }
+      {
+        \exp_not:N \pzfitbox
+          { \l__pz_w_tl } { \l__pz_h_tl } { \l__pz_size_tl } { \l__pz_indent_tl }
+      }
+    \tl_gset:cx { g__pz_pre_#1_tl }
+      {
+        \bool_if:NT \l__pz_bold_bool { \exp_not:N \raggedright \exp_not:N \bfseries }
+        \tl_if_empty:NF \l__pz_color_tl { \exp_not:N \color [HTML] { \l__pz_color_tl } }
+      }
+    \cs_gset:cpx { __pz_put_#1:n } ##1
+      { \exp_not:N \put ( \l__pz_x_tl , \l__pz_y_tl ) { ##1 } }
+  }
+
+\cs_new_protected:Npn \__pz_define_label:n #1
+  {
+    \tl_gset:cx { g__pz_fit_#1_tl }
+      {
+        \tl_if_empty:NTF \l__pz_lines_tl
+          { \exp_not:N \pzfitlabel { \l__pz_room_tl } { \l__pz_size_tl } { \l__pz_min_tl } }
+          {
+            \exp_not:N \pzfitlabels { \l__pz_room_tl } { \l__pz_size_tl } { \l__pz_min_tl }
+              { \l__pz_lines_tl }
+              {
+                \str_if_eq:VnTF \l__pz_align_tl { left }
+                  { \exp_not:N \raggedright }
+                  { \exp_not:N \centering }
+              }
+          }
+      }
+    \tl_gclear:c { g__pz_pre_#1_tl }
+    \cs_gset:cpx { __pz_put_#1:n } ##1
+      {
+        \exp_not:N \put ( \l__pz_x_tl , \l__pz_y_tl )
+          {
+            \bool_if:NTF \l__pz_inline_bool
+              {
+                \exp_not:N \makebox (0,0) [ \l__pz_side_tl ]
+                  { \exp_not:N \smash { ##1 } }
+              }
+              {
+                \int_compare:nNnTF { \l__pz_turn_int } = { 0 }
+                  { \__pz_makebox:n {##1} }
+                  {
+                    \exp_not:N \rotatebox { \int_use:N \l__pz_turn_int }
+                      { \__pz_makebox:n {##1} }
+                  }
+              }
+          }
+      }
+  }
+% Expands to the box around a label's text, within \__pz_define_label:n.
+\cs_new:Npn \__pz_makebox:n #1
+  {
+    \exp_not:N \makebox (0,0)
+    \tl_if_empty:NF \l__pz_side_tl { [ \l__pz_side_tl ] }
+    { #1 }
+  }
+
+% \pzcover{page=, x=, y=, w=, h=}: a white box over text that cannot be taken off the page.
+\NewDocumentCommand \pzcover { m }
+  {
+    \group_begin:
+      \keys_set:nn { paperz } {#1}
+      \__pz_page_tls:n { \int_use:N \l__pz_page_int }
+      \tl_gput_right:cx { g__pz_back_ \int_use:N \l__pz_page_int _tl }
+        {
+          \exp_not:N \put ( \l__pz_x_tl , \l__pz_y_tl )
+            {
+              \exp_not:N \textcolor { white }
+                { \exp_not:N \rule { \l__pz_w_tl bp } { \l__pz_h_tl bp } }
+            }
+        }
+    \group_end:
+  }
+% \pzpatch{page=, x=, y=, w=, h=, file=}: a picture set over a piece of the page.
+\NewDocumentCommand \pzpatch { m }
+  {
+    \group_begin:
+      \keys_set:nn { paperz } {#1}
+      \__pz_page_tls:n { \int_use:N \l__pz_page_int }
+      \tl_gput_right:cx { g__pz_back_ \int_use:N \l__pz_page_int _tl }
+        {
+          \exp_not:N \put ( \l__pz_x_tl , \l__pz_y_tl )
+            {
+              \exp_not:N \includegraphics
+                [ width = \l__pz_w_tl bp , height = \l__pz_h_tl bp ] { \l__pz_file_tl }
+            }
+        }
+    \group_end:
+  }
+
+% The text of unit #1 set into \pz@box.
+\cs_new_protected:Npn \__pz_fit:n #1
+  {
+    \use:x
+      {
+        \exp_not:v { g__pz_fit_#1_tl }
+          {
+            \exp_not:v { g__pz_pre_#1_tl }
+            \exp_not:v { g__pz_lead_#1_tl }
+            \exp_not:v { g__pz_text_#1_tl }
+            \exp_not:v { g__pz_key_#1_tl }
+          }
+      }
+  }
+\cs_new_protected:Npn \__pz_draw:n #1
+  { \use:c { __pz_put_#1:n } { \__pz_fit:n {#1} \usebox \pz@box } }
+
+\NewDocumentEnvironment { pztext } { m +b }
+  {
+    \prop_if_in:NnTF \g__pz_used_prop {#1}
+      { \msg_error:nnn { paperz } { twice } {#1} }
+      {
+        \prop_gput:Nnn \g__pz_used_prop {#1} { }
+        \seq_if_in:NnTF \g__pz_ids_seq {#1}
+          { \tl_gset:cx { g__pz_text_#1_tl } { \tl_trim_spaces:n {#2} } }
+          { \msg_error:nnn { paperz } { no-layout } {#1} }
+      }
+  }
+  { }
+\NewDocumentEnvironment { pzkey } { m +b }
+  { \tl_gset:cx { g__pz_key_#1_tl } { \exp_not:N \par \tl_trim_spaces:n {#2} } }
+  { }
+
+% \pzdrawpage{page}: what is set over page #1, in picture mode.
+\NewDocumentCommand \pzdrawpage { m }
+  {
+    \unitlength = 1bp \relax
+    \tl_use:c { g__pz_back_#1_tl }
+    \tl_use:c { g__pz_front_#1_tl }
+  }
+\cs_new_protected:Npn \__pz_include:n #1
+  {
+    \tl_if_empty:cTF { g__pz_front_#1_tl }
+      {
+        \tl_if_empty:cTF { g__pz_back_#1_tl }
+          { \includepdf [ pages = #1 , fitpaper ] { original.pdf } }
+          { \__pz_include_drawn:n {#1} }
+      }
+      { \__pz_include_drawn:n {#1} }
+  }
+\cs_new_protected:Npn \__pz_include_drawn:n #1
+  { \includepdf [ pages = #1 , fitpaper , picturecommand = { \pzdrawpage {#1} } ] { original.pdf } }
+
+% \pzpages: every page of original.pdf, with its units set over it.
+\NewDocumentCommand \pzpages { }
+  {
+    \int_step_inline:nn { \g__pz_pages_int } { \__pz_include:n {##1} }
+    \seq_map_inline:Nn \g__pz_ids_seq
+      {
+        \prop_if_in:NnF \g__pz_used_prop {##1}
+          { \msg_warning:nnn { paperz } { unused } {##1} }
+      }
+  }
+\ExplSyntaxOff
+\endinput
