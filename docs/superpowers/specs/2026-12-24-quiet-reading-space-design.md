@@ -90,7 +90,7 @@ write: [▶ compile] [engine ▾] [⟳ auto]  [Gốc|Dịch|Song song] [⛓] [�
 - `paperz-core::projects` gets `export_zip(&self, id, dest: &Path) -> Result<(), ProjectError>`: writes, atomically (temp file then rename beside `dest`), a zip holding:
   - every file of the project tree as `Projects::tree` lists it (that already leaves out `.paperz/`), under a top folder named after the project (sanitised for file names);
   - the translated PDF (`.paperz/preview.pdf`) at the top of that folder as `<project name>.pdf`, if one exists (if not, the zip still holds the sources);
-  - left out: LaTeX build leftovers in the tree (`*.aux`, `*.log`, `*.synctex.gz`, `*.fls`, `*.fdb_latexmk`, `*.out`, `*.toc`, `*.xdv`); `.bbl` is kept, since arXiv sources often ship one without the `.bib`.
+  - left out: LaTeX build leftovers in the tree (`*.aux`, `*.log`, `*.synctex.gz`, `*.fls`, `*.fdb_latexmk`, `*.out`, `*.toc`, `*.xdv`); every source file is kept, `.bib` included; `.bbl` is kept too, since arXiv sources often ship one without the `.bib`. A test checks that a `.bib` is in the zip.
   - The bundled fonts and their `OFL.txt` are already in the project's `fonts/` folder (written by `paperz-pipeline::tex::fonts`), so they come with the tree.
 - Tauri command `export_project_zip(project_id, dest)`, a thin wrapper like `export_project_pdf`. The UI asks for the path with the same save dialog as **Lưu PDF**, default name `<project>.zip`.
 - Tests against a temporary project: contents listed, `.paperz/` absent, build leftovers absent, PDF present under its name, unicode project names, a missing preview.
