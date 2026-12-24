@@ -64,8 +64,10 @@ const MAX_INCLUDE_DEPTH: usize = 16;
 /// What to write besides the translations.
 #[derive(Debug, Clone, Default)]
 pub struct InPlaceOptions {
-    /// Inserted before `\documentclass` in the main file.
-    pub before_class: String,
+    /// Inserted at the very start of the main file (after a byte-order mark), so it comes
+    /// before anything the preamble uses, `\pdfoutput=1` above `\documentclass` included.
+    /// Not written in a main file without `\documentclass`.
+    pub at_start: String,
     /// Inserted before `\begin{document}` in the main file.
     pub before_document: String,
     /// Block IDs to leave in the source language.
@@ -167,6 +169,11 @@ pub fn translate_in_place(
         .find("\\end{document}")
         .map_or(main_masked.text.len(), |r| body_start + r);
     let class = find_command_text(&main_masked.text, "\\documentclass");
+    let main_start = if main_raw.starts_with('\u{feff}') {
+        '\u{feff}'.len_utf8()
+    } else {
+        0
+    };
     walker
         .texts
         .insert(main_path.clone(), (main_raw, main_masked));
@@ -207,10 +214,8 @@ pub fn translate_in_place(
     }
     writer.write_keys(&captions, &mut edits);
     let main_edits = edits.entry(main_path.clone()).or_default();
-    if !options.before_class.is_empty()
-        && let Some(at) = class
-    {
-        main_edits.push((at, at, options.before_class.clone()));
+    if !options.at_start.is_empty() && class.is_some() {
+        main_edits.push((main_start, main_start, options.at_start.clone()));
     }
     let mut before_document = options.before_document.clone();
     if !writer.strips.is_empty() {

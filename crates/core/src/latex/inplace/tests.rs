@@ -228,20 +228,22 @@ fn included_files_are_rewritten_too() {
 }
 
 #[test]
-fn preamble_goes_before_the_class_and_the_document() {
+fn preamble_goes_at_the_start_and_before_the_document() {
+    // `\pdfoutput=1` on the first line, as arXiv asks for: the start text must come before
+    // it, or XeLaTeX stops at a pdfTeX setting it does not have.
     let files = project(&[(
         "main.tex",
-        "% header\n\\documentclass{article}\n\\begin{document}\nHi.\n\\end{document}\n",
+        "\\pdfoutput=1\n% header\n\\documentclass{article}\n\\begin{document}\nHi.\n\\end{document}\n",
     )]);
     let options = InPlaceOptions {
-        before_class: "%TOP\n".into(),
+        at_start: "%TOP\n".into(),
         before_document: "%PRE\n".into(),
         ..InPlaceOptions::default()
     };
     let out = run(&files, &BTreeMap::new(), &options);
     assert_eq!(
         out.files["main.tex"],
-        "% header\n%TOP\n\\documentclass{article}\n%PRE\n\\begin{document}\nHi.\n\\end{document}\n"
+        "%TOP\n\\pdfoutput=1\n% header\n\\documentclass{article}\n%PRE\n\\begin{document}\nHi.\n\\end{document}\n"
     );
 }
 

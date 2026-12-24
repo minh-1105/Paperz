@@ -47,8 +47,9 @@ use crate::tex::compile::{CompileError, CompileRequest, CompileStatus, compile};
 use crate::tex::fonts::{FONTSPEC_PREAMBLE, install_fonts};
 use crate::tex::guard::{GuardFinding, check_dir};
 
-/// Before `\documentclass`: pdfTeX's settings as harmless counters when the engine (XeTeX)
-/// has none, so `\pdfoutput=1` and the like do not stop the compile.
+/// At the start of the main file: pdfTeX's settings as harmless counters when the engine
+/// (XeTeX) has none, so `\pdfoutput=1` and the like do not stop the compile, even on the
+/// first line, where arXiv asks for it.
 pub const PDFTEX_SHIM: &str = "% PaperZ: pdfTeX settings this source may use, for XeLaTeX.\n\
 \\ifdefined\\pdfoutput\\else\\newcount\\pdfoutput\\fi\n\
 \\ifdefined\\pdfminorversion\\else\\newcount\\pdfminorversion\\fi\n\
@@ -341,7 +342,7 @@ impl Builder {
     /// Writes the source with every translation except those in `skip`.
     fn write(&self, skip: &BTreeSet<String>) -> Result<InPlace, FromSourceError> {
         let options = InPlaceOptions {
-            before_class: PDFTEX_SHIM.to_owned(),
+            at_start: PDFTEX_SHIM.to_owned(),
             before_document: vietnamese_preamble(),
             skip: skip.clone(),
             figures: self.figures.clone(),

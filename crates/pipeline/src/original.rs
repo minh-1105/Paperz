@@ -174,7 +174,7 @@ async fn build(
     copy_dir(source_dir, dir)?;
     adapt_dir(dir)?;
     let options = InPlaceOptions {
-        before_class: PDFTEX_SHIM.to_owned(),
+        at_start: PDFTEX_SHIM.to_owned(),
         before_document: TRANSPARENT.to_owned(),
         ..InPlaceOptions::default()
     };

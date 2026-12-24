@@ -231,11 +231,12 @@ async fn writes_translations_into_the_papers_own_source() {
         "{tex}"
     );
     assert!(tex.contains("{\\global\\WF@floattrue}"), "{tex}");
-    // The shim comes before the class, the font after it.
-    let shim = tex.find("\\ifdefined\\pdfoutput").unwrap_or(usize::MAX);
+    // The shim comes first, before the source's own `\pdfoutput=1`; the font after the class.
+    assert!(tex.starts_with("% PaperZ: pdfTeX settings"), "{tex}");
+    let pdfoutput = tex.find("\\pdfoutput=1").unwrap_or(0);
     let class = tex.find("\\documentclass").unwrap_or(0);
     let font = tex.find("\\setmainfont").unwrap_or(0);
-    assert!(shim < class && class < font);
+    assert!(0 < pdfoutput && pdfoutput < class && class < font);
     assert!(
         f.projects
             .dir(&meta.id)
@@ -561,6 +562,32 @@ async fn real_tex_compiles_translated_drawings() {
     assert!(ok(f.projects.read_preview(&made.project.id)).is_some());
     let original = ok(f.projects.read_original(&made.project.id)).unwrap_or_default();
     assert!(original.starts_with(b"%PDF"), "no original");
+}
+
+/// arXiv asks for `\pdfoutput=1` on a source's first line, which XeLaTeX does not know.
+#[tokio::test]
+#[ignore = "needs TeX (XeLaTeX) installed on this machine"]
+async fn real_tex_compiles_a_source_with_pdfoutput_on_its_first_line() {
+    use paperz_pipeline::tex::discover::discover;
+
+    let tex = discover().await.unwrap_or_else(|| panic!("no TeX found"));
+    assert!(MAIN.starts_with("\\pdfoutput=1\n"));
+    let f = fixture(MAIN, |t| format!("Bản dịch: {t}")).await;
+    let made = ok(project_from_source(
+        &f.library,
+        &f.projects,
+        Some(&tex),
+        DOC_ID,
+        "",
+        LabelMode::Place,
+        Duration::from_secs(600),
+        no_sidecar,
+    )
+    .await);
+    let written = ok(f.projects.read_text(&made.project.id, "main.tex"));
+    assert_eq!(made.compile, Some(CompileStatus::Success), "{written}");
+    assert!(made.culprits.is_empty(), "{:?}\n{written}", made.culprits);
+    assert!(ok(f.projects.read_preview(&made.project.id)).is_some());
 }
 
 #[tokio::test]
