@@ -154,6 +154,8 @@ fn main() -> anyhow::Result<()> {
             commands::new_project_from_source,
             commands::new_project_from_pdf,
             commands::read_overlay_edits,
+            commands::export_xliff,
+            commands::import_xliff,
             commands::compile_project,
             commands::sync_to_pdf,
             commands::sync_to_source,

@@ -18,6 +18,7 @@ import type {
   PageProgress,
   PaperOverview,
   PaperSummary,
+  ImportXliff,
   ReadEdits,
   PdfSpot,
   ProjectCompile,
@@ -347,6 +348,29 @@ export function newProjectFromSource(
  *  paper's translations; units in `overwrite` replace translations changed in PaperZ since. */
 export function readOverlayEdits(projectId: string, overwrite: string[]): Promise<ReadEdits> {
   return invoke("read_overlay_edits", { projectId, overwrite });
+}
+
+/** Saves a paper with its translations as an XLIFF 2.1 file at `dest`. */
+export function exportXliff(docId: string, dest: string): Promise<void> {
+  return invoke("export_xliff", { docId, dest });
+}
+
+/** Asks the user where to save an XLIFF file; `name` is the suggested file name. */
+export async function pickSaveXliff(name: string): Promise<string | null> {
+  const path = await save({ defaultPath: name, filters: [{ name: "XLIFF", extensions: ["xlf", "xliff"] }] });
+  return path ?? null;
+}
+
+/** Asks the user for an XLIFF file to read. */
+export async function pickXliff(): Promise<string | null> {
+  const path = await open({ multiple: false, directory: false, filters: [{ name: "XLIFF", extensions: ["xlf", "xliff"] }] });
+  return typeof path === "string" ? path : null;
+}
+
+/** Saves the targets of the XLIFF file at `source` as the paper's translations (yours); units in
+ *  `overwrite` replace ones changed in PaperZ since. Rejects `other_paper`, `not_xliff`, `too_large`. */
+export function importXliff(docId: string, source: string, overwrite: string[]): Promise<ImportXliff> {
+  return invoke("import_xliff", { docId, source, overwrite });
 }
 
 export function newProjectFromPdf(

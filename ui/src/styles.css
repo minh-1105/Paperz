@@ -259,6 +259,26 @@ button {
   margin: 8px 0 0;
 }
 
+/* A paper's XLIFF buttons, under rename and delete, and what reading a file did. */
+.xliff-actions {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: var(--hair);
+}
+
+.xliff-actions p {
+  margin: 8px 0 0;
+}
+
+.xliff-actions .tbtn {
+  margin-top: 6px;
+}
+
+.xliff-rejected {
+  margin: 4px 0 0;
+  padding-left: 16px;
+}
+
 .side-edit .input {
   width: 100%;
   margin-bottom: 8px;

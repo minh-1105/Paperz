@@ -1,5 +1,31 @@
 {
   "sidebar": {
+    "xliff": {
+      "export": "Save as XLIFF",
+      "import": "Read XLIFF",
+      "running": "Working…",
+      "saved": "Saved the XLIFF file. Translate it in another tool, then read it here.",
+      "read_one": "Saved {{count}} translation from the file as yours.",
+      "read_other": "Saved {{count}} translations from the file as yours.",
+      "nothing": "The file has no new translations.",
+      "conflicts_one": "{{ids}} was changed in PaperZ after the file was saved, so the file did not replace it.",
+      "conflicts_other": "{{count}} blocks were changed in PaperZ after the file was saved, so the file did not replace them: {{ids}}.",
+      "overwrite": "Replace them with the file",
+      "rejected": "These translations were not saved:",
+      "problem": {
+        "notInPaper": "{{id}}: this paper has no such block.",
+        "unknownCode": "{{id}}: the code {{code}} is not one of this block's.",
+        "incomplete": "{{id}}: only part of the block is translated.",
+        "placeholders": "{{id}}: a formula, citation or link of the block is missing or appears twice.",
+        "empty": "{{id}}: the translation is empty."
+      },
+      "error": {
+        "otherPaper": "This file was not saved from this paper.",
+        "notXliff": "This is not an XLIFF 2 file.",
+        "tooLarge": "The file is too large.",
+        "failed": "Could not do it: {{message}}"
+      }
+    },
     "more": "Rename or delete {{name}}",
     "moreShort": "Rename, delete",
     "rename": "Rename",

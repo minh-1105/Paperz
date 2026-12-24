@@ -5,6 +5,7 @@ import { Tooltip } from "../components/ui/tooltip-clean";
 import { Icon } from "../shell/icons";
 import { ProgressMark } from "../shell/ProgressMark";
 import type { AsyncState } from "../useAsync";
+import { XliffActions, type XliffApi } from "./XliffActions";
 
 interface Props {
   papers: AsyncState<PaperSummary[]>;
@@ -23,6 +24,10 @@ interface Props {
   /** Deletes for good; asked for in the row first. */
   onDeletePaper: (docId: string) => Promise<void>;
   onDeleteProject: (id: string) => Promise<void>;
+  /** A paper's translations to and from an XLIFF file, in its row's actions. */
+  xliff?: XliffApi;
+  /** A paper's translations changed from an XLIFF file. */
+  onXliffRead?: (docId: string) => void;
 }
 
 /** The papers in the library and the way to add one, then the LaTeX projects and the way to
@@ -41,6 +46,8 @@ export function LibraryPanel({
   onRenameProject,
   onDeletePaper,
   onDeleteProject,
+  xliff,
+  onXliffRead,
 }: Props) {
   const { t } = useTranslation();
   return (
@@ -65,6 +72,16 @@ export function LibraryPanel({
               }
               onRename={(title) => onRenamePaper(paper.doc_id, title)}
               onDelete={() => onDeletePaper(paper.doc_id)}
+              more={
+                xliff && (
+                  <XliffActions
+                    docId={paper.doc_id}
+                    title={paper.title}
+                    api={xliff}
+                    onRead={() => onXliffRead?.(paper.doc_id)}
+                  />
+                )
+              }
             >
               <button
                 type="button"
@@ -146,12 +163,15 @@ function Editable({
   question,
   onRename,
   onDelete,
+  more,
   children,
 }: {
   name: string;
   question: string;
   onRename: (name: string) => Promise<void>;
   onDelete: () => Promise<void>;
+  /** Other actions, under rename and delete. */
+  more?: ReactNode;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -244,6 +264,7 @@ function Editable({
               </button>
             </div>
           )}
+          {open === "actions" && more}
           {open === "rename" && (
             <form
               onSubmit={(e) => {

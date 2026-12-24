@@ -34,6 +34,7 @@ use paperz_pipeline::terminology::TermsReport;
 use paperz_pipeline::tex::config::TexSettings;
 use paperz_pipeline::tex::synctex::{PdfSpot, SourceSpot};
 use paperz_pipeline::update::{UpdateInfo, UpdateProgress};
+use paperz_pipeline::xliff::ImportXliff;
 use paperz_pipeline::{BlockReport, TranslateEvent};
 use schemars::JsonSchema;
 
@@ -67,6 +68,7 @@ struct Api {
     from_source: FromSource,
     from_pdf: FromPdf,
     read_edits: ReadEdits,
+    import_xliff: ImportXliff,
     pdf_spot: PdfSpot,
     source_spot: SourceSpot,
     update_info: UpdateInfo,

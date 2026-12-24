@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import "../i18n";
-import type { PaperSummary, ProjectMeta } from "../api/generated";
+import type { ImportXliff, PaperSummary, ProjectMeta } from "../api/generated";
 import { LibraryPanel } from "./LibraryPanel";
+import type { XliffApi } from "./XliffActions";
 
 const paper: PaperSummary = {
   doc_id: "arxiv-1706.03762v7",
@@ -86,6 +87,57 @@ describe("LibraryPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Xoá" }));
     expect(onDeletePaper).toHaveBeenCalledWith("arxiv-1706.03762v7");
     expect(await screen.findByText(/Đợi xong rồi thử lại/)).toBeTruthy();
+  });
+
+  it("saves a paper as XLIFF and reads one back, saying what it could not save", async () => {
+    const first: ImportXliff = {
+      saved: ["s1.b1"],
+      unchanged: 2,
+      conflicts: [{ id: "s1.b2", current: "Của bạn", edited: "Trong file" }],
+      rejected: [{ id: "s1.b3", problem: { kind: "unreadable", problem: { kind: "unknown_code", code: "<ph Z1>" } } }],
+    };
+    const xliff: XliffApi = {
+      save: vi.fn().mockResolvedValue(true),
+      pick: vi.fn().mockResolvedValue("C:/a.xlf"),
+      read: vi
+        .fn<XliffApi["read"]>()
+        .mockResolvedValueOnce(first)
+        .mockResolvedValueOnce({ saved: ["s1.b2"], unchanged: 3, conflicts: [], rejected: [] }),
+    };
+    const onXliffRead = vi.fn();
+    render(
+      <LibraryPanel
+        {...base}
+        papers={{ status: "done", value: [paper] }}
+        xliff={xliff}
+        onXliffRead={onXliffRead}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Đổi tên hoặc xoá Attention Is All You Need" }));
+    fireEvent.click(screen.getByRole("button", { name: "Lưu thành XLIFF" }));
+    expect(xliff.save).toHaveBeenCalledWith("arxiv-1706.03762v7", "Attention Is All You Need");
+    expect(await screen.findByText(/Đã lưu file XLIFF/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Đọc XLIFF" }));
+    expect(await screen.findByText("Đã lưu 1 bản dịch trong file làm bản dịch của bạn.")).toBeTruthy();
+    expect(xliff.read).toHaveBeenCalledWith("arxiv-1706.03762v7", "C:/a.xlf", []);
+    expect(onXliffRead).toHaveBeenCalledWith("arxiv-1706.03762v7");
+    expect(screen.getByText("s1.b3: mã <ph Z1> không thuộc đoạn này.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Thay bằng bản trong file" }));
+    expect(xliff.read).toHaveBeenLastCalledWith("arxiv-1706.03762v7", "C:/a.xlf", ["s1.b2"]);
+    expect(await screen.findByText("Đã lưu 1 bản dịch trong file làm bản dịch của bạn.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Thay bằng bản trong file" })).toBeNull();
+  });
+
+  it("says why an XLIFF file was not read", async () => {
+    const xliff: XliffApi = {
+      save: vi.fn().mockResolvedValue(false),
+      pick: vi.fn().mockResolvedValue("C:/b.xlf"),
+      read: vi.fn().mockRejectedValue("other_paper"),
+    };
+    render(<LibraryPanel {...base} papers={{ status: "done", value: [paper] }} xliff={xliff} />);
+    fireEvent.click(screen.getByRole("button", { name: "Đổi tên hoặc xoá Attention Is All You Need" }));
+    fireEvent.click(screen.getByRole("button", { name: "Đọc XLIFF" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("File này không được lưu từ bài này.");
   });
 
   it("renames a project", async () => {

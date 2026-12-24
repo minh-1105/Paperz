@@ -1,5 +1,31 @@
 {
   "sidebar": {
+    "xliff": {
+      "export": "Lưu thành XLIFF",
+      "import": "Đọc XLIFF",
+      "running": "Đang làm…",
+      "saved": "Đã lưu file XLIFF. Dịch nó bằng công cụ khác rồi đọc lại ở đây.",
+      "read_one": "Đã lưu {{count}} bản dịch trong file làm bản dịch của bạn.",
+      "read_other": "Đã lưu {{count}} bản dịch trong file làm bản dịch của bạn.",
+      "nothing": "File không có bản dịch nào mới.",
+      "conflicts_one": "{{ids}} đã được sửa trong PaperZ sau khi lưu file, nên file không thay nó.",
+      "conflicts_other": "{{count}} đoạn đã được sửa trong PaperZ sau khi lưu file, nên file không thay chúng: {{ids}}.",
+      "overwrite": "Thay bằng bản trong file",
+      "rejected": "Các bản dịch này chưa được lưu:",
+      "problem": {
+        "notInPaper": "{{id}}: bài này không có đoạn đó.",
+        "unknownCode": "{{id}}: mã {{code}} không thuộc đoạn này.",
+        "incomplete": "{{id}}: đoạn mới được dịch một phần.",
+        "placeholders": "{{id}}: thiếu hoặc lặp một công thức, trích dẫn hay liên kết của đoạn.",
+        "empty": "{{id}}: bản dịch để trống."
+      },
+      "error": {
+        "otherPaper": "File này không được lưu từ bài này.",
+        "notXliff": "Đây không phải file XLIFF 2.",
+        "tooLarge": "File quá lớn.",
+        "failed": "Không làm được: {{message}}"
+      }
+    },
     "more": "Đổi tên hoặc xoá {{name}}",
     "moreShort": "Đổi tên, xoá",
     "rename": "Đổi tên",

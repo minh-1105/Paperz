@@ -66,6 +66,10 @@ import {
   newProjectFromSource,
   newProjectFromPdf,
   readOverlayEdits,
+  exportXliff,
+  pickSaveXliff,
+  pickXliff,
+  importXliff,
   syncToPdf,
   syncToSource,
   type TranslateOptions,
@@ -82,6 +86,7 @@ import { ContentsPanel } from "./read/ContentsPanel";
 import { applySave, startEdit, type EditTarget } from "./read/editing";
 import { savedLabelMode } from "./read/labelMode";
 import { LibraryPanel } from "./read/LibraryPanel";
+import type { XliffApi } from "./read/XliffActions";
 import { OverwriteBar } from "./read/OverwriteBar";
 import { SetAsidePanel } from "./read/SetAsidePanel";
 import { GlossaryPanel } from "./panels/GlossaryPanel";
@@ -199,6 +204,17 @@ const AUTO_COMPILE_KEY = "paperz.autoCompile";
 
 /** A block without an answer for this long gets a note: the model may be overloaded. */
 const SLOW_MS = 60_000;
+
+const XLIFF: XliffApi = {
+  save: async (docId, title) => {
+    const dest = await pickSaveXliff(`${title.trim() || "paper"}.xlf`);
+    if (!dest) return false;
+    await exportXliff(docId, dest);
+    return true;
+  },
+  pick: () => pickXliff(),
+  read: (docId, source, overwrite) => importXliff(docId, source, overwrite),
+};
 
 /** `path` after `from` was renamed to `to`, if `path` is `from` or inside it. */
 function movedPath(path: string, from: string, to: string): string | null {
@@ -900,6 +916,14 @@ export function App() {
             }
             onDeletePaper={removePaper}
             onDeleteProject={removeProject}
+            xliff={XLIFF}
+            onXliffRead={(id) => {
+              reloadPapers();
+              if (id === docId) {
+                reloadView();
+                reloadOverview();
+              }
+            }}
           />
         );
       case "contents":

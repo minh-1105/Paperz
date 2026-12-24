@@ -42,6 +42,9 @@ use paperz_pipeline::tex::compile::CompileError;
 use paperz_pipeline::tex::config::{self as tex_config, TexSettings};
 use paperz_pipeline::tex::synctex::{PdfSpot, SourceSpot, SyncError};
 use paperz_pipeline::tex::{TexInstall, discover};
+use paperz_pipeline::xliff::{
+    ImportXliff, ImportXliffError, export_xliff as write_xliff, import_xliff as read_xliff,
+};
 use paperz_pipeline::{BlockReport, PipelineError, TranslateEvent, TranslateOptions};
 use tauri::State;
 use tauri::ipc::{Channel, Response};
@@ -1015,6 +1018,41 @@ pub async fn read_overlay_edits(
             ReadEditsError::NotOverlay => "not_overlay".to_owned(),
             ReadEditsError::Main(ReadError::Twice { id, .. }) => format!("main_twice:{id}"),
             ReadEditsError::Main(ReadError::Unclosed { id, .. }) => format!("main_unclosed:{id}"),
+            other => message(other),
+        })
+}
+
+/// Saves paper `doc_id` with its translations as an XLIFF 2.1 file at `dest`, a path the
+/// user picked in the save dialog.
+#[tauri::command]
+pub async fn export_xliff(
+    state: State<'_, AppState>,
+    doc_id: String,
+    dest: String,
+) -> Result<(), String> {
+    write_xliff(&state.library, &doc_id, Path::new(&dest))
+        .await
+        .map_err(message)
+}
+
+/// Saves the targets of the XLIFF file at `source` (picked in the open dialog) as the
+/// translations of paper `doc_id` (yours). A translation you changed in PaperZ since the file
+/// was written is kept unless its unit is in `overwrite`. Rejects with `other_paper` (the file
+/// was written for another paper), `not_xliff` or `too_large`.
+#[tauri::command]
+pub async fn import_xliff(
+    state: State<'_, AppState>,
+    doc_id: String,
+    source: String,
+    overwrite: Vec<String>,
+) -> Result<ImportXliff, String> {
+    let overwrite = overwrite.into_iter().collect();
+    read_xliff(&state.library, &doc_id, Path::new(&source), &overwrite)
+        .await
+        .map_err(|e| match e {
+            ImportXliffError::OtherPaper => "other_paper".to_owned(),
+            ImportXliffError::Xliff(_) => "not_xliff".to_owned(),
+            ImportXliffError::TooLarge => "too_large".to_owned(),
             other => message(other),
         })
 }

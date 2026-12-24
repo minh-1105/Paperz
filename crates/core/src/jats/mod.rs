@@ -9,7 +9,7 @@
 //! `\cite{…}` of reference IDs), links, inline code, and formatting pairs for bold,
 //! italic and underline. Peer-review reports (`<sub-article>`) are left out.
 
-mod dom;
+pub(crate) mod dom;
 mod import;
 mod mathml;
 #[cfg(test)]

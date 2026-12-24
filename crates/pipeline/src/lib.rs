@@ -35,6 +35,7 @@ pub mod summary;
 pub mod terminology;
 pub mod tex;
 pub mod update;
+pub mod xliff;
 
 use std::collections::{BTreeMap, BTreeSet};
 

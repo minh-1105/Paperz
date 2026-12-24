@@ -351,6 +351,35 @@ found: string
 } | {
 kind: "braces"
 })
+/**
+ * Why a target was not saved.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "ImportProblem".
+ */
+export type ImportProblem = ({
+kind: "not_in_paper"
+} | {
+kind: "unreadable"
+problem: XliffProblem
+} | {
+kind: "placeholders"
+issues: PlaceholderIssue[]
+} | {
+kind: "empty"
+})
+/**
+ * Why a unit's target cannot be read back.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "XliffProblem".
+ */
+export type XliffProblem = ({
+kind: "unknown_code"
+code: string
+} | {
+kind: "incomplete"
+})
 
 /**
  * Every type the app sends to its UI. Only its `$defs` are used by the UI; the struct
@@ -382,6 +411,7 @@ from_paper: FromPaper
 from_source: FromSource
 from_pdf: FromPdf
 read_edits: ReadEdits
+import_xliff: ImportXliff
 pdf_spot: PdfSpot
 source_spot: SourceSpot
 update_info: UpdateInfo
@@ -1152,6 +1182,39 @@ id: string
  */
 line: number
 problem: EditProblem
+}
+/**
+ * What [`import_xliff`] did with the units of the file.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "ImportXliff".
+ */
+export interface ImportXliff {
+/**
+ * Units whose target was saved as their translation (yours).
+ */
+saved: string[]
+/**
+ * Units whose target is the translation they have, or the one the file was written with.
+ */
+unchanged: number
+/**
+ * Units with a new target whose translation you also changed in PaperZ since the file
+ * was written: nothing was saved; import again with their IDs in `overwrite` to keep it.
+ */
+conflicts: EditConflict[]
+/**
+ * Units whose target could not be saved, and why.
+ */
+rejected: XliffRejected[]
+}
+/**
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "XliffRejected".
+ */
+export interface XliffRejected {
+id: string
+problem: ImportProblem
 }
 /**
  * A place in the PDF, in PDF points from the page's top-left corner.

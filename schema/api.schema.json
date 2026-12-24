@@ -76,6 +76,9 @@
     "read_edits": {
       "$ref": "#/$defs/ReadEdits"
     },
+    "import_xliff": {
+      "$ref": "#/$defs/ImportXliff"
+    },
     "pdf_spot": {
       "$ref": "#/$defs/PdfSpot"
     },
@@ -115,6 +118,7 @@
     "from_source",
     "from_pdf",
     "read_edits",
+    "import_xliff",
     "pdf_spot",
     "source_spot",
     "update_info",
@@ -2638,6 +2642,161 @@
         }
       ],
       "description": "Why a unit's LaTeX could not be read back."
+    },
+    "ImportXliff": {
+      "type": "object",
+      "properties": {
+        "saved": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Units whose target was saved as their translation (yours)."
+        },
+        "unchanged": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0,
+          "description": "Units whose target is the translation they have, or the one the file was written with."
+        },
+        "conflicts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EditConflict"
+          },
+          "description": "Units with a new target whose translation you also changed in PaperZ since the file\nwas written: nothing was saved; import again with their IDs in `overwrite` to keep it."
+        },
+        "rejected": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/XliffRejected"
+          },
+          "description": "Units whose target could not be saved, and why."
+        }
+      },
+      "required": [
+        "saved",
+        "unchanged",
+        "conflicts",
+        "rejected"
+      ],
+      "description": "What [`import_xliff`] did with the units of the file."
+    },
+    "XliffRejected": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "problem": {
+          "$ref": "#/$defs/ImportProblem"
+        }
+      },
+      "required": [
+        "id",
+        "problem"
+      ]
+    },
+    "ImportProblem": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "not_in_paper"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "description": "The paper has no unit with this ID to translate."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "unreadable"
+            },
+            "problem": {
+              "$ref": "#/$defs/XliffProblem"
+            }
+          },
+          "required": [
+            "kind",
+            "problem"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "placeholders"
+            },
+            "issues": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/PlaceholderIssue"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "issues"
+          ],
+          "description": "The target breaks the unit's placeholders."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "empty"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ],
+      "description": "Why a target was not saved."
+    },
+    "XliffProblem": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "unknown_code"
+            },
+            "code": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "code"
+          ],
+          "description": "An inline code PaperZ did not write, or one whose ID was changed."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "incomplete"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "description": "Some of the unit's segments have a target and others not."
+        }
+      ],
+      "description": "Why a unit's target cannot be read back."
     },
     "PdfSpot": {
       "type": "object",
