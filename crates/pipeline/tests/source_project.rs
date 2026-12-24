@@ -34,6 +34,15 @@ Second paragraph.\n\
 Third paragraph.\n\
 \\end{document}\n";
 
+/// MAIN with hyperref, which picks its driver by asking whether the engine makes PDF the
+/// pdfTeX way (`\ifpdf`, from `\pdfoutput`).
+const MAIN_HYPERREF: &str = "\\pdfoutput=1\n\\documentclass{article}\n\\usepackage{hyperref}\n\\begin{document}\n\
+\\section{Introduction}\n\
+First paragraph with $x$.\n\
+\n\
+Second paragraph.\n\
+\\end{document}\n";
+
 const CLEAN_LOG: &str = "This is fake TeX.\nOutput written on main.pdf (1 page).\n";
 const ERROR_LOG: &str = "./main.tex:7: Undefined control sequence.\nl.7 \\foo\n";
 
@@ -568,11 +577,21 @@ async fn real_tex_compiles_translated_drawings() {
 #[tokio::test]
 #[ignore = "needs TeX (XeLaTeX) installed on this machine"]
 async fn real_tex_compiles_a_source_with_pdfoutput_on_its_first_line() {
+    real_tex_compiles_with_pdfoutput(MAIN).await;
+}
+
+#[tokio::test]
+#[ignore = "needs TeX (XeLaTeX) installed on this machine"]
+async fn real_tex_compiles_hyperref_after_pdfoutput() {
+    real_tex_compiles_with_pdfoutput(MAIN_HYPERREF).await;
+}
+
+async fn real_tex_compiles_with_pdfoutput(main: &str) {
     use paperz_pipeline::tex::discover::discover;
 
     let tex = discover().await.unwrap_or_else(|| panic!("no TeX found"));
-    assert!(MAIN.starts_with("\\pdfoutput=1\n"));
-    let f = fixture(MAIN, |t| format!("Bản dịch: {t}")).await;
+    assert!(main.starts_with("\\pdfoutput=1\n"));
+    let f = fixture(main, |t| format!("Bản dịch: {t}")).await;
     let made = ok(project_from_source(
         &f.library,
         &f.projects,

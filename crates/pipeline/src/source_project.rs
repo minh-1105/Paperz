@@ -49,9 +49,13 @@ use crate::tex::guard::{GuardFinding, check_dir};
 
 /// At the start of the main file: pdfTeX's settings as harmless counters when the engine
 /// (XeTeX) has none, so `\pdfoutput=1` and the like do not stop the compile, even on the
-/// first line, where arXiv asks for it.
+/// first line, where arXiv asks for it. `\pdfoutput` goes back to 0 before every class and
+/// package: they tell pdfTeX by it (iftex's `\ifpdf`), and hyperref would otherwise load
+/// its pdfTeX driver under XeTeX.
 pub const PDFTEX_SHIM: &str = "% PaperZ: pdfTeX settings this source may use, for XeLaTeX.\n\
-\\ifdefined\\pdfoutput\\else\\newcount\\pdfoutput\\fi\n\
+\\ifdefined\\pdfoutput\\else\\newcount\\pdfoutput\n\
+\\ifdefined\\AddToHook\\AddToHook{class/before}{\\pdfoutput=0 }\\AddToHook{package/before}{\\pdfoutput=0 }\\fi\n\
+\\fi\n\
 \\ifdefined\\pdfminorversion\\else\\newcount\\pdfminorversion\\fi\n\
 \\ifdefined\\pdfcompresslevel\\else\\newcount\\pdfcompresslevel\\fi\n\
 \\ifdefined\\pdfobjcompresslevel\\else\\newcount\\pdfobjcompresslevel\\fi\n\
