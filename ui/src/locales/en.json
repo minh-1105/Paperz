@@ -188,6 +188,7 @@
   "translate": {
     "run": "Translate this section",
     "runPaper": "Translate",
+    "exporting": "Making the translated PDF…",
     "paperHint": "Translate every block of the paper that has no translation yet",
     "paperDone": "The whole paper is translated",
     "running": "Translating {{done}}/{{total}}",
@@ -363,6 +364,9 @@
     "lualatex": "LuaLaTeX",
     "engineHint": "XeLaTeX and LuaLaTeX use the Noto Serif fonts shipped in the project, so Vietnamese works. pdfLaTeX is faster for English papers.",
     "create": "Create",
+    "translateFirst_one": "Translate the {{count}} missing block first, then make the PDF",
+    "translateFirst_other": "Translate the {{count}} missing blocks first, then make the PDF",
+    "translateFirstHint": "Uses the translation model from Settings, like the Translate button. Meanwhile the Text view still shows every block to read and edit. The translated PDF is made as soon as the translation is done; Stop makes none.",
     "failed": "Could not create the project: {{message}}",
     "start": "Start from",
     "empty": "An empty project",

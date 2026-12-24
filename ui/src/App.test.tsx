@@ -965,6 +965,67 @@ describe("App", () => {
       expect(asked()).toEqual(["s1"]);
     });
 
+    const fromSource = (made: typeof translated) => () => {
+      projects = [made];
+      return Promise.resolve({
+        project: made,
+        units: [],
+        translated: 0,
+        culprits: [],
+        compile: null,
+        original_fails: false,
+      });
+    };
+    const makeWithTranslationFirst = async () => {
+      localStorage.setItem("paperz.translateFirst", "1");
+      await openPaper();
+      const make = await screen.findByRole("button", { name: "Xuất PDF dịch" });
+      await vi.waitFor(() => expect((make as HTMLButtonElement).disabled).toBe(false));
+      fireEvent.click(make);
+      const first = screen.getByLabelText(/đoạn còn thiếu trước, rồi xuất PDF/) as HTMLInputElement;
+      expect(first.checked).toBe(true);
+      fireEvent.click(screen.getByRole("button", { name: "Tạo" }));
+    };
+
+    it("translates what is missing first, then makes the translated PDF and shows it", async () => {
+      vi.mocked(projectOriginal).mockReset().mockRejectedValue("paper_missing");
+      vi.mocked(newProjectFromSource).mockImplementation(fromSource(translated));
+      let finish: () => void = () => {};
+      vi.mocked(translateSection).mockImplementation(
+        () => new Promise((resolve) => (finish = () => resolve([]))),
+      );
+      await makeWithTranslationFirst();
+      // The form is gone and the run is under way in the PDF view; nothing is made yet.
+      expect(await screen.findByRole("button", { name: "Dừng" })).toBeTruthy();
+      expect(savedShell().mode).toBe("read");
+      expect(newProjectFromSource).not.toHaveBeenCalled();
+      finish();
+      await vi.waitFor(() => expect(asked()).toEqual(["s1", "s2"]));
+      finish();
+      await vi.waitFor(() =>
+        expect(newProjectFromSource).toHaveBeenCalledWith(overview.doc_id, "", "place"),
+      );
+      expect(await screen.findByRole("region", { name: "Bản gốc" })).toBeTruthy();
+      expect(screen.queryByText(/xuất PDF để thấy bản dịch mới/)).toBeNull();
+    });
+
+    it("makes no PDF when the run is stopped", async () => {
+      vi.mocked(newProjectFromSource).mockImplementation(fromSource(translated));
+      vi.mocked(translateSection).mockImplementation(() => new Promise(() => {}));
+      vi.mocked(cancelTranslation).mockImplementation(() => Promise.resolve());
+      vi.mocked(translateSection).mockImplementationOnce(() => Promise.reject("cancelled"));
+      await makeWithTranslationFirst();
+      expect(await screen.findByText(/Đã dừng ở 0\/2/)).toBeTruthy();
+      expect(newProjectFromSource).not.toHaveBeenCalled();
+    });
+
+    it("says why the PDF could not be made after the translation", async () => {
+      vi.mocked(translateSection).mockResolvedValue([]);
+      vi.mocked(newProjectFromSource).mockRejectedValue("refused:main.tex:3");
+      await makeWithTranslationFirst();
+      expect(await screen.findByText(/chạy Lua hoặc đọc tệp ngoài thư mục \(main.tex:3\)/)).toBeTruthy();
+    });
+
     it("opens after a translated PDF was made", async () => {
       vi.mocked(newProjectFromSource).mockImplementation(() => {
         projects = [translated];

@@ -188,6 +188,7 @@
   "translate": {
     "run": "Dịch mục này",
     "runPaper": "Dịch",
+    "exporting": "Đang tạo bản PDF dịch…",
     "paperHint": "Dịch mọi đoạn chưa dịch của cả bài",
     "paperDone": "Cả bài đã được dịch",
     "running": "Đang dịch {{done}}/{{total}}",
@@ -363,6 +364,9 @@
     "lualatex": "LuaLaTeX",
     "engineHint": "XeLaTeX và LuaLaTeX dùng phông Noto Serif đi kèm dự án, gõ được tiếng Việt. pdfLaTeX nhanh hơn cho bài tiếng Anh.",
     "create": "Tạo",
+    "translateFirst_one": "Dịch {{count}} đoạn còn thiếu trước, rồi xuất PDF",
+    "translateFirst_other": "Dịch {{count}} đoạn còn thiếu trước, rồi xuất PDF",
+    "translateFirstHint": "Dùng model dịch trong Cài đặt, như nút Dịch. Trong lúc dịch, chế độ Văn bản vẫn cho xem và sửa từng đoạn. Bản PDF dịch được tạo ngay khi dịch xong; bấm Dừng thì không tạo.",
     "failed": "Không tạo được dự án: {{message}}",
     "start": "Bắt đầu từ",
     "empty": "Dự án trống",

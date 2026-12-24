@@ -78,6 +78,7 @@ import { AddPaper, pickPdf } from "./AddPaper";
 import type {
   PdfSpot,
   PaperOverview,
+  ProjectMeta,
   SearchHit,
   SectionView,
   SetAside,
@@ -91,7 +92,7 @@ import { OverwriteBar } from "./read/OverwriteBar";
 import { SetAsidePanel } from "./read/SetAsidePanel";
 import { GlossaryPanel } from "./panels/GlossaryPanel";
 import { SearchPanel } from "./panels/SearchPanel";
-import { NewProject } from "./write/NewProject";
+import { NewProject, projectErrorText } from "./write/NewProject";
 import { EditorPane } from "./write/EditorPane";
 import { outline } from "./write/outline";
 import { ProjectFiles } from "./write/ProjectFiles";
@@ -269,6 +270,11 @@ export function App() {
   // section it is at.
   const [paperRun, setPaperRun] = useState<PaperRun | null>(null);
   const stopPaper = useRef(false);
+  // The translated PDF made right after a whole-paper run ("translate first" when making it):
+  // being made, made, or why not.
+  const [paperExport, setPaperExport] = useState<
+    { docId: string; state: "making" | "made" } | { docId: string; state: "failed"; message: string } | null
+  >(null);
   const translating = progress?.running === true || paperRun?.running === true;
   // Whether the model has kept the running translation waiting for long.
   const [slow, setSlow] = useState(false);
@@ -601,18 +607,20 @@ export function App() {
   const translate = (options: TranslateOptions) => {
     if (!docId || !sectionId || translating) return;
     setPaperRun(null);
+    setPaperExport(null);
     void runSection(docId, sectionId, options);
   };
   const unitsDone = sections.reduce((n, s) => n + s.translated_blocks, 0);
   const unitsTotal = sections.reduce((n, s) => n + s.translatable_blocks, 0);
   /** Translates what the open paper still lacks, section by section. */
-  const translatePaper = async () => {
-    if (!docId || translating) return;
+  const translatePaper = async (): Promise<{ stopped: boolean; error?: string }> => {
+    if (!docId || translating) return { stopped: true };
     const doc = docId;
+    setPaperExport(null);
     const missing = sections.filter((s) => s.translated_blocks < s.translatable_blocks);
     stopPaper.current = false;
     const units = missing.reduce((n, s) => n + s.translatable_blocks - s.translated_blocks, 0);
-    setPaperRun(startPaperRun(doc, units, Date.now()));
+    setPaperRun(startPaperRun(doc, units));
     let end: { stopped: boolean; error?: string } = { stopped: false };
     for (const section of missing) {
       end = await runSection(doc, section.id, { retranslate: false, overwriteHuman: false });
@@ -620,6 +628,27 @@ export function App() {
       if (end.stopped || end.error !== undefined) break;
     }
     setPaperRun((r) => (r ? { ...r, ...end, running: false } : r));
+    return end;
+  };
+  /** Translates what the open paper lacks, then makes its translated PDF with `make` (the
+   *  New project form's choices) and shows it beside the original. Stopped or failed: no PDF. */
+  const translateThenExport = async (make: () => Promise<ProjectMeta>) => {
+    if (!docId || translating) return;
+    const doc = docId;
+    setScreen(null);
+    if (!reading) setMode("read");
+    chooseReadView("pdf");
+    const end = await translatePaper();
+    if (end.stopped || end.error !== undefined) return;
+    setPaperExport({ docId: doc, state: "making" });
+    make().then(
+      () => {
+        setPaperExport({ docId: doc, state: "made" });
+        setProjectsVersion((n) => n + 1);
+      },
+      (error: unknown) =>
+        setPaperExport({ docId: doc, state: "failed", message: projectErrorText(t, String(error)) }),
+    );
   };
   const stopTranslating = () => {
     stopPaper.current = true;
@@ -775,6 +804,7 @@ export function App() {
   const shownProgress =
     progress && progress.docId === docId && progress.sectionId === sectionId ? progress : undefined;
   const shownRun = paperRun && paperRun.docId === docId ? paperRun : undefined;
+  const shownExport = paperExport && paperExport.docId === docId ? paperExport : undefined;
   const runError = shownProgress?.error ?? shownRun?.error;
   const runCount = { done: unitsDone, total: unitsTotal };
   const runningSection =
@@ -800,7 +830,13 @@ export function App() {
           ]
         : []),
       ...(shownRun.failed > 0 ? [t("translate.failed", { count: shownRun.failed })] : []),
-      ...(shownRun.running ? [] : [t("compare.exportToSee")]),
+      ...(shownRun.running || shownExport?.state === "made"
+        ? []
+        : shownExport?.state === "making"
+          ? [t("translate.exporting")]
+          : shownExport?.state === "failed"
+            ? [shownExport.message]
+            : [t("compare.exportToSee")]),
     ].join(" · ");
   const viewSwitch = reading ? (
     <SegmentedControl<"text" | "pdf">
@@ -840,7 +876,9 @@ export function App() {
           onTranslate={() => void translatePaper()}
           onStop={stopTranslating}
           running={translating}
-          disabled={screen !== null || !docId || unitsDone >= unitsTotal}
+          disabled={
+            screen !== null || !docId || unitsDone >= unitsTotal || shownExport?.state === "making"
+          }
         />
       ) : (
         <TranslateActions
@@ -1067,6 +1105,8 @@ export function App() {
               onCreateFromPaper={newProjectFromPaper}
               onCreateFromSource={newProjectFromSource}
               onCreateFromPdf={newProjectFromPdf}
+              untranslated={Math.max(0, unitsTotal - unitsDone)}
+              onTranslateFirst={(make) => void translateThenExport(make)}
               onDone={(meta) => {
                 setProjectsVersion((n) => n + 1);
                 // A translated PDF is made to be read; its LaTeX is one click away there.

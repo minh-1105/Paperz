@@ -167,4 +167,96 @@ describe("NewProject", () => {
     open("sha256:other");
     expect(select().value).toBe("place");
   });
+
+  it("can translate what is missing first, then make the translated PDF", async () => {
+    const onCreateFromSource = vi.fn(() =>
+      Promise.resolve({ project: meta, units: [], translated: 9, culprits: [], original_fails: false }),
+    );
+    const onTranslateFirst = vi.fn();
+    const onDone = vi.fn();
+    render(
+      <NewProject
+        paper={{ docId: "sha256:p", title: "Attention", latex: true }}
+        fromPaper
+        untranslated={27}
+        onCreate={vi.fn()}
+        onCreateFromPaper={vi.fn()}
+        onCreateFromSource={onCreateFromSource}
+        onTranslateFirst={onTranslateFirst}
+        onDone={onDone}
+      />,
+    );
+    // Off until ticked once (it costs model calls), then remembered.
+    localStorage.removeItem("paperz.translateFirst");
+    const first = screen.getByLabelText(/Dịch 27 đoạn còn thiếu trước/) as HTMLInputElement;
+    expect(first.checked).toBe(false);
+    fireEvent.click(first);
+    expect(localStorage.getItem("paperz.translateFirst")).toBe("1");
+    fireEvent.click(screen.getByRole("button", { name: "Tạo" }));
+    // The form hands the making over: nothing is made until the translation is done.
+    expect(onCreateFromSource).not.toHaveBeenCalled();
+    expect(onTranslateFirst).toHaveBeenCalledTimes(1);
+    const make = onTranslateFirst.mock.lastCall?.[0] as () => Promise<ProjectMeta>;
+    await expect(make()).resolves.toEqual(meta);
+    // The label setting is the paper's saved one (earlier tests change it).
+    expect(onCreateFromSource).toHaveBeenCalledWith("sha256:p", "", expect.any(String));
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("makes the PDF at once when the option is off or nothing is missing", async () => {
+    const onCreateFromSource = vi.fn(() =>
+      Promise.resolve({ project: meta, units: [], translated: 9, culprits: [], original_fails: false }),
+    );
+    const onTranslateFirst = vi.fn();
+    const onDone = vi.fn();
+    const { unmount } = render(
+      <NewProject
+        paper={{ docId: "sha256:p", title: "Attention", latex: true }}
+        fromPaper
+        untranslated={3}
+        onCreate={vi.fn()}
+        onCreateFromPaper={vi.fn()}
+        onCreateFromSource={onCreateFromSource}
+        onTranslateFirst={onTranslateFirst}
+        onDone={onDone}
+      />,
+    );
+    const first = screen.getByLabelText(/Dịch 3 đoạn còn thiếu trước/) as HTMLInputElement;
+    if (first.checked) fireEvent.click(first);
+    expect(localStorage.getItem("paperz.translateFirst")).not.toBe("1");
+    fireEvent.click(screen.getByRole("button", { name: "Tạo" }));
+    expect(onTranslateFirst).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith(meta));
+    unmount();
+    render(
+      <NewProject
+        paper={{ docId: "sha256:p", title: "Attention", latex: true }}
+        fromPaper
+        untranslated={0}
+        onCreate={vi.fn()}
+        onCreateFromPaper={vi.fn()}
+        onCreateFromSource={onCreateFromSource}
+        onTranslateFirst={onTranslateFirst}
+        onDone={onDone}
+      />,
+    );
+    expect(screen.queryByLabelText(/còn thiếu trước/)).toBeNull();
+  });
+
+  it("offers no translation first for the English original", () => {
+    render(
+      <NewProject
+        paper={{ docId: "sha256:p", title: "Attention" }}
+        fromPaper
+        untranslated={5}
+        onCreate={vi.fn()}
+        onCreateFromPaper={vi.fn()}
+        onTranslateFirst={vi.fn()}
+        onDone={() => {}}
+      />,
+    );
+    expect(screen.getByLabelText(/Dịch 5 đoạn còn thiếu trước/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Ngôn ngữ"), { target: { value: "original" } });
+    expect(screen.queryByLabelText(/còn thiếu trước/)).toBeNull();
+  });
 });

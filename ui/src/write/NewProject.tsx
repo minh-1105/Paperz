@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { type TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import type {
   Engine,
@@ -39,6 +40,11 @@ interface Props {
   onCreateFromPdf?: (docId: string, name: string, labels: LabelMode) => Promise<FromPdf>;
   /** The project exists: open it. */
   onDone: (meta: ProjectMeta) => void;
+  /** Units of the open paper without a translation yet. */
+  untranslated?: number;
+  /** Translate those first, then call `make` for the project; the form's work ends here.
+   *  Without it the option is not offered. */
+  onTranslateFirst?: (make: () => Promise<ProjectMeta>) => void;
 }
 
 /** A new LaTeX project, empty or made from the open paper. Opens in the main area (no
@@ -51,6 +57,8 @@ export function NewProject({
   onCreateFromSource,
   onCreateFromPdf,
   onDone,
+  untranslated = 0,
+  onTranslateFirst,
 }: Props) {
   const { t } = useTranslation();
   const [start, setStart] = useState<"empty" | "paper">(paper && fromPaper ? "paper" : "empty");
@@ -69,32 +77,34 @@ export function NewProject({
   // From a paper, an empty name takes the paper's title.
   const ready = usePaper || name.trim() !== "";
 
+  // Translating first only helps a project that shows translations.
+  const firstOffered =
+    usePaper && language !== "original" && untranslated > 0 && onTranslateFirst !== undefined;
+  const [translateFirst, setTranslateFirst] = useState(savedTranslateFirst);
+
   const create = () => {
     if (busy || !ready) return;
+    const trimmed = name.trim();
+    const make = (): Promise<ProjectMeta> =>
+      !usePaper
+        ? onCreate(trimmed, engine)
+        : language === "layout" && fromSource && onCreateFromSource
+          ? onCreateFromSource(paper.docId, trimmed, labels).then((r) => r.project)
+          : language === "layout" && fromPdf && onCreateFromPdf
+            ? onCreateFromPdf(paper.docId, trimmed, labels).then((r) => r.project)
+            : onCreateFromPaper(paper.docId, trimmed, language === "layout" ? "translated" : language).then(
+              (r) => r.project,
+            );
+    if (firstOffered && translateFirst) {
+      onTranslateFirst(make);
+      return;
+    }
     setBusy(true);
     setError(null);
-    const made = !usePaper
-      ? onCreate(name.trim(), engine)
-      : language === "layout" && fromSource && onCreateFromSource
-        ? onCreateFromSource(paper.docId, name.trim(), labels).then((r) => r.project)
-        : language === "layout" && fromPdf && onCreateFromPdf
-          ? onCreateFromPdf(paper.docId, name.trim(), labels).then((r) => r.project)
-          : onCreateFromPaper(paper.docId, name.trim(), language === "layout" ? "translated" : language).then(
-            (r) => r.project,
-          );
-    made.then(onDone, (e: unknown) => {
+    make().then(onDone, (e: unknown) => {
       setBusy(false);
-      setError(errorText(String(e)));
+      setError(projectErrorText(t, String(e)));
     });
-  };
-
-  const errorText = (code: string) => {
-    if (code === "not_latex") return t("newProject.notLatex");
-    if (code === "not_pdf") return t("newProject.notPdf");
-    if (code === "no_layout") return t("newProject.noLayout");
-    if (code === "pdf_parser_missing") return t("add.noPdfParser");
-    if (code.startsWith("refused:")) return t("newProject.refused", { where: code.slice("refused:".length) });
-    return t("newProject.failed", { message: code });
   };
 
   return (
@@ -213,6 +223,23 @@ export function NewProject({
           <p className="hint">{t("newProject.engineHint")}</p>
         </section>
       )}
+      {firstOffered && (
+        <section>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={translateFirst}
+              disabled={busy}
+              onChange={(e) => {
+                setTranslateFirst(e.target.checked);
+                saveTranslateFirst(e.target.checked);
+              }}
+            />
+            {t("newProject.translateFirst", { count: untranslated })}
+          </label>
+          <p className="hint">{t("newProject.translateFirstHint")}</p>
+        </section>
+      )}
       <button type="button" className="btn solid" disabled={busy || !ready} onClick={create}>
         {busy && usePaper
           ? language === "layout"
@@ -227,4 +254,34 @@ export function NewProject({
       )}
     </div>
   );
+}
+
+/** What a failed `new_project_from_*` call means, for the user. */
+export function projectErrorText(t: TFunction, code: string): string {
+  if (code === "not_latex") return t("newProject.notLatex");
+  if (code === "not_pdf") return t("newProject.notPdf");
+  if (code === "no_layout") return t("newProject.noLayout");
+  if (code === "pdf_parser_missing") return t("add.noPdfParser");
+  if (code.startsWith("refused:")) return t("newProject.refused", { where: code.slice("refused:".length) });
+  return t("newProject.failed", { message: code });
+}
+
+const TRANSLATE_FIRST = "paperz.translateFirst";
+
+/** Whether "translate what is missing first" was ticked last time; off until it is, since it
+ *  calls the model, which may cost money. */
+function savedTranslateFirst(): boolean {
+  try {
+    return localStorage.getItem(TRANSLATE_FIRST) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function saveTranslateFirst(on: boolean): void {
+  try {
+    localStorage.setItem(TRANSLATE_FIRST, on ? "1" : "0");
+  } catch {
+    // Storage may be off; the choice then lasts for this form only.
+  }
 }

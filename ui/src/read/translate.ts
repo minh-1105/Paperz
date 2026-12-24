@@ -75,7 +75,8 @@ export interface PaperRun {
 /** Units finished before an estimate is given: the first ones say little about the pace. */
 const PACE_AFTER = 3;
 
-export function startPaperRun(docId: string, units: number, now: number): PaperRun {
+/** A run over `units` units of paper `docId`, started at `now` (by default, this moment). */
+export function startPaperRun(docId: string, units: number, now: number = Date.now()): PaperRun {
   return { docId, running: true, failed: 0, stopped: false, started: now, units, finished: 0 };
 }
 
