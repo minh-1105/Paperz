@@ -682,7 +682,7 @@ fn render(doc: &Document, text: &str) -> Option<String> {
 }
 
 /// As in the LaTeX export, except citations, which keep the paper's own numbers.
-fn placeholder_overlay(p: &Placeholder, closing: bool) -> String {
+pub(crate) fn placeholder_overlay(p: &Placeholder, closing: bool) -> String {
     if p.kind != PlaceholderKind::Citation {
         return placeholder_latex(p, closing);
     }

@@ -395,6 +395,33 @@
     "tooLarge": "Tệp này lớn hơn 5 MB, không mở trong trình soạn.",
     "saveFailed": "Chưa lưu được: {{message}}"
   },
+  "overlayEdits": {
+    "button": "Lưu chỗ sửa trong main.tex làm bản dịch",
+    "running": "Đang đọc main.tex…",
+    "saved_one": "Đã lưu {{count}} đoạn sửa làm bản dịch của bạn.",
+    "saved_other": "Đã lưu {{count}} đoạn sửa làm bản dịch của bạn.",
+    "nothing": "main.tex không có chỗ sửa nào để lưu.",
+    "conflicts_one": "{{ids}} đã được sửa trong PaperZ sau khi tạo dự án này, nên main.tex không thay nó.",
+    "conflicts_other": "{{count}} đoạn đã được sửa trong PaperZ sau khi tạo dự án này, nên main.tex không thay chúng: {{ids}}.",
+    "overwrite": "Thay bằng bản trong main.tex",
+    "rejected": "Các chỗ sửa này chưa được lưu. Bấm vào một chỗ để xem trong main.tex:",
+    "problem": {
+      "missing": "{{id}}: main.tex thiếu chữ của đoạn này.",
+      "braces": "{{id}}, dòng {{line}}: có dấu ngoặc nhọn không được đóng hoặc mở.",
+      "formula": "{{id}}, dòng {{line}}: công thức {{found}} không thuộc đoạn này.",
+      "command": "{{id}}, dòng {{line}}: không giữ được {{found}} trong bản dịch.",
+      "placeholders": "{{id}}, dòng {{line}}: thiếu hoặc lặp một công thức, trích dẫn hay liên kết của đoạn.",
+      "formatting": "{{id}}, dòng {{line}}: đoạn này bị tách làm nhiều phần và có chữ đậm hoặc nghiêng; hãy sửa nó trong PaperZ.",
+      "empty": "{{id}}, dòng {{line}}: chữ để trống."
+    },
+    "error": {
+      "notSaved": "Không lưu được main.tex trước, nên chưa đọc gì.",
+      "notOverlay": "Dự án này không theo bố cục gốc của bài.",
+      "twice": "main.tex có chữ của {{id}} hai lần.",
+      "unclosed": "Chữ của {{id}} trong main.tex thiếu \\end{pztext}.",
+      "failed": "Không đọc được main.tex: {{message}}"
+    }
+  },
   "compile": {
     "compile": "Biên dịch",
     "compileHint": "Biên dịch (Ctrl+Enter)",

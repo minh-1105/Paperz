@@ -15,6 +15,7 @@
 
 pub mod latex;
 pub mod overlay;
+pub mod overlay_edits;
 
 use std::collections::BTreeMap;
 

@@ -664,7 +664,7 @@ fn math_symbols(math: &str) -> String {
     out
 }
 
-fn math_command(c: char) -> Option<&'static str> {
+pub(crate) fn math_command(c: char) -> Option<&'static str> {
     Some(match c {
         'α' => "\\alpha",
         'β' => "\\beta",

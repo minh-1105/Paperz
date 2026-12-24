@@ -602,7 +602,13 @@ mod overlay_project {
     use paperz_core::library::{self, MachineTranslation};
     use paperz_core::projects::{OriginalPdf, Projects};
     use paperz_core::translation::{TranslationMode, TranslationStatus};
-    use paperz_pipeline::pdf_project::{FromPdfError, project_from_pdf};
+    use std::collections::BTreeSet;
+
+    use paperz_core::edits::{HumanSave, HumanTranslation, save_human_translation};
+    use paperz_core::translation::TranslationOrigin;
+    use paperz_pipeline::pdf_project::{
+        EditProblem, EditRejected, FromPdfError, project_from_pdf, read_edits,
+    };
 
     use super::*;
 
@@ -664,6 +670,129 @@ mod overlay_project {
         let written = std::fs::read_to_string(dir.join(".paperz/overlay.json")).unwrap_or_default();
         assert!(written.contains("\"s1.b1\""), "{written}");
         assert!(dir.join("fonts").is_dir());
+    }
+
+    /// The fake paper with `s1.b1` translated, made into a project; returns the setup, the
+    /// project's ID and the paper's.
+    async fn edited_project() -> (Setup, Projects, String, String) {
+        let setup = Setup::new().await;
+        let fake = Fake::default();
+        let path = setup.file("a.pdf", PDF);
+        let doc = setup.import(&fake, &path).await;
+        let doc_id = doc.unwrap_or_else(|e| panic!("{e}")).document.doc_id;
+        translate(&setup, &doc_id, "s1.b1", "Một đoạn văn.").await;
+        let projects = Projects::new(setup.library.paths().projects());
+        let made = project_from_pdf(
+            &setup.library,
+            &projects,
+            None,
+            || fake.connect(),
+            &doc_id,
+            "",
+            LabelMode::Place,
+            Duration::from_secs(60),
+        )
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+        (setup, projects, made.project.id, doc_id)
+    }
+
+    fn edit_main(projects: &Projects, id: &str, from: &str, to: &str) {
+        let path = projects.dir(id).join("main.tex");
+        let tex = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(tex.contains(from), "{tex}");
+        std::fs::write(path, tex.replace(from, to)).unwrap_or_else(|e| panic!("{e}"));
+    }
+
+    async fn stored(setup: &Setup, doc_id: &str) -> library::StoredTranslation {
+        library::get_translation(setup.library.store(), doc_id, "s1.b1")
+            .await
+            .unwrap_or_else(|e| panic!("{e}"))
+            .unwrap_or_else(|| panic!("no translation"))
+    }
+
+    #[tokio::test]
+    async fn edits_in_main_tex_are_saved_as_your_translation() {
+        let (setup, projects, id, doc_id) = edited_project().await;
+        let none = BTreeSet::new();
+        let read = read_edits(&setup.library, &projects, &id, &none).await;
+        let read = read.unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!((read.saved.len(), read.unchanged), (0, 1));
+
+        edit_main(&projects, &id, "Một đoạn văn.", "Một đoạn\\% văn   đã sửa.");
+        let read = read_edits(&setup.library, &projects, &id, &none).await;
+        let read = read.unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(read.saved, ["s1.b1"]);
+        let now = stored(&setup, &doc_id).await;
+        assert_eq!(now.text, "Một đoạn% văn đã sửa.");
+        assert_eq!(now.origin, TranslationOrigin::Human);
+        // Read again, nothing is new.
+        let read = read_edits(&setup.library, &projects, &id, &none).await;
+        let read = read.unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!((read.saved.len(), read.unchanged), (0, 1));
+    }
+
+    #[tokio::test]
+    async fn a_translation_you_changed_since_is_not_overwritten_unless_asked() {
+        let (setup, projects, id, doc_id) = edited_project().await;
+        // The user writes their own translation in PaperZ after making the project.
+        let own = HumanTranslation {
+            doc_id: &doc_id,
+            block_id: "s1.b1",
+            text: "Bản của tôi.",
+            replaces: None,
+            from_set_aside: None,
+        };
+        let saved = save_human_translation(setup.library.store(), &own).await;
+        assert_eq!(saved.ok(), Some(HumanSave::Saved));
+        edit_main(&projects, &id, "Một đoạn văn.", "Bản trong main.tex.");
+        let none = BTreeSet::new();
+        let read = read_edits(&setup.library, &projects, &id, &none).await;
+        let read = read.unwrap_or_else(|e| panic!("{e}"));
+        assert!(read.saved.is_empty());
+        assert_eq!(read.conflicts.len(), 1);
+        assert_eq!(read.conflicts[0].current, "Bản của tôi.");
+        assert_eq!(read.conflicts[0].edited, "Bản trong main.tex.");
+        assert_eq!(stored(&setup, &doc_id).await.text, "Bản của tôi.");
+
+        let overwrite = BTreeSet::from(["s1.b1".to_owned()]);
+        let read = read_edits(&setup.library, &projects, &id, &overwrite).await;
+        let read = read.unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(read.saved, ["s1.b1"]);
+        assert_eq!(stored(&setup, &doc_id).await.text, "Bản trong main.tex.");
+    }
+
+    #[tokio::test]
+    async fn edits_that_cannot_be_read_back_are_reported() {
+        let (setup, projects, id, doc_id) = edited_project().await;
+        let none = BTreeSet::new();
+        edit_main(&projects, &id, "Một đoạn văn.", "Một \\textit{đoạn} văn.");
+        let read = read_edits(&setup.library, &projects, &id, &none).await;
+        let read = read.unwrap_or_else(|e| panic!("{e}"));
+        assert!(
+            matches!(read.rejected.as_slice(), [EditRejected { problem: EditProblem::Unreadable { .. }, line, .. }] if *line > 1),
+            "{read:?}"
+        );
+        assert_eq!(stored(&setup, &doc_id).await.text, "Một đoạn văn.");
+
+        edit_main(
+            &projects,
+            &id,
+            "\\begin{pztext}{s1.b1}",
+            "\\begin{pztext}{s1.b9}",
+        );
+        let read = read_edits(&setup.library, &projects, &id, &none).await;
+        let read = read.unwrap_or_else(|e| panic!("{e}"));
+        assert!(
+            matches!(
+                read.rejected.as_slice(),
+                [EditRejected {
+                    problem: EditProblem::Missing { .. },
+                    ..
+                }]
+            ),
+            "{read:?}"
+        );
     }
 
     /// Imports the fake paper with a label read by OCR, translated, and makes its project

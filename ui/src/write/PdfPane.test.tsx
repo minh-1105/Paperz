@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../i18n";
-import type { PdfSpot, ProjectCompile, ProjectMeta } from "../api/generated";
+import type { PdfSpot, ProjectCompile, ProjectMeta, ReadEdits } from "../api/generated";
 import { PdfPane, previewKind, type PdfPaneApi } from "./PdfPane";
 import { stepZoom, zoomBy } from "./PdfView";
 import { PDF_VIEW_KEY } from "./pdfPlace";
@@ -53,7 +53,16 @@ type Target = { spot: PdfSpot; seq: number };
 const translatedPaper: ProjectMeta = { ...project, source_doc: "arxiv:1", original_pdf: "compiled" };
 const choice = (name: string) => screen.getByRole("radio", { name });
 
-function mount(run: CompileRun, a = api(), extra: { viewing?: string | null; project?: ProjectMeta; syncTarget?: Target } = {}) {
+function mount(
+  run: CompileRun,
+  a = api(),
+  extra: {
+    viewing?: string | null;
+    project?: ProjectMeta;
+    syncTarget?: Target;
+    onReadEdits?: (overwrite: string[]) => Promise<ReadEdits>;
+  } = {},
+) {
   const compile: Compile = { run, previewVersion: 0, compile: vi.fn() };
   const handlers = { onEngine: vi.fn(), onAuto: vi.fn(), onOpenAt: vi.fn(), onSettings: vi.fn(), onBack: vi.fn() };
   const pane = (syncTarget?: Target) => (
@@ -64,6 +73,7 @@ function mount(run: CompileRun, a = api(), extra: { viewing?: string | null; pro
       auto={false}
       viewing={extra.viewing ?? null}
       syncTarget={syncTarget}
+      onReadEdits={extra.onReadEdits}
       {...handlers}
     />
   );
@@ -330,6 +340,41 @@ describe("PdfPane", () => {
     await screen.findByText("Chưa có bản PDF. Bấm Biên dịch hoặc Ctrl+Enter.");
     fireEvent.click(screen.getByRole("button", { name: "Biên dịch" }));
     expect(compile.compile).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves the edits in main.tex, and says what it could not save", async () => {
+    const onReadEdits = vi
+      .fn<(overwrite: string[]) => Promise<ReadEdits>>()
+      .mockResolvedValueOnce({
+        saved: ["s1.b1"],
+        unchanged: 3,
+        conflicts: [{ id: "s1.b2", current: "Của bạn", edited: "Trong main.tex" }],
+        rejected: [{ id: "s1.b3", line: 12, problem: { kind: "unreadable", problem: { kind: "command", found: "\\foo" } } }],
+      })
+      .mockResolvedValueOnce({ saved: ["s1.b2"], unchanged: 4, conflicts: [], rejected: [] });
+    const { handlers } = mount({ status: "idle" }, api(), { project: translatedPaper, onReadEdits });
+    await screen.findByRole("img", { name: "Trang 1" });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu chỗ sửa trong main.tex làm bản dịch" }));
+    expect(onReadEdits).toHaveBeenCalledWith([]);
+    expect(await screen.findByText("Đã lưu 1 đoạn sửa làm bản dịch của bạn.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /s1\.b3, dòng 12: không giữ được \\foo/ }));
+    expect(handlers.onOpenAt).toHaveBeenCalledWith("main.tex", 12);
+    fireEvent.click(screen.getByRole("button", { name: "Thay bằng bản trong main.tex" }));
+    expect(onReadEdits).toHaveBeenLastCalledWith(["s1.b2"]);
+    expect(await screen.findByText("Đã lưu 1 đoạn sửa làm bản dịch của bạn.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Thay bằng bản trong main.tex" })).toBeNull();
+  });
+
+  it("has no button to read main.tex back for other projects, and words its errors", async () => {
+    mount({ status: "idle" });
+    await screen.findByRole("img", { name: "Trang 1" });
+    expect(screen.queryByRole("button", { name: "Lưu chỗ sửa trong main.tex làm bản dịch" })).toBeNull();
+    cleanup();
+    const onReadEdits = vi.fn().mockRejectedValue("main_twice:s1.b4");
+    mount({ status: "idle" }, api(), { project: translatedPaper, onReadEdits });
+    await screen.findByRole("img", { name: "Trang 1" });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu chỗ sửa trong main.tex làm bản dịch" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("main.tex có chữ của s1.b4 hai lần.");
   });
 
   it("turns auto compile on from its toggle", () => {

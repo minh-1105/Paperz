@@ -65,6 +65,7 @@ import {
   newProjectFromPaper,
   newProjectFromSource,
   newProjectFromPdf,
+  readOverlayEdits,
   syncToPdf,
   syncToSource,
   type TranslateOptions,
@@ -1117,6 +1118,15 @@ export function App() {
                     onWide={(wide) => chooseLayout(wide ? "right" : "both")}
                     narrow={fit === "narrow"}
                     note={syncNote}
+                    onReadEdits={
+                      projectMeta.original_pdf && projectMeta.source_doc
+                        ? async (overwrite) => {
+                            // The edits in the editor go first.
+                            if (!(await openFile.save())) throw "not_saved";
+                            return readOverlayEdits(projectMeta.id, overwrite);
+                          }
+                        : undefined
+                    }
                   />
                 ) : null
               }

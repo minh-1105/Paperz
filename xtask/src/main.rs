@@ -26,7 +26,7 @@ use paperz_core::translation::TranslationMode;
 use paperz_pipeline::config::LlmSettings;
 use paperz_pipeline::connect::AgentConnection;
 use paperz_pipeline::pdf::PageProgress;
-use paperz_pipeline::pdf_project::FromPdf;
+use paperz_pipeline::pdf_project::{FromPdf, ReadEdits};
 use paperz_pipeline::projects::{FromPaper, ProjectCompile};
 use paperz_pipeline::source_project::FromSource;
 use paperz_pipeline::summary::ImportSummary;
@@ -66,6 +66,7 @@ struct Api {
     from_paper: FromPaper,
     from_source: FromSource,
     from_pdf: FromPdf,
+    read_edits: ReadEdits,
     pdf_spot: PdfSpot,
     source_spot: SourceSpot,
     update_info: UpdateInfo,

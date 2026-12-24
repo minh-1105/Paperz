@@ -18,6 +18,7 @@ import type {
   PageProgress,
   PaperOverview,
   PaperSummary,
+  ReadEdits,
   PdfSpot,
   ProjectCompile,
   ProjectMeta,
@@ -342,6 +343,12 @@ export function newProjectFromSource(
 /** Makes a project from a PDF paper: its own pages with the translations set where the text
  *  was, compiled when TeX is installed; an empty name takes the title. Rejects `not_pdf`,
  *  `no_layout` (import the PDF again) or `pdf_parser_missing`. Can take a minute. */
+/** Saves what the user changed in the `main.tex` of a project in a paper's own layout as the
+ *  paper's translations; units in `overwrite` replace translations changed in PaperZ since. */
+export function readOverlayEdits(projectId: string, overwrite: string[]): Promise<ReadEdits> {
+  return invoke("read_overlay_edits", { projectId, overwrite });
+}
+
 export function newProjectFromPdf(
   docId: string,
   name: string,

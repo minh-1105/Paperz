@@ -73,6 +73,9 @@
     "from_pdf": {
       "$ref": "#/$defs/FromPdf"
     },
+    "read_edits": {
+      "$ref": "#/$defs/ReadEdits"
+    },
     "pdf_spot": {
       "$ref": "#/$defs/PdfSpot"
     },
@@ -111,6 +114,7 @@
     "from_paper",
     "from_source",
     "from_pdf",
+    "read_edits",
     "pdf_spot",
     "source_spot",
     "update_info",
@@ -2416,6 +2420,224 @@
         "culprits"
       ],
       "description": "A project made by [`project_from_pdf`]."
+    },
+    "ReadEdits": {
+      "type": "object",
+      "properties": {
+        "saved": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Units whose text the user changed, saved as their translation (yours)."
+        },
+        "unchanged": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0,
+          "description": "Units left as they were written."
+        },
+        "conflicts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EditConflict"
+          },
+          "description": "Units changed in `main.tex` whose translation you also changed in PaperZ since:\nnothing was saved; read again with their IDs in `overwrite` to keep the edit."
+        },
+        "rejected": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EditRejected"
+          },
+          "description": "Units whose edit could not be saved, and why."
+        }
+      },
+      "required": [
+        "saved",
+        "unchanged",
+        "conflicts",
+        "rejected"
+      ],
+      "description": "What [`read_edits`] did with the units of `main.tex`."
+    },
+    "EditConflict": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "current": {
+          "type": "string",
+          "description": "The translation stored now."
+        },
+        "edited": {
+          "type": "string",
+          "description": "The edit read from `main.tex`."
+        }
+      },
+      "required": [
+        "id",
+        "current",
+        "edited"
+      ]
+    },
+    "EditRejected": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0,
+          "description": "Its line in `main.tex`."
+        },
+        "problem": {
+          "$ref": "#/$defs/EditProblem"
+        }
+      },
+      "required": [
+        "id",
+        "line",
+        "problem"
+      ]
+    },
+    "EditProblem": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "missing"
+            },
+            "piece": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "piece"
+          ],
+          "description": "A piece of the unit is no longer in `main.tex`."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "unreadable"
+            },
+            "problem": {
+              "$ref": "#/$defs/Unreadable"
+            }
+          },
+          "required": [
+            "kind",
+            "problem"
+          ],
+          "description": "The text has LaTeX PaperZ cannot read back, or a changed formula."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "placeholders"
+            },
+            "issues": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/PlaceholderIssue"
+              }
+            }
+          },
+          "required": [
+            "kind",
+            "issues"
+          ],
+          "description": "The text breaks the unit's placeholders."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "formatting"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "description": "The unit is set over several places and has bold or italic, which `main.tex` does\nnot show there: edit it in PaperZ."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "empty"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      ],
+      "description": "Why an edit was not saved."
+    },
+    "Unreadable": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "formula"
+            },
+            "found": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "found"
+          ],
+          "description": "A formula that is not one of the unit's own as written."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "command"
+            },
+            "found": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "found"
+          ],
+          "description": "A command PaperZ did not write."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "braces"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "description": "A `}` with no `{`, or a group left open."
+        }
+      ],
+      "description": "Why a unit's LaTeX could not be read back."
     },
     "PdfSpot": {
       "type": "object",

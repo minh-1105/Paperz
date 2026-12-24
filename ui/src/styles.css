@@ -2255,6 +2255,13 @@ button.log-item:hover {
   background: var(--wash);
 }
 
+/* What reading main.tex back did: its list of edits that were not saved. */
+.overlay-edits ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
 .log-place {
   flex: none;
   font-family: var(--mono);

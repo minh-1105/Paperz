@@ -23,16 +23,20 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use paperz_core::edits::{HumanSave, HumanTranslation, save_human_translation};
 use paperz_core::export::overlay::{
     LAYOUT_TEX, MAIN_TEX, ORIGINAL_PDF, OVERLAY_STY, Overlay, OverlayOptions, PATCH_DIR, STY_FILE,
-    overlay,
+    WrittenPiece, WrittenUnit, overlay,
 };
+use paperz_core::export::overlay_edits::{ReadError, Unreadable, texts, unrender};
 use paperz_core::labels::LabelMode;
 use paperz_core::layout::Layout;
 use paperz_core::library::{self, Library, LibraryError, StoredTranslation};
 use paperz_core::paths::InvalidDocId;
+use paperz_core::placeholder::{self, PlaceholderIssue};
 use paperz_core::projects::{Engine, OriginalPdf, ProjectError, ProjectMeta, Projects};
 use paperz_core::schema::{Document, LabelKind, SourceKind};
+use paperz_core::translation::TranslationOrigin;
 use schemars::JsonSchema;
 use serde::Serialize;
 
@@ -337,4 +341,239 @@ impl Builder<'_> {
         }
         Ok(())
     }
+}
+
+/// What [`read_edits`] did with the units of `main.tex`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, JsonSchema)]
+pub struct ReadEdits {
+    /// Units whose text the user changed, saved as their translation (yours).
+    pub saved: Vec<String>,
+    /// Units left as they were written.
+    pub unchanged: usize,
+    /// Units changed in `main.tex` whose translation you also changed in PaperZ since:
+    /// nothing was saved; read again with their IDs in `overwrite` to keep the edit.
+    pub conflicts: Vec<EditConflict>,
+    /// Units whose edit could not be saved, and why.
+    pub rejected: Vec<EditRejected>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+pub struct EditConflict {
+    pub id: String,
+    /// The translation stored now.
+    pub current: String,
+    /// The edit read from `main.tex`.
+    pub edited: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+pub struct EditRejected {
+    pub id: String,
+    /// Its line in `main.tex`.
+    pub line: usize,
+    pub problem: EditProblem,
+}
+
+/// Why an edit was not saved.
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum EditProblem {
+    /// A piece of the unit is no longer in `main.tex`.
+    Missing {
+        piece: String,
+    },
+    /// The text has LaTeX PaperZ cannot read back, or a changed formula.
+    Unreadable {
+        problem: Unreadable,
+    },
+    /// The text breaks the unit's placeholders.
+    Placeholders {
+        issues: Vec<PlaceholderIssue>,
+    },
+    /// The unit is set over several places and has bold or italic, which `main.tex` does
+    /// not show there: edit it in PaperZ.
+    Formatting,
+    Empty,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ReadEditsError {
+    #[error(transparent)]
+    Library(#[from] LibraryError),
+    #[error(transparent)]
+    Project(#[from] ProjectError),
+    #[error("file error: {0}")]
+    Io(#[from] io::Error),
+    #[error("the project is not a paper's PDF with its translation set over it")]
+    NotOverlay,
+    #[error(transparent)]
+    Main(#[from] ReadError),
+}
+
+/// Reads what the user changed in the `main.tex` of overlay project `project_id` and saves
+/// each changed unit as its translation, `origin = human`. A unit whose translation is a
+/// human one that changed in PaperZ since the project was written is a conflict and is not
+/// saved, unless its ID is in `overwrite`. Edits that break placeholders, change a formula
+/// or use LaTeX PaperZ cannot read back are reported, not saved. What was saved becomes the
+/// project's record of what `main.tex` holds; `main.tex` itself is not touched.
+pub async fn read_edits(
+    library: &Library,
+    projects: &Projects,
+    project_id: &str,
+    overwrite: &BTreeSet<String>,
+) -> Result<ReadEdits, ReadEditsError> {
+    let meta = projects.meta(project_id)?;
+    let doc_id = meta.source_doc.ok_or(ReadEditsError::NotOverlay)?;
+    if meta.original_pdf.is_none() {
+        return Err(ReadEditsError::NotOverlay);
+    }
+    let dir = projects.dir(project_id);
+    let record = dir.join(WRITTEN_FILE);
+    let written = match fs::read(&record) {
+        Ok(bytes) => serde_json::from_slice::<Vec<WrittenUnit>>(&bytes)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Err(ReadEditsError::NotOverlay),
+        Err(e) => return Err(e.into()),
+    };
+    let edited = texts(&fs::read_to_string(dir.join(MAIN))?)?;
+    let doc = library.load_document(&doc_id).await?;
+    let mut out = ReadEdits::default();
+    let mut record_now = Vec::with_capacity(written.len());
+    for unit in written {
+        let Some(first) = unit.pieces.first() else {
+            record_now.push(unit);
+            continue;
+        };
+        let line = edited.get(&first.id).map_or(0, |e| e.line);
+        let missing = unit.pieces.iter().find(|p| !edited.contains_key(&p.id));
+        if let Some(piece) = missing {
+            out.rejected.push(EditRejected {
+                id: unit.id.clone(),
+                line,
+                problem: EditProblem::Missing {
+                    piece: piece.id.clone(),
+                },
+            });
+            record_now.push(unit);
+            continue;
+        }
+        let now: Vec<String> = unit
+            .pieces
+            .iter()
+            .map(|p| {
+                edited
+                    .get(&p.id)
+                    .map(|e| e.latex.trim().to_owned())
+                    .unwrap_or_default()
+            })
+            .collect();
+        let same = |a: &str, b: &str| a.split_whitespace().eq(b.split_whitespace());
+        if unit.pieces.iter().zip(&now).all(|(p, n)| same(&p.latex, n)) {
+            out.unchanged += 1;
+            record_now.push(unit);
+            continue;
+        }
+        let reject = |problem| EditRejected {
+            id: unit.id.clone(),
+            line,
+            problem,
+        };
+        let split = unit.pieces.len() > 1;
+        if split
+            && placeholder::marks(&unit.translation)
+                .iter()
+                .any(|m| m.id.kind.is_paired())
+        {
+            out.rejected.push(reject(EditProblem::Formatting));
+            record_now.push(unit);
+            continue;
+        }
+        let text = match unrender(&doc, &unit, &now.join(" ")) {
+            Ok(text) => text,
+            Err(problem) => {
+                out.rejected
+                    .push(reject(EditProblem::Unreadable { problem }));
+                record_now.push(unit);
+                continue;
+            }
+        };
+        let saved_unit = |unit: WrittenUnit, text: String| WrittenUnit {
+            translation: text,
+            pieces: unit
+                .pieces
+                .iter()
+                .zip(&now)
+                .map(|(p, n)| WrittenPiece {
+                    id: p.id.clone(),
+                    latex: n.clone(),
+                })
+                .collect(),
+            ..unit
+        };
+        // Read back, the text has its spaces collapsed: that alone is no change.
+        if same(&text, &unit.translation) {
+            out.unchanged += 1;
+            // Kept as stored, so that a later read still sees it as the one written.
+            let stored = unit.translation.clone();
+            record_now.push(saved_unit(unit, stored));
+            continue;
+        }
+        let current = library::get_translation(library.store(), &doc_id, &unit.id).await?;
+        let replaces = match &current {
+            Some(c) if c.origin == TranslationOrigin::Human => {
+                if c.text == unit.translation || overwrite.contains(&unit.id) {
+                    Some(c.text.as_str())
+                } else {
+                    out.conflicts.push(EditConflict {
+                        id: unit.id.clone(),
+                        current: c.text.clone(),
+                        edited: text,
+                    });
+                    record_now.push(unit);
+                    continue;
+                }
+            }
+            _ => None,
+        };
+        let save = HumanTranslation {
+            doc_id: &doc_id,
+            block_id: &unit.id,
+            text: &text,
+            replaces,
+            from_set_aside: None,
+        };
+        match save_human_translation(library.store(), &save).await? {
+            HumanSave::Saved => {
+                out.saved.push(unit.id.clone());
+                record_now.push(saved_unit(unit, text));
+            }
+            HumanSave::KeptHuman { current } => {
+                out.conflicts.push(EditConflict {
+                    id: unit.id.clone(),
+                    current,
+                    edited: text,
+                });
+                record_now.push(unit);
+            }
+            HumanSave::Rejected { issues } => {
+                out.rejected
+                    .push(reject(EditProblem::Placeholders { issues }));
+                record_now.push(unit);
+            }
+            HumanSave::Empty => {
+                out.rejected.push(reject(EditProblem::Empty));
+                record_now.push(unit);
+            }
+        }
+    }
+    let bytes = serde_json::to_vec_pretty(&record_now).map_err(io::Error::other)?;
+    fs::write(record, bytes)?;
+    tracing::info!(
+        saved = out.saved.len(),
+        unchanged = out.unchanged,
+        conflicts = out.conflicts.len(),
+        rejected = out.rejected.len(),
+        "read the edits of an overlay project"
+    );
+    Ok(out)
 }

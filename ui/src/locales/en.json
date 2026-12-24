@@ -395,6 +395,33 @@
     "tooLarge": "This file is larger than 5 MB and does not open in the editor.",
     "saveFailed": "Not saved: {{message}}"
   },
+  "overlayEdits": {
+    "button": "Save changes in main.tex as translations",
+    "running": "Reading main.tex…",
+    "saved_one": "Saved {{count}} changed block as your translation.",
+    "saved_other": "Saved {{count}} changed blocks as your translation.",
+    "nothing": "main.tex has no changes to save.",
+    "conflicts_one": "{{ids}} was changed in PaperZ after this project was made, so main.tex did not replace it.",
+    "conflicts_other": "{{count}} blocks were changed in PaperZ after this project was made, so main.tex did not replace them: {{ids}}.",
+    "overwrite": "Replace them with main.tex",
+    "rejected": "These changes were not saved. Click one to see it in main.tex:",
+    "problem": {
+      "missing": "{{id}}: its text is missing from main.tex.",
+      "braces": "{{id}}, line {{line}}: a brace is not closed or not opened.",
+      "formula": "{{id}}, line {{line}}: the formula {{found}} is not one of this block's formulas.",
+      "command": "{{id}}, line {{line}}: {{found}} cannot be kept in a translation.",
+      "placeholders": "{{id}}, line {{line}}: a formula, citation or link of the block is missing or appears twice.",
+      "formatting": "{{id}}, line {{line}}: this block is split into parts and has bold or italic words; change it in PaperZ.",
+      "empty": "{{id}}, line {{line}}: the text is empty."
+    },
+    "error": {
+      "notSaved": "main.tex could not be saved first, so nothing was read.",
+      "notOverlay": "This project is not in the paper's own layout.",
+      "twice": "main.tex has the text of {{id}} twice.",
+      "unclosed": "The text of {{id}} in main.tex has no \\end{pztext}.",
+      "failed": "Could not read main.tex: {{message}}"
+    }
+  },
   "compile": {
     "compile": "Compile",
     "compileHint": "Compile (Ctrl+Enter)",

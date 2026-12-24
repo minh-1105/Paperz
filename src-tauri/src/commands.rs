@@ -16,6 +16,7 @@ use paperz_core::translation::TranslationMode;
 use std::future::Future;
 
 use paperz_core::academic::AcademicError;
+use paperz_core::export::overlay_edits::ReadError;
 use paperz_core::jats::JatsImportError;
 use paperz_llm::{LlmError, ModelRef, OnWait, ProviderKind};
 use paperz_pipeline::arxiv::{ArxivImportError, import_arxiv as import_from_arxiv};
@@ -26,7 +27,9 @@ use paperz_pipeline::original::{OriginalError, original_pdf};
 use paperz_pipeline::pdf::{
     PageProgress, PdfError, Sidecar, SidecarError, import_pdf as import_file,
 };
-use paperz_pipeline::pdf_project::{FromPdf, FromPdfError, project_from_pdf};
+use paperz_pipeline::pdf_project::{
+    FromPdf, FromPdfError, ReadEdits, ReadEditsError, project_from_pdf, read_edits,
+};
 use paperz_pipeline::projects::{
     FromPaper, FromPaperError, ProjectCompile, ProjectCompileError, ProjectSyncError,
     compile_project as compile, new_project as create_project, project_from_paper,
@@ -992,6 +995,28 @@ pub async fn new_project_from_pdf(
         FromPdfError::Sidecar(SidecarError::NotSetUp) => "pdf_parser_missing".to_owned(),
         other => message(other),
     })
+}
+
+/// Saves what the user changed in the `main.tex` of a project in a paper's own layout as
+/// the paper's translations (yours). A translation you changed in PaperZ since the project
+/// was made is kept unless its unit is in `overwrite`. Rejects with `not_overlay`, or
+/// `main_twice:<id>` / `main_unclosed:<id>` when `main.tex` cannot be read.
+#[tauri::command]
+pub async fn read_overlay_edits(
+    state: State<'_, AppState>,
+    project_id: String,
+    overwrite: Vec<String>,
+) -> Result<ReadEdits, String> {
+    let overwrite = overwrite.into_iter().collect();
+    read_edits(&state.library, &state.projects, &project_id, &overwrite)
+        .await
+        .map_err(|e| match e {
+            ReadEditsError::Project(e) => project_error(e),
+            ReadEditsError::NotOverlay => "not_overlay".to_owned(),
+            ReadEditsError::Main(ReadError::Twice { id, .. }) => format!("main_twice:{id}"),
+            ReadEditsError::Main(ReadError::Unclosed { id, .. }) => format!("main_unclosed:{id}"),
+            other => message(other),
+        })
 }
 
 fn sync_error(error: ProjectSyncError) -> String {

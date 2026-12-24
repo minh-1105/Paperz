@@ -316,6 +316,41 @@ export type Severity = ("error" | "warning" | "info")
  * via the `definition` "UnitState".
  */
 export type UnitState = ("translated" | "skipped" | "no_translation" | "rejected" | "unmatched" | "no_room" | "keyed" | "kept")
+/**
+ * Why an edit was not saved.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "EditProblem".
+ */
+export type EditProblem = ({
+kind: "missing"
+piece: string
+} | {
+kind: "unreadable"
+problem: Unreadable
+} | {
+kind: "placeholders"
+issues: PlaceholderIssue[]
+} | {
+kind: "formatting"
+} | {
+kind: "empty"
+})
+/**
+ * Why a unit's LaTeX could not be read back.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "Unreadable".
+ */
+export type Unreadable = ({
+kind: "formula"
+found: string
+} | {
+kind: "command"
+found: string
+} | {
+kind: "braces"
+})
 
 /**
  * Every type the app sends to its UI. Only its `$defs` are used by the UI; the struct
@@ -346,6 +381,7 @@ project_compile: ProjectCompile
 from_paper: FromPaper
 from_source: FromSource
 from_pdf: FromPdf
+read_edits: ReadEdits
 pdf_spot: PdfSpot
 source_spot: SourceSpot
 update_info: UpdateInfo
@@ -1064,6 +1100,58 @@ culprits: string[]
  * The result of compiling, or `None` when TeX is not installed.
  */
 compile?: (CompileStatus | null)
+}
+/**
+ * What [`read_edits`] did with the units of `main.tex`.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "ReadEdits".
+ */
+export interface ReadEdits {
+/**
+ * Units whose text the user changed, saved as their translation (yours).
+ */
+saved: string[]
+/**
+ * Units left as they were written.
+ */
+unchanged: number
+/**
+ * Units changed in `main.tex` whose translation you also changed in PaperZ since:
+ * nothing was saved; read again with their IDs in `overwrite` to keep the edit.
+ */
+conflicts: EditConflict[]
+/**
+ * Units whose edit could not be saved, and why.
+ */
+rejected: EditRejected[]
+}
+/**
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "EditConflict".
+ */
+export interface EditConflict {
+id: string
+/**
+ * The translation stored now.
+ */
+current: string
+/**
+ * The edit read from `main.tex`.
+ */
+edited: string
+}
+/**
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "EditRejected".
+ */
+export interface EditRejected {
+id: string
+/**
+ * Its line in `main.tex`.
+ */
+line: number
+problem: EditProblem
 }
 /**
  * A place in the PDF, in PDF points from the page's top-left corner.

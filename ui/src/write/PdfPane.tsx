@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import type { Engine, PdfSpot, ProjectMeta } from "../api/generated";
+import type { Engine, PdfSpot, ProjectMeta, ReadEdits } from "../api/generated";
 import { Tooltip } from "../components/ui/tooltip-clean";
 import { Blank } from "../shell/Blank";
 import { Icon } from "../shell/icons";
@@ -8,6 +8,7 @@ import { useDismiss } from "../shell/useDismiss";
 import { useAsync } from "../useAsync";
 import { CompileLog } from "./CompileLog";
 import { useLogShown } from "./logShown";
+import { useOverlayEdits } from "./overlayEdits";
 import { PdfToolbar, type PdfTools, type ToolStatus } from "./PdfToolbar";
 import { PdfView, type PagePoint } from "./PdfView";
 import { PdfViews } from "./PdfViews";
@@ -79,6 +80,9 @@ interface Props {
   note?: string | null;
   /** The window is too narrow for two PDFs: side by side shows the translation. */
   narrow?: boolean;
+  /** For a project in a paper's own layout: saves what the user changed in `main.tex` as the
+   *  paper's translations (units in `overwrite` replace ones changed in PaperZ since). */
+  onReadEdits?: (overwrite: string[]) => Promise<ReadEdits>;
 }
 
 /** Write mode's right pane: compile controls, the compiled PDF (the last good one stays after
@@ -123,6 +127,7 @@ export function PdfPane(props: Props) {
   const bytes = preview.status === "done" ? preview.value : null;
 
   const log = useLogShown(result);
+  const edits = useOverlayEdits(comparable ? props.onReadEdits : undefined, props.onOpenAt);
   const save = (kind: "pdf" | "zip") => {
     setSaveError(null);
     const saving = kind === "pdf"
@@ -202,6 +207,7 @@ export function PdfPane(props: Props) {
         onClick: () => props.onAuto(!props.auto),
         fold: 3,
       },
+      ...(edits.button ? [edits.button] : []),
     ],
     status: compileStatus(run, bytes !== null, t),
     end: (
@@ -234,6 +240,7 @@ export function PdfPane(props: Props) {
             {saveError}
           </p>
         )}
+        {edits.below}
       </>
     ),
     fold: { source: 4, zoom: 4 },
