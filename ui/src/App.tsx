@@ -59,7 +59,9 @@ import {
   projectPreview,
   readProjectBytes,
   exportProjectPdf,
+  exportProjectZip,
   pickSavePdf,
+  pickSaveZip,
   newProjectFromPaper,
   newProjectFromSource,
   newProjectFromPdf,
@@ -167,6 +169,12 @@ const PDF_PANE_API: PdfPaneApi = {
     const dest = await pickSavePdf(name);
     if (!dest) return false;
     await exportProjectPdf(projectId, dest);
+    return true;
+  },
+  saveZip: async (projectId, name) => {
+    const dest = await pickSaveZip(name);
+    if (!dest) return false;
+    await exportProjectZip(projectId, dest);
     return true;
   },
 };

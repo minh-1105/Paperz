@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import type { Engine, PdfSpot, ProjectMeta } from "../api/generated";
 import { Tooltip } from "../components/ui/tooltip-clean";
 import { Blank } from "../shell/Blank";
 import { Icon } from "../shell/icons";
+import { useDismiss } from "../shell/useDismiss";
 import { useAsync } from "../useAsync";
 import { CompileLog } from "./CompileLog";
+import { useLogShown } from "./logShown";
 import { PdfToolbar, type PdfTools, type ToolStatus } from "./PdfToolbar";
 import { PdfView, type PagePoint } from "./PdfView";
 import { PdfViews } from "./PdfViews";
@@ -23,6 +25,8 @@ export interface PdfPaneApi {
   texFound: () => Promise<boolean>;
   /** Asks where to save the PDF, then saves it; resolves `false` when the user cancelled. */
   savePdf: (projectId: string, name: string) => Promise<boolean>;
+  /** The same for a zip of the project's sources with the PDF. */
+  saveZip: (projectId: string, name: string) => Promise<boolean>;
 }
 
 const IMAGE_TYPES: Record<string, string> = {
@@ -116,9 +120,15 @@ export function PdfPane(props: Props) {
     (run.status === "idle" && tex.status === "done" && !tex.value);
   const bytes = preview.status === "done" ? preview.value : null;
 
-  const save = () => {
+  const log = useLogShown(result);
+  const save = (kind: "pdf" | "zip") => {
     setSaveError(null);
-    api.savePdf(project.id, `${project.id}.pdf`).catch((e: unknown) => setSaveError(String(e)));
+    const saving = kind === "pdf"
+      ? api.savePdf(project.id, `${project.name}.pdf`)
+      : api.saveZip(project.id, `${project.name}.zip`);
+    saving.catch((e: unknown) =>
+      setSaveError(t(kind === "pdf" ? "compile.saveFailed" : "compile.saveZipFailed", { message: String(e) })),
+    );
   };
 
   const empty = preview.status !== "loading" && !noTex && (
@@ -193,11 +203,21 @@ export function PdfPane(props: Props) {
     ],
     status: compileStatus(run, bytes !== null, t),
     end: (
-      <Tooltip content={t("compile.save")} side="bottom">
-        <button type="button" className="ibtn" aria-label={t("compile.save")} disabled={!bytes} onClick={save}>
-          <Icon name="download" />
-        </button>
-      </Tooltip>
+      <>
+        <Tooltip content={t("compile.log")} side="bottom">
+          <button
+            type="button"
+            className="ibtn"
+            aria-label={t("compile.log")}
+            aria-pressed={result !== null && log.shown}
+            disabled={result === null}
+            onClick={log.toggle}
+          >
+            <Icon name="log" />
+          </button>
+        </Tooltip>
+        <SaveMenu hasPdf={bytes !== null} onSave={save} />
+      </>
     ),
     below: (
       <>
@@ -209,7 +229,7 @@ export function PdfPane(props: Props) {
         )}
         {saveError && (
           <p className="notice" role="alert">
-            {t("compile.saveFailed", { message: saveError })}
+            {saveError}
           </p>
         )}
       </>
@@ -237,7 +257,68 @@ export function PdfPane(props: Props) {
           <PdfView bytes={bytes} empty={empty} tools={tools} {...sync} />
         )}
       </div>
-      {result && <CompileLog result={result} onOpen={props.onOpenAt} />}
+      {result && log.shown && <CompileLog result={result} onOpen={props.onOpenAt} />}
+    </div>
+  );
+}
+
+/** Save: the PDF alone, or the project as a zip with its sources and the PDF. */
+function SaveMenu({ hasPdf, onSave }: { hasPdf: boolean; onSave: (kind: "pdf" | "zip") => void }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const area = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => {
+    setOpen(false);
+    button.current?.focus();
+  }, []);
+  const pick = (kind: "pdf" | "zip") => {
+    setOpen(false);
+    onSave(kind);
+  };
+  return (
+    <div className="menu-wrap" ref={area}>
+      <Tooltip content={t("compile.saveMenu")} side="bottom">
+        <button
+          ref={button}
+          type="button"
+          className="ibtn"
+          aria-label={t("compile.saveMenu")}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+        >
+          <Icon name="download" />
+        </button>
+      </Tooltip>
+      {open && <SaveItems hasPdf={hasPdf} onPick={pick} onClose={close} area={area} />}
+    </div>
+  );
+}
+
+function SaveItems({
+  hasPdf,
+  onPick,
+  onClose,
+  area,
+}: {
+  hasPdf: boolean;
+  onPick: (kind: "pdf" | "zip") => void;
+  onClose: () => void;
+  area: RefObject<HTMLDivElement | null>;
+}) {
+  const { t } = useTranslation();
+  useDismiss(area, onClose);
+  return (
+    <div className="menu" role="menu" aria-label={t("compile.saveMenu")}>
+      <button type="button" role="menuitem" disabled={!hasPdf} autoFocus={hasPdf} onClick={() => onPick("pdf")}>
+        <Icon name="download" />
+        {t("compile.savePdf")}
+      </button>
+      <button type="button" role="menuitem" autoFocus={!hasPdf} onClick={() => onPick("zip")}>
+        <Icon name="zip" />
+        {t("compile.saveZip")}
+      </button>
     </div>
   );
 }

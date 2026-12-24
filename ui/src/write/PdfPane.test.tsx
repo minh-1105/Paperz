@@ -42,6 +42,7 @@ function api(over: Partial<PdfPaneApi> = {}): PdfPaneApi {
     readBytes: vi.fn().mockResolvedValue(new Uint8Array([1])),
     texFound: vi.fn().mockResolvedValue(true),
     savePdf: vi.fn().mockResolvedValue(true),
+    saveZip: vi.fn().mockResolvedValue(true),
     ...over,
   };
 }
@@ -240,7 +241,9 @@ describe("PdfPane", () => {
   it("says how to start before the first compile", async () => {
     mount({ status: "idle" }, api({ preview: vi.fn().mockResolvedValue(null) }));
     expect(await screen.findByText("Chưa có bản PDF. Bấm Biên dịch hoặc Ctrl+Enter.")).toBeTruthy();
-    expect((screen.getByRole("button", { name: /Lưu PDF/ }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+    expect((screen.getByRole("menuitem", { name: "PDF" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("menuitem", { name: "PDF và mã nguồn (.zip)" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("words error codes", () => {
@@ -257,8 +260,51 @@ describe("PdfPane", () => {
   it("saves the PDF under the project's name", async () => {
     const { api: a } = mount({ status: "idle" });
     await screen.findByRole("img", { name: "Trang 1" });
-    fireEvent.click(screen.getByRole("button", { name: /Lưu PDF/ }));
-    expect(a.savePdf).toHaveBeenCalledWith("paper", "paper.pdf");
+    fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "PDF" }));
+    expect(a.savePdf).toHaveBeenCalledWith("paper", "Paper.pdf");
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("saves the project as a zip with its sources", async () => {
+    const { api: a } = mount({ status: "idle" });
+    await screen.findByRole("img", { name: "Trang 1" });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "PDF và mã nguồn (.zip)" }));
+    expect(a.saveZip).toHaveBeenCalledWith("paper", "Paper.zip");
+  });
+
+  it("says when the zip could not be saved", async () => {
+    mount({ status: "idle" }, api({ saveZip: vi.fn().mockRejectedValue("disk full") }));
+    await screen.findByRole("img", { name: "Trang 1" });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "PDF và mã nguồn (.zip)" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("disk full");
+  });
+
+  it("hides the compile log from its toggle, and remembers it", async () => {
+    mount({ status: "done", result: { ...failed, status: "success", messages: [] } });
+    const toggle = screen.getByRole("button", { name: "Thông báo biên dịch" });
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("region", { name: "Thông báo biên dịch" })).toBeTruthy();
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.queryByRole("region", { name: "Thông báo biên dịch" })).toBeNull();
+    cleanup();
+    mount({ status: "done", result: { ...failed, status: "success", messages: [] } });
+    expect(screen.queryByRole("region", { name: "Thông báo biên dịch" })).toBeNull();
+  });
+
+  it("opens a hidden log for a compile with errors", () => {
+    localStorage.setItem("paperz.compileLog", "0");
+    mount({ status: "done", result: failed });
+    expect(screen.getByRole("region", { name: "Thông báo biên dịch" })).toBeTruthy();
+    expect(localStorage.getItem("paperz.compileLog")).toBe("0");
+  });
+
+  it("cannot show a log before the first compile", () => {
+    mount({ status: "idle" });
+    expect((screen.getByRole("button", { name: "Thông báo biên dịch" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("shows a project image, and goes back", async () => {
