@@ -29,6 +29,16 @@ describe("TopBar", () => {
     expect(p.onMode).toHaveBeenCalledWith("write");
   });
 
+  it("names the mode options when a narrow window hides their labels", () => {
+    setup();
+    for (const name of ["Đọc & dịch", "Viết LaTeX"]) {
+      const option = screen.getByRole("radio", { name });
+      // The visible label is hidden by CSS in a narrow window: the name must not rest on it.
+      expect(option.getAttribute("aria-label")).toBe(name);
+      expect(option.querySelector(`[title="${name}"]`)).not.toBeNull();
+    }
+  });
+
   it("toggles the side panel", () => {
     const p = setup();
     fireEvent.click(screen.getByRole("button", { name: "Ẩn/hiện bảng bên (Ctrl+B)" }));

@@ -74,13 +74,23 @@ export function TopBar({
         options={[
           {
             value: "read",
+            ariaLabel: t("shell.read"),
             label: <span className="mode-label">{t("shell.read")}</span>,
-            icon: <Icon name="read" />,
+            icon: (
+              <span className="seg-icon" title={t("shell.read")}>
+                <Icon name="read" />
+              </span>
+            ),
           },
           {
             value: "write",
+            ariaLabel: t("shell.write"),
             label: <span className="mode-label">{t("shell.write")}</span>,
-            icon: <Icon name="write" />,
+            icon: (
+              <span className="seg-icon" title={t("shell.write")}>
+                <Icon name="write" />
+              </span>
+            ),
           },
         ]}
       />
