@@ -84,3 +84,41 @@ async fn jumps_both_ways() {
     assert_eq!(back.file, "sec/a.tex");
     assert!((1..=2).contains(&back.line), "{back:?}");
 }
+
+/// A click on a unit of a PDF overlay project lands on its text in `main.tex`, not on the
+/// page it is set over. Run with `-- --ignored`.
+#[tokio::test]
+#[ignore]
+async fn overlay_units_jump_to_their_text() {
+    use paperz_core::export::overlay::{LAYOUT_TEX, OVERLAY_STY, STY_FILE};
+
+    let tex = paperz_pipeline::tex::discover::discover()
+        .await
+        .unwrap_or_else(|| panic!("no TeX found"));
+    let dir = ok(tempfile::tempdir());
+    let projects = Projects::new(dir.path().join("projects"));
+    let id = ok(projects.create("overlay", Engine::XeLatex)).id;
+    let page = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/pdf/synthetic-two-column/main.pdf");
+    ok(std::fs::copy(page, projects.dir(&id).join("original.pdf")));
+    ok(projects.write_text(&id, STY_FILE, OVERLAY_STY));
+    ok(projects.write_text(
+        &id,
+        LAYOUT_TEX,
+        "\\pzpagesize{1}{595.28}{841.89}\n\
+         \\pzbox{s1.b1}{page=1, x=100.00, y=600.00, w=300.00, h=40.00, size=10.00}\n",
+    ));
+    ok(projects.write_text(
+        &id,
+        "main.tex",
+        "\\documentclass{article}\n\\usepackage{paperz-overlay}\n\\input{paperz-layout}\n\
+         \\begin{document}\n\\begin{pztext}{s1.b1}\nA translation set over the page.\n\\end{pztext}\n\
+         \\pzpages\n\\end{document}\n",
+    ));
+    ok(compile_project(&projects, &tex, &id, Duration::from_secs(300)).await);
+    // The first line stands on the baseline at 600 bp from the bottom of the page.
+    let back = ok(sync_to_source(&projects, &tex, &id, 1, 150.0, 841.89 - 603.0).await)
+        .unwrap_or_else(|| panic!("no source place"));
+    assert_eq!(back.file, "main.tex");
+    assert!((5..=7).contains(&back.line), "{back:?}");
+}

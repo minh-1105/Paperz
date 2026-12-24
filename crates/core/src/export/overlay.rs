@@ -1677,5 +1677,9 @@ mod tests {
         // The layout's baselines are where the macros set the first line.
         assert!(OVERLAY_STY.contains(&format!("\\def\\pz@ascent{{{ASCENT}}}")));
         assert!(!OVERLAY_STY.contains('\r'));
+        // The pages are not included with pdfpages, whose full-page box would win every
+        // SyncTeX click; the page image is built with SyncTeX off.
+        assert!(!OVERLAY_STY.contains("\\includepdf"));
+        assert!(OVERLAY_STY.contains("\\int_set:Nn \\synctex { 0 }"));
     }
 }

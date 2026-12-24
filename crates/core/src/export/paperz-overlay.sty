@@ -7,11 +7,15 @@
 % paperz-layout.tex says where each unit goes on the pages of original.pdf (\pzbox for
 % text, \pzlabelbox for the words of a figure or a table), what is covered first (\pzcover,
 % \pzpatch) and the size of each page (\pzpagesize). \pzpages then sets every page.
+%
+% Each unit is set where main.tex gives it, at its \end{pztext}, so SyncTeX ties the text
+% on the page to that place; the pages of original.pdf are built with SyncTeX off, or a
+% click anywhere on a page would land on \pzpages.
 \NeedsTeXFormat{LaTeX2e}
 \ProvidesPackage{paperz-overlay}[2026/12/24 v2 PaperZ overlay]
-\RequirePackage{pdfpages}
 \RequirePackage{graphicx}
 \RequirePackage{xcolor}
+\RequirePackage{eso-pic}
 
 \setlength{\unitlength}{1bp}
 \newsavebox\pz@box
@@ -148,6 +152,7 @@
     \tl_gclear_new:c { g__pz_text_#2_tl }
     \tl_gclear_new:c { g__pz_lead_#2_tl }
     \tl_gclear_new:c { g__pz_key_#2_tl }
+    \box_gclear_new:c { g__pz_box_#2_box }
     \group_begin:
       \keys_set:nn { paperz } {#3}
       \use:c { __pz_define_#1:n } {#2}
@@ -265,7 +270,7 @@
       }
   }
 \cs_new_protected:Npn \__pz_draw:n #1
-  { \use:c { __pz_put_#1:n } { \__pz_fit:n {#1} \usebox \pz@box } }
+  { \use:c { __pz_put_#1:n } { \box_use:c { g__pz_box_#1_box } } }
 
 \NewDocumentEnvironment { pztext } { m +b }
   {
@@ -274,7 +279,13 @@
       {
         \prop_gput:Nnn \g__pz_used_prop {#1} { }
         \seq_if_in:NnTF \g__pz_ids_seq {#1}
-          { \tl_gset:cx { g__pz_text_#1_tl } { \tl_trim_spaces:n {#2} } }
+          {
+            \tl_gset:cx { g__pz_text_#1_tl } { \tl_trim_spaces:n {#2} }
+            \group_begin:
+              \__pz_fit:n {#1}
+              \box_gset_eq:cN { g__pz_box_#1_box } \pz@box
+            \group_end:
+          }
           { \msg_error:nnn { paperz } { no-layout } {#1} }
       }
   }
@@ -290,23 +301,39 @@
     \tl_use:c { g__pz_back_#1_tl }
     \tl_use:c { g__pz_front_#1_tl }
   }
-\cs_new_protected:Npn \__pz_include:n #1
+\box_new:N \g__pz_page_box
+% Page #1 of original.pdf as it is, with what goes over it, on paper of its size.
+\cs_new_protected:Npn \__pz_ship:n #1
   {
-    \tl_if_empty:cTF { g__pz_front_#1_tl }
-      {
-        \tl_if_empty:cTF { g__pz_back_#1_tl }
-          { \includepdf [ pages = #1 , fitpaper ] { original.pdf } }
-          { \__pz_include_drawn:n {#1} }
-      }
-      { \__pz_include_drawn:n {#1} }
+    \group_begin:
+      \cs_if_exist:NT \synctex { \int_set:Nn \synctex { 0 } }
+      \hbox_gset:Nn \g__pz_page_box { \includegraphics [ page = #1 ] { original.pdf } }
+    \group_end:
+    % The paper is the size of the page itself, as \pzpagesize gives it rounded.
+    \__pz_paper:nn
+      { \box_wd:N \g__pz_page_box }
+      { \box_ht:N \g__pz_page_box + \box_dp:N \g__pz_page_box }
+    \AddToShipoutPictureBG* { \put (0,0) { \box_use:N \g__pz_page_box } }
+    \AddToShipoutPictureFG* { \pzdrawpage {#1} }
+    \thispagestyle { empty }
+    \mode_leave_vertical: \par
+    \clearpage
   }
-\cs_new_protected:Npn \__pz_include_drawn:n #1
-  { \includepdf [ pages = #1 , fitpaper , picturecommand = { \pzdrawpage {#1} } ] { original.pdf } }
+\cs_new_protected:Npn \__pz_paper:nn #1#2
+  {
+    \dim_gset:Nn \paperwidth {#1}
+    \dim_gset:Nn \paperheight {#2}
+    \cs_if_exist:NT \pdfpagewidth
+      {
+        \dim_gset:Nn \pdfpagewidth { \paperwidth }
+        \dim_gset:Nn \pdfpageheight { \paperheight }
+      }
+  }
 
 % \pzpages: every page of original.pdf, with its units set over it.
 \NewDocumentCommand \pzpages { }
   {
-    \int_step_inline:nn { \g__pz_pages_int } { \__pz_include:n {##1} }
+    \int_step_inline:nn { \g__pz_pages_int } { \__pz_ship:n {##1} }
     \seq_map_inline:Nn \g__pz_ids_seq
       {
         \prop_if_in:NnF \g__pz_used_prop {##1}
