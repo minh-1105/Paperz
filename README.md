@@ -75,8 +75,16 @@ The script is [`install.ps1`](install.ps1) in this repository; read it before ru
   - **Key only**: figures stay as they are, and all translations go into the key.
   - **Keep figures as they are**: only captions are translated.
 - The translated PDF and the original side by side while you read, scrolling together page by page. Each side zooms on its own: its − and + buttons, or Ctrl and the mouse wheel over it; drag with the left button to move the pages.
-- A built-in LaTeX workspace: file tree, editor, compile, PDF preview and an error list that jumps to the line.
 - Save a paper as an XLIFF 2.1 file to translate or review it in another translation tool, then read the file back. Formulas and citations travel as tags that cannot be deleted; for a PDF paper the file also carries where each block sits on its page.
+- A built-in LaTeX workspace: file tree, editor and PDF preview.
+
+**Compile**
+- Pick pdfLaTeX, XeLaTeX or LuaLaTeX for each project, then press **Compile** or Ctrl+Enter. The open file is saved first. Auto compile, which runs 1.5 seconds after you stop typing, is off until you turn it on.
+- PaperZ uses MiKTeX or TeX Live when one is installed. Without them, the bundled Tectonic compiles XeLaTeX with BibTeX and downloads the TeX packages it needs the first time. BibTeX or Biber and the extra passes run on their own when the paper needs them.
+- Errors and warnings are listed under the PDF. Click one to open its file at that line; lines with errors are also marked in the editor. A failed compile leaves the last good PDF on screen.
+- With MiKTeX or TeX Live you can jump from a line of the source to its place in the PDF and back. Double-clicking a page also goes to its source.
+- If a translation breaks the compile, PaperZ finds the blocks at fault (up to five) and leaves them in English, so the rest of the paper still compiles.
+- Before a paper's own LaTeX source is compiled, PaperZ checks that it runs no Lua code and reads no files outside the project. Shell escape is always off, and each compile stops at the time limit set in Settings (60 seconds by default).
 
 ## Using the glossary and the notes
 
