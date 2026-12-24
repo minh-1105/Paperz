@@ -5,11 +5,14 @@ import {
   useRef,
   useState,
   type MouseEvent,
+  type ReactNode,
   type RefObject,
 } from "react";
 import type { PdfSpot } from "../api/generated";
 import { useTranslation } from "react-i18next";
-import { Icon } from "../shell/icons";
+import { Tooltip } from "../components/ui/tooltip-clean";
+import { Icon, type IconName } from "../shell/icons";
+import { PdfToolbar, type PdfTools } from "./PdfToolbar";
 import { loadPdf, type PdfDoc, type PdfPage } from "./pdfjs";
 import { anchorAt, placeOf, scrollToAnchor, scrollToPlace, type PdfAnchor, type PdfPlace } from "./pdfPlace";
 
@@ -75,23 +78,51 @@ interface SyncProps {
   pointRef?: RefObject<(() => PagePoint | null) | null>;
 }
 
-/** One PDF with its zoom buttons. */
-export function PdfView({ bytes, ...sync }: SyncProps & { bytes: Uint8Array }) {
+/** One PDF with its toolbar (the pane's tools and its zoom); `empty` stands in for the
+ *  pages while there are none. */
+export function PdfView({
+  bytes,
+  empty,
+  tools = {},
+  ...sync
+}: SyncProps & { bytes: Uint8Array | null; empty?: ReactNode; tools?: PdfTools }) {
+  const { t } = useTranslation();
   const { zoom, setZoom, scale, setScale, wheel } = useZoom();
   const memoryRef = useRef<PdfMemory>({ place: null, seq: null });
   return (
     <div className="pdf-view">
-      <div className="pdf-bar">
-        <ZoomBar zoom={zoom} scale={scale} onZoom={setZoom} />
-      </div>
-      <PdfPages
-        bytes={bytes}
-        zoom={zoom}
-        onScale={setScale}
-        onWheelZoom={wheel}
-        memoryRef={memoryRef}
-        {...sync}
+      <PdfToolbar
+        label={t("toolbar.pdf")}
+        start={tools.start}
+        buttons={tools.buttons ?? []}
+        extras={[
+          ...(tools.extras ?? []),
+          ...(bytes
+            ? [
+                {
+                  id: "zoom",
+                  fold: tools.fold?.zoom ?? 6,
+                  node: <ZoomBar zoom={zoom} scale={scale} onZoom={setZoom} />,
+                },
+              ]
+            : []),
+        ]}
+        status={tools.status}
+        end={tools.end}
       />
+      {tools.below}
+      {bytes ? (
+        <PdfPages
+          bytes={bytes}
+          zoom={zoom}
+          onScale={setScale}
+          onWheelZoom={wheel}
+          memoryRef={memoryRef}
+          {...sync}
+        />
+      ) : (
+        empty
+      )}
     </div>
   );
 }
@@ -107,20 +138,21 @@ export function ZoomBar({
 }) {
   const { t } = useTranslation();
   const percent = Math.round(scale * 100);
+  const button = (label: string, icon: IconName, onClick: () => void, pressed?: boolean) => (
+    <Tooltip content={label} side="bottom">
+      <button type="button" className="ibtn zbtn" aria-label={label} aria-pressed={pressed} onClick={onClick}>
+        <Icon name={icon} size={14} />
+      </button>
+    </Tooltip>
+  );
   return (
-    <div className="pdf-zoom" role="toolbar" aria-label={t("compile.zoom", { percent })}>
-      <button type="button" className="tbtn" aria-label={t("compile.zoomOut")} title={t("compile.zoomOut")} onClick={() => onZoom(stepZoom(scale, -1))}>
-        <Icon name="minus" />
-      </button>
-      <span className="zoom-value" title={t("compile.wheelHint")}>
-        {percent}%
-      </span>
-      <button type="button" className="tbtn" aria-label={t("compile.zoomIn")} title={t("compile.zoomIn")} onClick={() => onZoom(stepZoom(scale, 1))}>
-        <Icon name="plus" />
-      </button>
-      <button type="button" className="mini" aria-pressed={zoom === "fit"} onClick={() => onZoom("fit")}>
-        {t("compile.fitWidth")}
-      </button>
+    <div className="pdf-zoom" role="group" aria-label={t("compile.zoom", { percent })}>
+      {button(t("compile.zoomOut"), "minus", () => onZoom(stepZoom(scale, -1)))}
+      <Tooltip content={t("compile.wheelHint")} side="bottom">
+        <span className="zoom-value">{percent}%</span>
+      </Tooltip>
+      {button(t("compile.zoomIn"), "plus", () => onZoom(stepZoom(scale, 1)))}
+      {button(t("compile.fitWidth"), "fitWidth", () => onZoom("fit"), zoom === "fit")}
     </div>
   );
 }

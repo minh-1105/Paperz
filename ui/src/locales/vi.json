@@ -457,6 +457,7 @@
     "failed": "Không cập nhật được: {{message}}"
   },
   "toolbar": {
+    "pdf": "Công cụ PDF",
     "more": "Thêm",
     "menu": "Các nút khác"
   },

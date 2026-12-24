@@ -2052,21 +2052,8 @@ select.input {
   flex-direction: column;
 }
 
-.pane-tools {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 42px;
-  padding: 6px 10px;
-  border-bottom: var(--hair);
-  flex-wrap: wrap;
-}
-
-.pane-tools .spacer {
-  flex: 1;
-}
-
-.pane-tools .input.narrow {
+.pdf-toolbar .input.narrow,
+.fold-menu .input.narrow {
   flex: none;
   width: auto;
   min-height: 28px;
@@ -2075,8 +2062,10 @@ select.input {
   border: var(--edge);
 }
 
+/* Compiling: the button's outline turns dashed (shape, not colour). */
 .compile-btn[aria-busy="true"] {
-  border-style: dashed;
+  outline: 1.5px dashed var(--ink);
+  outline-offset: -3px;
 }
 
 .check {
@@ -2106,25 +2095,6 @@ select.input {
   gap: 6px;
 }
 
-/* Shape, not colour: running = a turning arc (Spinner), success = filled disc,
-   failed = filled square, timed out = outline square. */
-.compile-mark {
-  flex: none;
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border: 1.5px solid var(--ink);
-}
-
-.compile-mark.success {
-  border-radius: 50%;
-  background: var(--ink);
-}
-
-.compile-mark.failed {
-  background: var(--ink);
-}
-
 .pdf-body {
   flex: 1;
   min-height: 0;
@@ -2139,18 +2109,20 @@ select.input {
   flex-direction: column;
 }
 
-.pdf-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  padding: 4px 8px;
-}
-
 .pdf-zoom {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 0;
+}
+
+.pdf-zoom .zbtn {
+  width: 24px;
+  height: 24px;
+}
+
+.pdf-zoom .zbtn[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
 }
 
 /* The original and the translation, or one of them. */
@@ -2161,6 +2133,8 @@ select.input {
 }
 
 .pdf-side {
+  /* Holds its name and zoom over the top of its pages. */
+  position: relative;
   flex: 1 1 0;
   min-width: 0;
   min-height: 0;
@@ -2172,29 +2146,41 @@ select.input {
   border-left: var(--hair);
 }
 
-.pdf-side-head {
+/* Side by side: the side's name at the left and its zoom at the right, over its pages,
+   faint while they scroll and back under the pointer. */
+.pdf-side-over {
+  position: absolute;
+  z-index: 2;
+  top: 6px;
+  left: 8px;
+  right: 18px;
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  padding: 2px 8px 2px 0;
-  border-top: var(--hair);
+  justify-content: space-between;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+
+.pdf-side-over > * {
+  pointer-events: auto;
+  background: color-mix(in srgb, var(--paper) 92%, transparent);
+  border: var(--hair);
+  border-radius: var(--radius);
+}
+
+.pdf-side-over.scrolling {
+  opacity: 0.15;
+}
+
+.pdf-side-over:hover,
+.pdf-side-over:focus-within {
+  opacity: 1;
 }
 
 .pdf-side-name {
-  margin: 0;
-  padding: 4px 10px;
-  font-size: 12px;
+  padding: 2px 8px;
+  font-size: 11px;
   font-weight: 600;
-}
-
-.pdf-zoom .tbtn {
-  height: 24px;
-  padding: 0 6px;
-}
-
-.pdf-zoom .mini[aria-pressed="true"] {
-  background: var(--wash-strong);
 }
 
 .zoom-value {
@@ -2580,7 +2566,23 @@ button.log-item:hover {
   white-space: normal;
 }
 
+.status-text {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.pdf-toolbar > .tool-status {
+  min-width: 0;
+  flex: 0 1 auto;
+  gap: 4px;
+}
+
 .status-mark {
+  flex: none;
   display: inline-grid;
   place-items: center;
   width: 24px;

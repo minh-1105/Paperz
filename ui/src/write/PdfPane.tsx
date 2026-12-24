@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import type { Engine, PdfSpot, ProjectMeta } from "../api/generated";
-import { Spinner } from "../components/ui/spinner-clean";
+import { Tooltip } from "../components/ui/tooltip-clean";
 import { Blank } from "../shell/Blank";
 import { Icon } from "../shell/icons";
 import { useAsync } from "../useAsync";
 import { CompileLog } from "./CompileLog";
+import { PdfToolbar, type PdfTools, type ToolStatus } from "./PdfToolbar";
 import { PdfView, type PagePoint } from "./PdfView";
 import { PdfViews } from "./PdfViews";
 import { loadPdfChoice, savePdfChoice, type PdfChoice } from "./pdfPlace";
@@ -126,63 +127,98 @@ export function PdfPane(props: Props) {
   const sync = { target: props.syncTarget, onPick: props.onPick, pointRef: props.pointRef };
 
   if (viewing) {
+    const back = (
+      <Tooltip content={t("compile.backToPdf")} side="bottom">
+        <button type="button" className="ibtn" aria-label={t("compile.backToPdf")} onClick={props.onBack}>
+          <Icon name="back" />
+        </button>
+      </Tooltip>
+    );
     return (
       <div className="pdf-pane">
-        <div className="pane-tools">
-          <button type="button" className="mini" onClick={props.onBack}>
-            <Icon name="back" /> {t("compile.backToPdf")}
-          </button>
-          <span className="pane-note">{t("compile.viewing", { name: viewing })}</span>
-        </div>
-        <FileView api={api} projectId={project.id} path={viewing} />
+        <FileView
+          api={api}
+          projectId={project.id}
+          path={viewing}
+          tools={{ start: back, status: { kind: "info", text: t("compile.viewing", { name: viewing }), shown: true } }}
+        />
       </div>
     );
   }
 
-  return (
-    <div className="pdf-pane">
-      <div className="pane-tools">
+  const tools: PdfTools = {
+    start: (
+      <Tooltip content={t("compile.compile")} shortcut="Ctrl+Enter" side="bottom">
         <button
           type="button"
-          className="btn solid compile-btn"
-          title={t("compile.compileHint")}
+          className="ibtn compile-btn"
+          aria-label={t("compile.compile")}
           onClick={compile.compile}
           aria-busy={run.status === "running"}
         >
-          <Icon name="play" /> {t("compile.compile")}
+          <Icon name="play" />
         </button>
-        <select
-          className="input narrow"
-          aria-label={t("compile.engine")}
-          value={project.engine}
-          onChange={(e) => props.onEngine(e.target.value as Engine)}
-        >
-          {ENGINES.map((e) => (
-            <option key={e} value={e}>
-              {ENGINE_LABEL[e]}
-            </option>
-          ))}
-        </select>
-        <label className="check" title={t("compile.autoHint")}>
-          <input type="checkbox" checked={props.auto} onChange={(e) => props.onAuto(e.target.checked)} />
-          {t("compile.auto")}
-        </label>
-        <span className="spacer" />
-        <button type="button" className="mini" disabled={!bytes} onClick={save}>
-          <Icon name="download" /> {t("compile.save")}
+      </Tooltip>
+    ),
+    extras: [
+      {
+        id: "engine",
+        fold: 2,
+        node: (
+          <select
+            className="input narrow"
+            aria-label={t("compile.engine")}
+            title={t("compile.engine")}
+            value={project.engine}
+            onChange={(e) => props.onEngine(e.target.value as Engine)}
+          >
+            {ENGINES.map((e) => (
+              <option key={e} value={e}>
+                {ENGINE_LABEL[e]}
+              </option>
+            ))}
+          </select>
+        ),
+      },
+    ],
+    buttons: [
+      {
+        id: "auto",
+        icon: "auto",
+        label: t("compile.auto"),
+        pressed: props.auto,
+        onClick: () => props.onAuto(!props.auto),
+        fold: 3,
+      },
+    ],
+    status: compileStatus(run, bytes !== null, t),
+    end: (
+      <Tooltip content={t("compile.save")} side="bottom">
+        <button type="button" className="ibtn" aria-label={t("compile.save")} disabled={!bytes} onClick={save}>
+          <Icon name="download" />
         </button>
-      </div>
-      <StatusLine run={run} hasPdf={bytes !== null} noTex={noTex} onSettings={props.onSettings} />
-      {props.note && (
-        <p className="compile-status" role="status">
-          {props.note}
-        </p>
-      )}
-      {saveError && (
-        <p className="notice" role="alert">
-          {t("compile.saveFailed", { message: saveError })}
-        </p>
-      )}
+      </Tooltip>
+    ),
+    below: (
+      <>
+        <StatusLine run={run} noTex={noTex} onSettings={props.onSettings} />
+        {props.note && (
+          <p className="compile-status" role="status">
+            {props.note}
+          </p>
+        )}
+        {saveError && (
+          <p className="notice" role="alert">
+            {t("compile.saveFailed", { message: saveError })}
+          </p>
+        )}
+      </>
+    ),
+    fold: { source: 4, zoom: 4 },
+  };
+
+  return (
+    <div className="pdf-pane">
       <div className="pdf-body">
         {comparable ? (
           <PdfViews
@@ -194,12 +230,11 @@ export function PdfPane(props: Props) {
             onRetry={() => setAttempt((n) => n + 1)}
             wide={props.wide}
             onWide={props.onWide}
+            tools={tools}
             {...sync}
           />
-        ) : bytes ? (
-          <PdfView bytes={bytes} {...sync} />
         ) : (
-          empty
+          <PdfView bytes={bytes} empty={empty} tools={tools} {...sync} />
         )}
       </div>
       {result && <CompileLog result={result} onOpen={props.onOpenAt} />}
@@ -207,14 +242,31 @@ export function PdfPane(props: Props) {
   );
 }
 
+/** A compile that is running or ended, as the toolbar's status mark. */
+function compileStatus(
+  run: Compile["run"],
+  hasPdf: boolean,
+  t: ReturnType<typeof useTranslation>["t"],
+): ToolStatus | undefined {
+  if (run.status === "running") return { kind: "running", text: t("compile.compiling") };
+  if (run.status !== "done") return undefined;
+  const { status, millis } = run.result;
+  const seconds = (millis / 1000).toFixed(1);
+  if (status === "success") return { kind: "ok", text: t("compile.success", { seconds }) };
+  const text = status === "timed_out" ? t("compile.timedOut", { seconds }) : t("compile.failed", { seconds });
+  return {
+    kind: status === "timed_out" ? "timedOut" : "failed",
+    text: hasPdf ? `${text} ${t("compile.keptPdf")}` : text,
+  };
+}
+
+/** What needs the user: no TeX on this machine, or a compile that could not start. */
 function StatusLine({
   run,
-  hasPdf,
   noTex,
   onSettings,
 }: {
   run: Compile["run"];
-  hasPdf: boolean;
   noTex: boolean;
   onSettings: () => void;
 }) {
@@ -227,13 +279,6 @@ function StatusLine({
           {t("compile.openSettings")}
         </button>
       </div>
-    );
-  }
-  if (run.status === "running") {
-    return (
-      <p className="compile-status" role="status">
-        <Spinner size={12} /> {t("compile.compiling")}
-      </p>
     );
   }
   if (run.status === "error") {
@@ -253,40 +298,44 @@ function StatusLine({
       </p>
     );
   }
-  if (run.status === "done") {
-    const { status, millis } = run.result;
-    const seconds = (millis / 1000).toFixed(1);
-    const text = status === "success"
-      ? t("compile.success", { seconds })
-      : status === "timed_out"
-        ? t("compile.timedOut", { seconds })
-        : t("compile.failed", { seconds });
-    return (
-      <p className={`compile-status ${status}`} role="status">
-        <span className={`compile-mark ${status}`} aria-hidden /> {text}
-        {status !== "success" && hasPdf && <span className="pane-note"> {t("compile.keptPdf")}</span>}
-      </p>
-    );
-  }
   return null;
 }
 
-/** A project image or PDF. */
-function FileView({ api, projectId, path }: { api: PdfPaneApi; projectId: string; path: string }) {
+/** A project image or PDF, under a toolbar with the way back. */
+function FileView({
+  api,
+  projectId,
+  path,
+  tools,
+}: {
+  api: PdfPaneApi;
+  projectId: string;
+  path: string;
+  tools: PdfTools;
+}) {
   const { t } = useTranslation();
   const [bytes] = useAsync(() => api.readBytes(projectId, path), `bytes:${projectId}/${path}`);
-  if (bytes.status === "loading") return null;
-  if (bytes.status === "failed") {
-    return <p className="notice" role="alert">{t("compile.fileFailed", { message: bytes.message })}</p>;
+  if (bytes.status === "done" && previewKind(path) === "pdf") {
+    return (
+      <div className="pdf-body">
+        <PdfView bytes={bytes.value} tools={tools} />
+      </div>
+    );
   }
   return (
-    <div className="pdf-body">
-      {previewKind(path) === "pdf" ? (
-        <PdfView bytes={bytes.value} />
-      ) : (
-        <ImageView bytes={bytes.value} path={path} />
+    <>
+      <PdfToolbar label={t("toolbar.pdf")} start={tools.start} buttons={[]} status={tools.status} />
+      {bytes.status === "failed" && (
+        <p className="notice" role="alert">
+          {t("compile.fileFailed", { message: bytes.message })}
+        </p>
       )}
-    </div>
+      {bytes.status === "done" && (
+        <div className="pdf-body">
+          <ImageView bytes={bytes.value} path={path} />
+        </div>
+      )}
+    </>
   );
 }
 

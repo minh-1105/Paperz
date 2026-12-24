@@ -27,6 +27,8 @@ interface Props {
   onOpenProject: (project: ProjectMeta) => void;
   /** How the translation of the whole paper is going, or how it ended. */
   status?: string;
+  /** The whole paper is being translated now. */
+  running?: boolean;
 }
 
 /** Read mode's PDF view: the paper's own PDF beside the translated one. */
@@ -57,6 +59,7 @@ function Pdfs({
   onExport,
   onOpenProject,
   status,
+  running,
 }: Props & { project: ProjectMeta }) {
   const { t, i18n } = useTranslation();
   const [translated] = useAsync(() => api.preview(project.id), `preview:${project.id}`);
@@ -69,23 +72,8 @@ function Pdfs({
     dateStyle: "short",
     timeStyle: "short",
   });
-  const open = (
-    <button type="button" className="mini" onClick={() => onOpenProject(project)}>
-      {t("compare.openProject")}
-    </button>
-  );
   return (
     <div className="pdf-pane">
-      <div className="pane-tools">
-        <span className="pane-note" role="status">
-          {status ?? t("compare.made", { time: made })}
-        </span>
-        <span className="spacer" />
-        <button type="button" className="mini" onClick={onExport}>
-          {t("compare.again")}
-        </button>
-        {open}
-      </div>
       <div className="pdf-body">
         <PdfViews
           view={view}
@@ -98,6 +86,27 @@ function Pdfs({
           }
           original={original}
           onRetry={() => setAttempt((n) => n + 1)}
+          tools={{
+            buttons: [
+              {
+                id: "again",
+                icon: "exportAgain",
+                label: t("compare.again"),
+                onClick: onExport,
+                fold: 5,
+              },
+              {
+                id: "open",
+                icon: "openProject",
+                label: t("compare.openProject"),
+                onClick: () => onOpenProject(project),
+                fold: 4,
+              },
+            ],
+            status: status
+              ? { kind: running ? "running" : "info", text: status, shown: true }
+              : { kind: "info", text: t("compare.made", { time: made }) },
+          }}
         />
       </div>
     </div>

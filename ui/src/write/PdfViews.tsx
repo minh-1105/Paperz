@@ -1,9 +1,10 @@
-import { useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import type { PdfSpot } from "../api/generated";
 import { SegmentedControl } from "../components/ui/segmented-control-clean";
 import { Spinner } from "../components/ui/spinner-clean";
 import { Blank } from "../shell/Blank";
+import { Icon, type IconName } from "../shell/icons";
 import type { AsyncState } from "../useAsync";
 import {
   PdfPages,
@@ -14,6 +15,7 @@ import {
   useZoom,
 } from "./PdfView";
 import type { PdfChoice } from "./pdfPlace";
+import { PdfToolbar, type PdfTools, type ToolButton } from "./PdfToolbar";
 
 interface Props {
   view: PdfChoice;
@@ -29,14 +31,17 @@ interface Props {
   target?: { spot: PdfSpot; seq: number } | null;
   onPick?: (point: PagePoint) => void;
   pointRef?: RefObject<(() => PagePoint | null) | null>;
+  /** The pane's own controls, in the one toolbar row above the pages. */
+  tools?: PdfTools;
 }
 
 /** The PDF of a project in a paper's own layout: the translation, the original, or both,
  *  original left. Each has its own zoom (buttons, or Ctrl + wheel over it; dragging with the left button moves it); both scroll to
- *  the same place on the page together unless unlinked. Changing the view keeps the page. */
+ *  the same place on the page together unless unlinked. Changing the view keeps the page.
+ *  Side by side, each side's name and zoom sit over its pages. */
 export function PdfViews(props: Props) {
   const { t } = useTranslation();
-  const { view, translated, original } = props;
+  const { view, translated, original, tools = {} } = props;
   const originalZoom = useZoom();
   const translatedZoom = useZoom();
   const [linked, setLinked] = useState(true);
@@ -51,47 +56,72 @@ export function PdfViews(props: Props) {
     if (on && place) left.current?.goTo(place);
   };
 
+  const own: ToolButton[] = both
+    ? [
+        {
+          id: "link",
+          icon: "link",
+          label: t("compare.linked"),
+          pressed: linked,
+          onClick: () => link(!linked),
+        },
+        ...(props.onWide
+          ? [
+              {
+                id: "source",
+                icon: props.wide ? ("showSource" as const) : ("hideSource" as const),
+                label: props.wide ? t("compare.showSource") : t("compare.hideSource"),
+                onClick: () => props.onWide?.(!props.wide),
+                fold: tools.fold?.source ?? 4,
+              },
+            ]
+          : []),
+      ]
+    : [];
+  const single = view === "original" ? originalZoom : translatedZoom;
+  const zoom = both
+    ? []
+    : [{ id: "zoom", fold: tools.fold?.zoom ?? 6, node: <SideZoom zoom={single} /> }];
+  const choice = (value: PdfChoice, icon: IconName, label: string) => ({
+    value,
+    ariaLabel: label,
+    icon: (
+      <span className="seg-icon" title={label}>
+        <Icon name={icon} />
+      </span>
+    ),
+  });
+
   return (
     <div className="pdf-view">
-      <div className="pdf-bar">
-        <SegmentedControl<PdfChoice>
-          variant="tray"
-          size="sm"
-          aria-label={t("compare.view")}
-          value={view}
-          onChange={props.onView}
-          options={[
-            { value: "translated", label: t("compare.translated") },
-            { value: "original", label: t("compare.original") },
-            { value: "both", label: t("compare.both") },
-          ]}
-        />
-        {!both && <SideZoom zoom={view === "original" ? originalZoom : translatedZoom} />}
-        {both && (
-          <label className="check" title={t("compare.linkedHint")}>
-            <input type="checkbox" checked={linked} onChange={(e) => link(e.target.checked)} />
-            {t("compare.linked")}
-          </label>
-        )}
-        {both && props.onWide && (
-          <button
-            type="button"
-            className="mini"
-            onClick={() => props.onWide?.(!props.wide)}
-          >
-            {props.wide ? t("compare.showSource") : t("compare.hideSource")}
-          </button>
-        )}
-      </div>
+      <PdfToolbar
+        label={t("toolbar.pdf")}
+        start={
+          <>
+            {tools.start}
+            <SegmentedControl<PdfChoice>
+              variant="tray"
+              size="sm"
+              aria-label={t("compare.view")}
+              value={view}
+              onChange={props.onView}
+              options={[
+                choice("original", "original", t("compare.original")),
+                choice("translated", "translated", t("compare.translated")),
+                choice("both", "sideBySide", t("compare.both")),
+              ]}
+            />
+          </>
+        }
+        buttons={[...own, ...(tools.buttons ?? [])]}
+        extras={[...(tools.extras ?? []), ...zoom]}
+        status={tools.status}
+        end={tools.end}
+      />
+      {tools.below}
       <div className="pdf-sides">
         {view !== "translated" && (
-          <section key="original" className="pdf-side" aria-label={t("compare.original")}>
-            {both && (
-              <div className="pdf-side-head">
-                <h3 className="pdf-side-name">{t("compare.original")}</h3>
-                <SideZoom zoom={originalZoom} />
-              </div>
-            )}
+          <Side key="original" name={t("compare.original")} zoom={both ? originalZoom : null}>
             {original.status === "done" && original.value ? (
               <PdfPages
                 bytes={original.value}
@@ -118,16 +148,10 @@ export function PdfViews(props: Props) {
                 <Spinner size={12} /> {t("compare.loading")}
               </p>
             )}
-          </section>
+          </Side>
         )}
         {view !== "original" && (
-          <section key="translated" className="pdf-side" aria-label={t("compare.translated")}>
-            {both && (
-              <div className="pdf-side-head">
-                <h3 className="pdf-side-name">{t("compare.translated")}</h3>
-                <SideZoom zoom={translatedZoom} />
-              </div>
-            )}
+          <Side key="translated" name={t("compare.translated")} zoom={both ? translatedZoom : null}>
             {translated ? (
               <PdfPages
                 bytes={translated}
@@ -144,10 +168,47 @@ export function PdfViews(props: Props) {
             ) : (
               props.empty
             )}
-          </section>
+          </Side>
         )}
       </div>
     </div>
+  );
+}
+
+/** How long after the last scroll a side's name and zoom come back. */
+const SCROLL_QUIET_MS = 600;
+
+/** One side, named for screen readers; side by side (`zoom` given), its name and zoom over
+ *  the top of its pages, faint while they scroll. */
+function Side({
+  name,
+  zoom,
+  children,
+}: {
+  name: string;
+  zoom: ReturnType<typeof useZoom> | null;
+  children: ReactNode;
+}) {
+  const [scrolling, setScrolling] = useState(false);
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const onScroll = () => {
+    setScrolling(true);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setScrolling(false), SCROLL_QUIET_MS);
+  };
+  return (
+    <section className="pdf-side" aria-label={name} onScrollCapture={zoom ? onScroll : undefined}>
+      {zoom && (
+        <div className={scrolling ? "pdf-side-over scrolling" : "pdf-side-over"}>
+          <span className="pdf-side-name" aria-hidden>
+            {name}
+          </span>
+          <SideZoom zoom={zoom} />
+        </div>
+      )}
+      {children}
+    </section>
   );
 }
 

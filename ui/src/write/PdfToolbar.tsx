@@ -35,6 +35,22 @@ export interface ToolExtra {
 export interface ToolStatus {
   kind: "running" | "ok" | "failed" | "timedOut" | "info";
   text: string;
+  /** Its words also in the row, beside the mark (the progress of a running translation). */
+  shown?: boolean;
+}
+
+/** What a pane puts in the toolbar of the PDF view it shows; the view adds its own
+ *  controls (view choice, linked scrolling, zoom). */
+export interface PdfTools {
+  start?: ReactNode;
+  buttons?: ToolButton[];
+  extras?: ToolExtra[];
+  status?: ToolStatus;
+  end?: ReactNode;
+  /** Notices under the row that need an action (no TeX, errors): never folded. */
+  below?: ReactNode;
+  /** Fold levels of the view's own controls. */
+  fold?: { source?: Fold; zoom?: Fold };
 }
 
 /** The status folds last. */
@@ -209,6 +225,11 @@ export function StatusMark({ status }: { status: ToolStatus }) {
           {status.kind === "running" ? <Spinner size={14} /> : <Icon name={STATUS_ICON[status.kind]} />}
         </span>
       </Tooltip>
+      {status.shown && (
+        <span className="status-text" aria-hidden>
+          {status.text}
+        </span>
+      )}
       <span className="sr" role="status">
         {status.text}
       </span>

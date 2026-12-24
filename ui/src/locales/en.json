@@ -457,6 +457,7 @@
     "failed": "Could not update: {{message}}"
   },
   "toolbar": {
+    "pdf": "PDF tools",
     "more": "More",
     "menu": "More tools"
   },

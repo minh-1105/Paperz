@@ -1124,6 +1124,7 @@ export function App() {
               api={PDF_PANE_API}
               project={pdfProject}
               status={runStatus}
+              running={Boolean(shownRun?.running)}
               // The Layout menu says the same, by side: `left` is whichever pane is on the left.
               view={
                 shell.layout === "both"

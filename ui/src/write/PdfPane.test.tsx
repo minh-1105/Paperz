@@ -94,9 +94,11 @@ describe("PdfPane", () => {
     expect(await within(original).findByRole("img", { name: "Trang 2" })).toBeTruthy();
     const both = screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"));
     expect(both).toEqual(["Bản gốc", "Bản dịch"]);
-    // Each side has its own zoom.
-    expect(within(original).getAllByRole("toolbar")).toHaveLength(1);
-    expect(screen.getAllByRole("toolbar")).toHaveLength(2);
+    // One toolbar row for the pane; each side has its own zoom, over its pages.
+    expect(screen.getAllByRole("toolbar")).toHaveLength(1);
+    expect(within(original).getAllByRole("group")).toHaveLength(1);
+    expect(original.querySelector(".pdf-side-over")?.textContent).toContain("Bản gốc");
+    expect(within(original).queryByRole("heading")).toBeNull();
 
     fireEvent.click(choice("Bản gốc"));
     expect(screen.queryByRole("region", { name: "Bản dịch" })).toBeNull();
@@ -117,7 +119,7 @@ describe("PdfPane", () => {
     const translated = screen.getByRole("region", { name: "Bản dịch" });
     await within(original).findByRole("img", { name: "Trang 2" });
     await within(translated).findByRole("img", { name: "Trang 2" });
-    const percent = (side: HTMLElement) => within(side).getByRole("toolbar").textContent ?? "";
+    const percent = (side: HTMLElement) => within(side).getByRole("group").textContent ?? "";
     expect(percent(original)).toContain("100%");
 
     fireEvent.click(within(original).getByRole("button", { name: "Phóng to" }));
@@ -184,10 +186,10 @@ describe("PdfPane", () => {
     expect(translated.scrollTop).toBe(100);
     fireEvent.scroll(translated);
 
-    fireEvent.click(screen.getByRole("checkbox", { name: "Cuộn cùng nhau" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cuộn cùng nhau" }));
     scroll(translated, 300);
     expect(original.scrollTop).toBe(50);
-    fireEvent.click(screen.getByRole("checkbox", { name: "Cuộn cùng nhau" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cuộn cùng nhau" }));
     expect(original.scrollTop).toBe(150);
   });
 
@@ -221,8 +223,9 @@ describe("PdfPane", () => {
   it("keeps the last good PDF after a failed compile, with the log", async () => {
     const { handlers } = mount({ status: "done", result: failed });
     expect(await screen.findByRole("img", { name: "Trang 1" })).toBeTruthy();
-    expect(screen.getByText(/Biên dịch có lỗi · 2.3 giây/)).toBeTruthy();
-    expect(screen.getByText("Đang hiện bản PDF tốt gần nhất.")).toBeTruthy();
+    expect(screen.getByRole("status").textContent).toBe(
+      "Biên dịch có lỗi · 2.3 giây Đang hiện bản PDF tốt gần nhất.",
+    );
     fireEvent.click(screen.getByText("Missing $ inserted."));
     expect(handlers.onOpenAt).toHaveBeenCalledWith("main.tex", 4);
   });
@@ -266,6 +269,29 @@ describe("PdfPane", () => {
     expect(a.readBytes).toHaveBeenCalledWith("paper", "fig/plot.png");
     fireEvent.click(screen.getByRole("button", { name: /Về bản PDF/ }));
     expect(handlers.onBack).toHaveBeenCalled();
+  });
+
+  it("shows a finished compile as a mark, its words in the status", async () => {
+    mount({ status: "done", result: { ...failed, status: "success", millis: 2000, messages: [] } });
+    await screen.findByRole("img", { name: "Trang 1" });
+    expect(screen.getByRole("status").textContent).toBe("Biên dịch xong · 2.0 giây");
+    expect(document.querySelector(".compile-status")).toBeNull();
+    expect(screen.getAllByRole("toolbar")).toHaveLength(1);
+  });
+
+  it("keeps its toolbar with nothing compiled yet", async () => {
+    const { compile } = mount({ status: "idle" }, api({ preview: vi.fn().mockResolvedValue(null) }));
+    await screen.findByText("Chưa có bản PDF. Bấm Biên dịch hoặc Ctrl+Enter.");
+    fireEvent.click(screen.getByRole("button", { name: "Biên dịch" }));
+    expect(compile.compile).toHaveBeenCalledTimes(1);
+  });
+
+  it("turns auto compile on from its toggle", () => {
+    const { handlers } = mount({ status: "idle" });
+    const toggle = screen.getByRole("button", { name: "Tự biên dịch" });
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(toggle);
+    expect(handlers.onAuto).toHaveBeenCalledWith(true);
   });
 });
 
