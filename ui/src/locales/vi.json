@@ -456,6 +456,10 @@
     "notSaved": "Chưa lưu được tệp đang mở nên chưa cập nhật.",
     "failed": "Không cập nhật được: {{message}}"
   },
+  "toolbar": {
+    "more": "Thêm",
+    "menu": "Các nút khác"
+  },
   "compare": {
     "noPdf": "Bài này chưa có PDF dịch",
     "noPdfHint": "Xuất PDF dịch để xem PDF gốc và PDF dịch cạnh nhau, cùng trang.",

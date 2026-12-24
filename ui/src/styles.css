@@ -2521,3 +2521,152 @@ button.log-item:hover {
     display: none;
   }
 }
+
+/* PDF toolbar (ui/src/write/PdfToolbar.tsx): one row of icon buttons that never wraps.
+   Controls with a fold level hide below that level's width and show in the more menu. */
+.pdf-toolbar {
+  container: pdftools / inline-size;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 36px;
+  padding: 3px 6px;
+  border-bottom: var(--hair);
+  background: var(--chrome);
+  flex-wrap: nowrap;
+  /* The menu drops down below the row; only sideways is cut. */
+  overflow-x: clip;
+}
+
+.pdf-toolbar .spacer {
+  flex: 1;
+  min-width: 4px;
+}
+
+.pdf-toolbar > .tool-fold,
+.pdf-toolbar > .tool-extra,
+.pdf-toolbar > .tool-status {
+  display: inline-flex;
+  align-items: center;
+}
+
+.pdf-toolbar .ibtn[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.pdf-toolbar .ibtn:disabled {
+  opacity: 0.35;
+}
+
+.fold-more {
+  display: none;
+}
+
+.fold-menu > [data-fold] {
+  display: none;
+}
+
+.fold-menu .fold-extra,
+.fold-menu .fold-status {
+  padding: 6px 8px;
+  align-items: center;
+  gap: 8px;
+}
+
+.fold-menu .fold-status {
+  color: var(--muted);
+  white-space: normal;
+}
+
+.status-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+}
+
+@container pdftools (max-width: 760px) {
+  .pdf-toolbar > [data-fold="1"] {
+    display: none;
+  }
+  .fold-menu > [data-fold="1"] {
+    display: flex;
+  }
+  .pdf-toolbar:has(> [data-fold="1"]) .fold-more {
+    display: block;
+  }
+}
+
+@container pdftools (max-width: 640px) {
+  .pdf-toolbar > [data-fold="2"] {
+    display: none;
+  }
+  .fold-menu > [data-fold="2"] {
+    display: flex;
+  }
+  .pdf-toolbar:has(> [data-fold="2"]) .fold-more {
+    display: block;
+  }
+}
+
+@container pdftools (max-width: 580px) {
+  .pdf-toolbar > [data-fold="3"] {
+    display: none;
+  }
+  .fold-menu > [data-fold="3"] {
+    display: flex;
+  }
+  .pdf-toolbar:has(> [data-fold="3"]) .fold-more {
+    display: block;
+  }
+}
+
+@container pdftools (max-width: 520px) {
+  .pdf-toolbar > [data-fold="4"] {
+    display: none;
+  }
+  .fold-menu > [data-fold="4"] {
+    display: flex;
+  }
+  .pdf-toolbar:has(> [data-fold="4"]) .fold-more {
+    display: block;
+  }
+}
+
+@container pdftools (max-width: 460px) {
+  .pdf-toolbar > [data-fold="5"] {
+    display: none;
+  }
+  .fold-menu > [data-fold="5"] {
+    display: flex;
+  }
+  .pdf-toolbar:has(> [data-fold="5"]) .fold-more {
+    display: block;
+  }
+}
+
+@container pdftools (max-width: 400px) {
+  .pdf-toolbar > [data-fold="6"] {
+    display: none;
+  }
+  .fold-menu > [data-fold="6"] {
+    display: flex;
+  }
+  .pdf-toolbar:has(> [data-fold="6"]) .fold-more {
+    display: block;
+  }
+}
+
+@container pdftools (max-width: 340px) {
+  .pdf-toolbar > [data-fold="7"] {
+    display: none;
+  }
+  .fold-menu > [data-fold="7"] {
+    display: flex;
+  }
+  .pdf-toolbar:has(> [data-fold="7"]) .fold-more {
+    display: block;
+  }
+}

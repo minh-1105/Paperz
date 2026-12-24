@@ -456,6 +456,10 @@
     "notSaved": "The open file could not be saved, so nothing was updated.",
     "failed": "Could not update: {{message}}"
   },
+  "toolbar": {
+    "more": "More",
+    "menu": "More tools"
+  },
   "compare": {
     "noPdf": "This paper has no translated PDF yet",
     "noPdfHint": "Export the translated PDF to see it beside the original, page by page.",
