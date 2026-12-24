@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import "../i18n";
 import type { PaperSummary, ProjectMeta } from "../api/generated";
@@ -127,5 +127,49 @@ describe("LibraryPanel", () => {
     expect(onProject).toHaveBeenCalledWith("luan-van");
     fireEvent.click(screen.getByRole("button", { name: "Dự án mới" }));
     expect(onNewProject).toHaveBeenCalled();
+  });
+
+  it("opens rename with a double-click on a paper's name", () => {
+    render(<LibraryPanel {...base} papers={{ status: "done", value: [paper] }} />);
+    fireEvent.doubleClick(screen.getByText("Attention Is All You Need"));
+    const field = screen.getByRole("textbox") as HTMLInputElement;
+    expect(field.value).toBe("Attention Is All You Need");
+  });
+
+  it("opens rename with F2 on a focused project row, and Enter saves it", async () => {
+    const onRenameProject = vi.fn(() => Promise.resolve());
+    render(
+      <LibraryPanel
+        {...base}
+        papers={{ status: "done", value: [] }}
+        projects={{ status: "done", value: [thesis] }}
+        onRenameProject={onRenameProject}
+      />,
+    );
+    const row = screen.getByText("Luận văn").closest("button") as HTMLButtonElement;
+    row.focus();
+    fireEvent.keyDown(row, { key: "F2" });
+    const field = screen.getByRole("textbox") as HTMLInputElement;
+    expect(field.value).toBe("Luận văn");
+    fireEvent.change(field, { target: { value: "Luận văn mới" } });
+    fireEvent.submit(field.closest("form") as HTMLFormElement);
+    expect(onRenameProject).toHaveBeenCalledWith("luan-van", "Luận văn mới");
+  });
+
+  it("keeps the text typed when F2 is pressed again while renaming", () => {
+    render(<LibraryPanel {...base} papers={{ status: "done", value: [paper] }} />);
+    const row = screen.getByText("Attention Is All You Need").closest("button") as HTMLButtonElement;
+    fireEvent.keyDown(row, { key: "F2" });
+    const field = screen.getByRole("textbox") as HTMLInputElement;
+    fireEvent.change(field, { target: { value: "Attention" } });
+    fireEvent.keyDown(field, { key: "F2" });
+    expect((screen.getByRole("textbox") as HTMLInputElement).value).toBe("Attention");
+  });
+
+  it("gives the more button the F2 hint", () => {
+    render(<LibraryPanel {...base} papers={{ status: "done", value: [paper] }} />);
+    const more = screen.getByRole("button", { name: /Attention Is All You Need/, expanded: false });
+    act(() => more.focus());
+    expect(screen.getByText("F2")).toBeTruthy();
   });
 });

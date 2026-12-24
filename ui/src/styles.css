@@ -219,6 +219,22 @@ button {
   min-width: 0;
 }
 
+/* The row under the pointer or the keyboard, and the open one, show their more button as
+   part of the row. */
+.side-row {
+  border-radius: var(--radius);
+}
+
+.side-row:hover,
+.side-row:focus-within,
+.side-row:has(.side-item.on) {
+  background: var(--wash);
+}
+
+.side-row .side-item:hover {
+  background: none;
+}
+
 .side-row > .ibtn {
   flex: none;
   width: 24px;

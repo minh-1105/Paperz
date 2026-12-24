@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { PaperSummary, ProjectMeta } from "../api/generated";
+import { Tooltip } from "../components/ui/tooltip-clean";
 import { Icon } from "../shell/icons";
 import { ProgressMark } from "../shell/ProgressMark";
 import type { AsyncState } from "../useAsync";
@@ -176,6 +177,12 @@ function Editable({
       },
     );
   };
+  /** Double-click or F2: the name field, unless it is already open (keeping what was typed). */
+  const rename = () => {
+    if (open === "rename") return;
+    setText(name);
+    show("rename");
+  };
   const cancel = (
     <button type="button" className="tbtn ghost" onClick={() => show(null)}>
       {t("files.cancel")}
@@ -183,18 +190,30 @@ function Editable({
   );
   return (
     <li>
-      <div className="side-row">
+      <div
+        className="side-row"
+        onDoubleClick={(e) => {
+          // Not on the more button itself: two quick clicks there open and close its menu.
+          if (!(e.target as HTMLElement).closest(".ibtn")) rename();
+        }}
+        onKeyDown={(e) => {
+          if (e.key !== "F2") return;
+          e.preventDefault();
+          rename();
+        }}
+      >
         {children}
-        <button
-          type="button"
-          className="ibtn"
-          aria-label={t("sidebar.more", { name })}
-          title={t("sidebar.moreShort")}
-          aria-expanded={open !== null}
-          onClick={() => show(open ? null : "actions")}
-        >
-          <Icon name="more" size={14} />
-        </button>
+        <Tooltip content={t("sidebar.moreShort")} shortcut="F2">
+          <button
+            type="button"
+            className="ibtn"
+            aria-label={t("sidebar.more", { name })}
+            aria-expanded={open !== null}
+            onClick={() => show(open ? null : "actions")}
+          >
+            <Icon name="more" size={16} />
+          </button>
+        </Tooltip>
       </div>
       {open && (
         <div
