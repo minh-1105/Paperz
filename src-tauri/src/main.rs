@@ -162,6 +162,7 @@ fn main() -> anyhow::Result<()> {
             commands::read_project_bytes,
             commands::paper_asset,
             commands::export_project_pdf,
+            commands::export_project_zip,
             update::check_update,
             update::download_update,
             update::install_update,

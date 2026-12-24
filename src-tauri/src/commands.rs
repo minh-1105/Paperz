@@ -1142,6 +1142,19 @@ pub async fn export_project_pdf(
         .map_err(project_error)
 }
 
+/// Saves the project as a zip (sources and the translated PDF) where the user chose.
+#[tauri::command]
+pub async fn export_project_zip(
+    state: State<'_, AppState>,
+    project_id: String,
+    dest: String,
+) -> Result<(), String> {
+    state
+        .projects
+        .export_zip(&project_id, Path::new(&dest))
+        .map_err(project_error)
+}
+
 #[cfg(test)]
 mod tests {
     use paperz_core::translation::TranslationMode;

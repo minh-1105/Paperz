@@ -380,3 +380,136 @@ fn remove_deletes_the_project() {
         Err(ProjectError::InvalidId(_))
     ));
 }
+
+/// A project holding sources, build leftovers and a preview, as a compile leaves it.
+fn zip_setup(name: &str) -> (tempfile::TempDir, Projects, String) {
+    let dir = ok(tempfile::tempdir());
+    let projects = Projects::new(dir.path().join("projects"));
+    let id = ok(projects.create(name, Engine::XeLatex)).id;
+    let root = projects.dir(&id);
+    for (path, text) in [
+        ("main.tex", "\\documentclass{article}"),
+        ("refs.bib", "@article{a,}"),
+        ("paper.bbl", "\\begin{thebibliography}"),
+        ("fig/a.png", "png"),
+        ("fonts/OFL.txt", "SIL Open Font License"),
+        ("main.aux", "aux"),
+        ("main.log", "log"),
+        ("main.synctex.gz", "gz"),
+        ("sub/x.toc", "toc"),
+    ] {
+        let file = root.join(path);
+        ok(std::fs::create_dir_all(file.parent().unwrap_or(&root)));
+        ok(std::fs::write(file, text));
+    }
+    let built = dir.path().join("built.pdf");
+    ok(std::fs::write(&built, b"%PDF-1.7 translated"));
+    ok(projects.save_preview(&id, &built));
+    (dir, projects, id)
+}
+
+fn zip_names(path: &std::path::Path) -> Vec<String> {
+    let mut archive = ok(zip::ZipArchive::new(ok(std::fs::File::open(path))));
+    let mut names: Vec<String> = (0..archive.len())
+        .map(|i| ok(archive.by_index(i)).name().to_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+fn zip_read(path: &std::path::Path, name: &str) -> Vec<u8> {
+    use std::io::Read;
+    let mut archive = ok(zip::ZipArchive::new(ok(std::fs::File::open(path))));
+    let mut entry = ok(archive.by_name(name));
+    let mut bytes = Vec::new();
+    ok(entry.read_to_end(&mut bytes));
+    bytes
+}
+
+#[test]
+fn export_zip_lists_sources_and_pdf() {
+    let (dir, projects, id) = zip_setup("Paper");
+    let dest = dir.path().join("out.zip");
+    ok(projects.export_zip(&id, &dest));
+    assert_eq!(
+        zip_names(&dest),
+        [
+            "Paper/Paper.pdf",
+            "Paper/fig/a.png",
+            "Paper/fonts/OFL.txt",
+            "Paper/main.tex",
+            "Paper/paper.bbl",
+            "Paper/refs.bib",
+        ]
+    );
+    assert_eq!(zip_read(&dest, "Paper/Paper.pdf"), b"%PDF-1.7 translated");
+    assert_eq!(zip_read(&dest, "Paper/refs.bib"), b"@article{a,}");
+}
+
+#[test]
+fn export_zip_leaves_out_build_files_and_app_dir() {
+    let (dir, projects, id) = zip_setup("Paper");
+    let dest = dir.path().join("out.zip");
+    ok(projects.export_zip(&id, &dest));
+    for name in zip_names(&dest) {
+        for end in [".aux", ".log", ".synctex.gz", ".toc"] {
+            assert!(!name.ends_with(end), "{name}");
+        }
+        assert!(!name.contains(".paperz"), "{name}");
+    }
+}
+
+#[test]
+fn export_zip_without_preview_has_sources() {
+    let (dir, projects, id) = setup();
+    ok(std::fs::write(projects.dir(&id).join("main.tex"), "x"));
+    let dest = dir.path().join("out.zip");
+    ok(projects.export_zip(&id, &dest));
+    let names = zip_names(&dest);
+    assert!(names.contains(&"Paper/main.tex".to_owned()), "{names:?}");
+    assert!(names.iter().all(|n| !n.ends_with(".pdf")), "{names:?}");
+}
+
+#[test]
+fn export_zip_names_folder_safely() {
+    for (name, folder) in [
+        ("a: b?*/\"c", "a_ b____c"),
+        ("   ", "project"),
+        ("Bài báo. ", "Bài báo"),
+    ] {
+        let (dir, projects, id) = zip_setup(name);
+        let dest = dir.path().join("out.zip");
+        ok(projects.export_zip(&id, &dest));
+        let names = zip_names(&dest);
+        assert!(
+            names.contains(&format!("{folder}/main.tex")),
+            "{name:?}: {names:?}"
+        );
+        assert!(
+            names.contains(&format!("{folder}/{folder}.pdf")),
+            "{name:?}: {names:?}"
+        );
+    }
+}
+
+#[test]
+fn export_zip_unknown_project_fails() {
+    let (dir, projects, _) = setup();
+    let dest = dir.path().join("out.zip");
+    assert!(matches!(
+        projects.export_zip("missing", &dest),
+        Err(ProjectError::NotFound(_) | ProjectError::InvalidId(_) | ProjectError::Io(_))
+    ));
+    assert!(!dest.exists());
+}
+
+#[test]
+fn export_zip_replaces_existing_dest() {
+    let (dir, projects, id) = zip_setup("Paper");
+    let dest = dir.path().join("out.zip");
+    ok(std::fs::write(&dest, b"old"));
+    ok(projects.export_zip(&id, &dest));
+    ok(projects.export_zip(&id, &dest));
+    assert!(zip_names(&dest).contains(&"Paper/main.tex".to_owned()));
+    assert!(!dir.path().join("out.zip.part").exists());
+}

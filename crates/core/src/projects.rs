@@ -131,6 +131,8 @@ pub enum ProjectError {
     Io(#[from] io::Error),
     #[error("project.json: {0}")]
     Json(#[from] serde_json::Error),
+    #[error("zip: {0}")]
+    Zip(String),
 }
 
 /// The projects folder of a library.
@@ -367,6 +369,49 @@ impl Projects {
         }
         fs::copy(&file, dest)?;
         Ok(())
+    }
+
+    /// Writes the project to `dest` as a zip, for the user to edit or compile elsewhere: every
+    /// file of [`Projects::tree`] (so never `.paperz/`) but LaTeX build leftovers, under a
+    /// folder named after the project, with the translated PDF beside them as `<name>.pdf`
+    /// when there is one. Written to `<dest>.part` first, then moved over `dest`.
+    pub fn export_zip(&self, id: &str, dest: &Path) -> Result<(), ProjectError> {
+        let dir = self.project_dir(id)?;
+        let folder = zip_folder_name(&self.meta(id)?.name);
+        let mut part = dest.as_os_str().to_owned();
+        part.push(".part");
+        let part = PathBuf::from(part);
+        let result = (|| {
+            let file = fs::File::create(&part)?;
+            let mut zip = zip::ZipWriter::new(io::BufWriter::new(file));
+            let options = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Deflated);
+            let mut add = |name: &str, path: &Path| -> Result<(), ProjectError> {
+                zip.start_file(format!("{folder}/{name}"), options)
+                    .map_err(zip_error)?;
+                io::copy(&mut fs::File::open(path)?, &mut zip)?;
+                Ok(())
+            };
+            for entry in self.tree(id)? {
+                if entry.kind == EntryKind::File && !is_build_leftover(&entry.path) {
+                    add(&entry.path, &dir.join(&entry.path))?;
+                }
+            }
+            let preview = dir.join(PREVIEW_FILE);
+            if preview.is_file() {
+                add(&format!("{folder}.pdf"), &preview)?;
+            }
+            let mut out = zip.finish().map_err(zip_error)?;
+            out.flush()?;
+            out.get_ref().sync_all()?;
+            drop(out);
+            fs::rename(&part, dest)?;
+            Ok(())
+        })();
+        if result.is_err() {
+            let _ = fs::remove_file(&part);
+        }
+        result
     }
 
     /// Replaces (or creates) a text file, atomically. Its folder must exist.
@@ -631,6 +676,48 @@ fn write_atomic(tmp_dir: &Path, target: &Path, bytes: &[u8]) -> io::Result<()> {
         let _ = fs::remove_file(&tmp);
     }
     result
+}
+
+/// Files a LaTeX run writes next to the sources, left out of a zip export. `.bbl` is not
+/// one of them: arXiv sources often ship it without the `.bib`.
+fn is_build_leftover(path: &str) -> bool {
+    const ENDS: [&str; 8] = [
+        ".aux",
+        ".log",
+        ".synctex.gz",
+        ".fls",
+        ".fdb_latexmk",
+        ".out",
+        ".toc",
+        ".xdv",
+    ];
+    let lower = path.to_ascii_lowercase();
+    ENDS.iter().any(|end| lower.ends_with(end))
+}
+
+/// The top folder of a zip export: the project's name with the characters Windows forbids
+/// in a file name as `_`, without spaces or dots at its ends; `project` when nothing is left.
+fn zip_folder_name(name: &str) -> String {
+    let safe: String = name
+        .chars()
+        .map(|c| {
+            if c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let trimmed = safe.trim_matches(|c: char| c == ' ' || c == '.');
+    if trimmed.is_empty() {
+        "project".to_owned()
+    } else {
+        trimmed.to_owned()
+    }
+}
+
+fn zip_error(error: zip::result::ZipError) -> ProjectError {
+    ProjectError::Zip(error.to_string())
 }
 
 /// A project id from its name: ASCII letters (Vietnamese letters without their marks),

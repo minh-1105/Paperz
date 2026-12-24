@@ -430,6 +430,17 @@ export async function pickSavePdf(name: string): Promise<string | null> {
   return path ?? null;
 }
 
+/** Saves the project as a zip at `dest`: its sources, and the translated PDF if there is one. */
+export function exportProjectZip(projectId: string, dest: string): Promise<void> {
+  return invoke("export_project_zip", { projectId, dest });
+}
+
+/** Asks the user where to save a zip; `name` is the suggested file name. */
+export async function pickSaveZip(name: string): Promise<string | null> {
+  const path = await save({ defaultPath: name, filters: [{ name: "ZIP", extensions: ["zip"] }] });
+  return path ?? null;
+}
+
 /** Where a line of a project file is in its last compiled PDF (SyncTeX); `null` if unknown.
  *  Rejects `no_tex` or `no_synctex`. */
 export function syncToPdf(projectId: string, file: string, line: number): Promise<PdfSpot | null> {
