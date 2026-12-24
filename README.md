@@ -16,6 +16,11 @@ PaperZ is a desktop app for people who read English research papers and want fai
 
 Your library, translations and glossary stay on your disk. Paper text is sent only to the model provider you pick.
 
+<p align="center">
+  <img src="docs/screenshots/pdfs-side-by-side.png" alt="PaperZ showing a paper's original PDF on the left and its Vietnamese translation on the right, in the same layout">
+</p>
+<p align="center"><sub>The original PDF and the translated one, side by side. Paper: [*Representations as Language: An Information-Theoretic Framework for Interpretability*](https://arxiv.org/abs/2406.02449) by Henry Conklin and Kenny Smith, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); the Vietnamese translation was made with PaperZ.</sub></p>
+
 ## Download
 
 **From PowerShell**, in one command. It downloads the newest release, checks it against the release's `SHA256SUMS.txt`, and installs it for your user account (no administrator rights needed):
@@ -85,6 +90,22 @@ The script is [`install.ps1`](install.ps1) in this repository; read it before ru
 - With MiKTeX or TeX Live you can jump from a line of the source to its place in the PDF and back. Double-clicking a page also goes to its source.
 - If a translation breaks the compile, PaperZ finds the blocks at fault (up to five) and leaves them in English, so the rest of the paper still compiles.
 - Before a paper's own LaTeX source is compiled, PaperZ checks that it runs no Lua code and reads no files outside the project. Shell escape is always off, and each compile stops at the time limit set in Settings (60 seconds by default).
+
+## Screenshots
+
+The bilingual reader, block by block, with the contents of the paper on the left:
+
+![The reader: each English block on the left with its Vietnamese translation on the right, and a contents panel marking every section translated](docs/screenshots/reader.png)
+
+The same in the night theme:
+
+![The reader in the night theme](docs/screenshots/reader-night.png)
+
+Making the translated PDF, with the missing blocks translated first:
+
+![The New LaTeX project form, with the option to translate the 2 missing blocks first, then make the PDF](docs/screenshots/translate-first.png)
+
+<sub>Paper in the screenshots: [*Representations as Language: An Information-Theoretic Framework for Interpretability*](https://arxiv.org/abs/2406.02449) by Henry Conklin and Kenny Smith, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); the Vietnamese translation was made with PaperZ.</sub>
 
 ## Using the glossary and the notes
 
