@@ -111,13 +111,20 @@ export function rankItems(
 
   if (query.trim() === "") {
     const rows: QuickItem[] = [];
+    // The project of the open file comes after the other recent items: going back means
+    // somewhere else.
+    const openFileProject = current?.kind === "file" ? current.projectId : null;
+    const later: QuickItem[] = [];
     for (const r of recent) {
       const item = items.find((i) => {
         const e = entryOf(i);
         return e !== null && sameEntry(e, r);
       });
-      if (item && !isCurrent(item) && !rows.includes(item)) rows.push(item);
+      if (!item || isCurrent(item) || rows.includes(item)) continue;
+      if (item.kind === "project" && item.id === openFileProject) later.push(item);
+      else rows.push(item);
     }
+    rows.push(...later);
     for (const kind of ["file", "section"] as const) {
       for (const item of items) {
         if (item.kind === kind && !isCurrent(item) && !rows.includes(item)) rows.push(item);

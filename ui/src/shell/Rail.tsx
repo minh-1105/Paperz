@@ -12,16 +12,22 @@ export function railClick(
   return { panel: clicked, panelOpen: true };
 }
 
-const ENTRIES: Record<Mode, { id: PanelId; icon: IconName; label: string }[]> = {
+/** The Library button's tooltip also names quick open (Ctrl+P), which finds the same things. */
+const QUICK = { tip: "shell.libraryQuick", keys: "Control+P" };
+
+const ENTRIES: Record<
+  Mode,
+  { id: PanelId; icon: IconName; label: string; shortcut?: typeof QUICK }[]
+> = {
   read: [
-    { id: "library", icon: "library", label: "shell.library" },
+    { id: "library", icon: "library", label: "shell.library", shortcut: QUICK },
     { id: "contents", icon: "contents", label: "shell.contents" },
     { id: "search", icon: "search", label: "shell.search" },
     { id: "glossary", icon: "glossary", label: "shell.glossary" },
     { id: "setAside", icon: "aside", label: "shell.setAside" },
   ],
   write: [
-    { id: "library", icon: "library", label: "shell.library" },
+    { id: "library", icon: "library", label: "shell.library", shortcut: QUICK },
     { id: "files", icon: "files", label: "shell.files" },
     { id: "search", icon: "search", label: "shell.search" },
     { id: "glossary", icon: "glossary", label: "shell.glossary" },
@@ -57,11 +63,16 @@ export function Rail({
         const count = badges?.[entry.id] ?? 0;
         const label = count > 0 ? t("shell.counted", { label: t(entry.label), count }) : t(entry.label);
         return (
-          <Tooltip key={entry.id} content={label} side="right">
+          <Tooltip
+            key={entry.id}
+            content={entry.shortcut ? t(entry.shortcut.tip) : label}
+            side="right"
+          >
             <button
               type="button"
               aria-pressed={panelOpen && panel === entry.id}
               aria-label={label}
+              aria-keyshortcuts={entry.shortcut?.keys}
               onClick={() => onPanel(entry.id)}
             >
               <Icon name={entry.icon} size={18} />

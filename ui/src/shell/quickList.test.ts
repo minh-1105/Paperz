@@ -137,6 +137,20 @@ describe("rankItems", () => {
     expect(ids(rows)).not.toContain("file:main.tex");
   });
 
+  it("puts the open file's project after the other recent items", () => {
+    const recent: RecentEntry[] = [
+      { kind: "file", id: "main.tex", projectId: "thesis" },
+      { kind: "project", id: "thesis" },
+      { kind: "paper", id: "p1" },
+    ];
+    const rows = rankItems(buildItems(sources({ recent })), "", recent, {
+      kind: "file",
+      id: "main.tex",
+      projectId: "thesis",
+    });
+    expect(ids(rows).slice(0, 2)).toEqual(["paper:p1", "project:thesis"]);
+  });
+
   it("breaks ties by recent use, then by kind", () => {
     const items = buildItems(sources());
     const plain = rankItems(items, "att", [], null);

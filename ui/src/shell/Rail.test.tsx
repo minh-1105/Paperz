@@ -36,6 +36,12 @@ describe("Rail", () => {
     expect(onPanel).toHaveBeenCalledWith("contents");
   });
 
+  it("names Ctrl+P on the Library button, keeping its name", () => {
+    render(<Rail mode="read" panel="contents" panelOpen onPanel={vi.fn()} {...settings} />);
+    const library = screen.getByRole("button", { name: "Thư viện" });
+    expect(library.getAttribute("aria-keyshortcuts")).toBe("Control+P");
+  });
+
   it("shows Project files in write mode", () => {
     render(<Rail mode="write" panel="files" panelOpen={false} onPanel={vi.fn()} {...settings} />);
     expect(screen.getByRole("button", { name: "Thư viện" })).toBeTruthy();

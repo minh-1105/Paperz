@@ -149,6 +149,9 @@ import { Rail, railClick } from "./shell/Rail";
 import { SidePanel } from "./shell/SidePanel";
 import { TopBar } from "./shell/TopBar";
 import { Blank } from "./shell/Blank";
+import { QuickOpen } from "./shell/QuickOpen";
+import type { QuickItem } from "./shell/quickList";
+import { lastFileOf, loadRecent, recordRecent, type RecentEntry } from "./shell/recent";
 import { Icon } from "./shell/icons";
 import { SegmentedControl } from "./components/ui/segmented-control-clean";
 import { ReaderSkeleton } from "./read/ReaderSkeleton";
@@ -333,6 +336,21 @@ export function App() {
     else if (next !== "both") setNarrowPick(next);
   };
 
+  // Ctrl/Cmd+P shows or hides quick open. Caught before anything else hears it, so the
+  // editors never get it and the webview never prints.
+  const [quickOpen, setQuickOpen] = useState(false);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "p") {
+        e.preventDefault();
+        e.stopPropagation();
+        setQuickOpen((open) => !open);
+      }
+    };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, []);
+
   // Ctrl/Cmd+B toggles the side panel; Escape closes the overwrite question, else Add paper or
   // Settings. Menus handle their own Escape first and stop it, so one press closes only the menu.
   useEffect(() => {
@@ -419,6 +437,38 @@ export function App() {
   // A project image or PDF shown in the right pane instead of the compiled PDF.
   const [viewing, setViewing] = useState<{ projectId: string; path: string } | null>(null);
   const viewingPath = viewing && viewing.projectId === projectId ? viewing.path : null;
+
+  // The recent list for quick open, written whenever something is opened by any route. An
+  // entry is dropped once a loaded list shows it is gone.
+  const keepRecent = useRef<(e: RecentEntry) => boolean>(() => true);
+  useEffect(() => {
+    keepRecent.current = (e) => {
+      if (e.kind === "paper") {
+        return papers.status !== "done" || papers.value.some((p) => p.doc_id === e.id);
+      }
+      if (e.kind === "project") {
+        return projects.status !== "done" || projects.value.some((p) => p.id === e.id);
+      }
+      if (e.projectId !== projectId || tree.status !== "done") return true;
+      return tree.value.some((f) => f.kind === "file" && f.path === e.id);
+    };
+  });
+  useEffect(() => {
+    if (docId) recordRecent({ kind: "paper", id: docId }, keepRecent.current);
+  }, [docId]);
+  useEffect(() => {
+    if (projectId) recordRecent({ kind: "project", id: projectId }, keepRecent.current);
+  }, [projectId]);
+  useEffect(() => {
+    if (projectId && project.file) {
+      recordRecent({ kind: "file", id: project.file, projectId }, keepRecent.current);
+    }
+  }, [projectId, project.file]);
+  useEffect(() => {
+    if (!viewing) return;
+    const { path, projectId: inProject } = viewing;
+    recordRecent({ kind: "file", id: path, projectId: inProject }, keepRecent.current);
+  }, [viewing]);
   const lastCompile =
     compile.run.status === "done"
       ? compile.run.result
@@ -706,6 +756,63 @@ export function App() {
   const editAt = (blockId: string) => {
     if (view.status === "done" && view.value) setEditing(startEdit(view.value, blockId));
   };
+  /** Opens a row of quick open, by the same routes as the panels. */
+  const openQuick = (item: QuickItem) => {
+    const mainFile = (id: string) =>
+      (projects.status === "done" ? projects.value.find((p) => p.id === id)?.main_file : null) ??
+      null;
+    switch (item.kind) {
+      case "paper":
+        openPaper(item.id);
+        return;
+      case "project": {
+        // Another project opens at the text file last opened in it, if it is still there.
+        if (item.id === projectId) return openProject(item.id);
+        const recentText = loadRecent().filter((e) => e.kind !== "file" || !previewKind(e.id));
+        const last = lastFileOf(recentText, item.id);
+        const fallback = mainFile(item.id);
+        if (!last) return openProject(item.id, fallback);
+        void projectTree(item.id)
+          .then(
+            (files) => (files.some((f) => f.kind === "file" && f.path === last) ? last : fallback),
+            () => fallback,
+          )
+          .then((file) => openProject(item.id, file));
+        return;
+      }
+      case "file":
+        if (item.projectId === projectId) {
+          setScreen(null);
+          if (shell.mode !== "write") setMode("write");
+          fileActions(item.projectId).onOpen(item.id);
+        } else if (previewKind(item.id)) {
+          openProject(item.projectId, mainFile(item.projectId));
+          setViewing({ projectId: item.projectId, path: item.id });
+        } else {
+          openProject(item.projectId, item.id);
+        }
+        return;
+      case "section":
+        setScreen(null);
+        if (shell.mode !== "read") setMode("read");
+        chooseReadView("text");
+        setChosenSection(item.id);
+        setFocus(null);
+        return;
+    }
+  };
+  /** What quick open leaves out before anything is typed: the paper being read, or the file
+   *  (else the project) being written. */
+  const quickCurrent: RecentEntry | null =
+    shell.mode === "read"
+      ? docId
+        ? { kind: "paper", id: docId }
+        : null
+      : projectId
+        ? project.file
+          ? { kind: "file", id: project.file, projectId }
+          : { kind: "project", id: projectId }
+        : null;
   /** Opens a search hit: its paper and section in read mode, its block outlined. */
   const openHit = (hit: SearchHit) => {
     setScreen(null);
@@ -1341,6 +1448,25 @@ export function App() {
           )}
         </main>
       </div>
+      {quickOpen && (
+        <QuickOpen
+          sources={{
+            papers: papers.status === "done" ? papers.value : [],
+            projects: projects.status === "done" ? projects.value : [],
+            openProject:
+              projectId && tree.status === "done" ? { id: projectId, tree: tree.value } : null,
+            openPaper:
+              docId && overview.status === "done" && overview.value
+                ? { docId, title: overview.value.title, sections }
+                : null,
+            recent: loadRecent(),
+          }}
+          current={quickCurrent}
+          loadTree={projectTree}
+          onOpen={openQuick}
+          onClose={() => setQuickOpen(false)}
+        />
+      )}
     </div>
   );
 }

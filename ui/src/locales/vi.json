@@ -152,6 +152,7 @@
     "swap": "Đổi bên gốc / dịch",
     "tools": "Công cụ",
     "library": "Thư viện",
+    "libraryQuick": "Thư viện (Ctrl+P: mở nhanh)",
     "contents": "Mục lục",
     "files": "Tệp của dự án",
     "resizePanel": "Đổi độ rộng bảng bên",

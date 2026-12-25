@@ -529,6 +529,52 @@ describe("App", () => {
     );
   });
 
+  it("Ctrl+P is caught before the editor and opens quick open; again closes it", () => {
+    render(<App />);
+    const inside = screen.getByRole("button", { name: "Cài đặt" });
+    const notPrevented = fireEvent.keyDown(inside, { key: "p", ctrlKey: true });
+    expect(notPrevented).toBe(false);
+    expect(screen.getByRole("combobox", { name: "Mở nhanh" })).toBeTruthy();
+    fireEvent.keyDown(window, { key: "P", ctrlKey: true });
+    expect(screen.queryByRole("combobox", { name: "Mở nhanh" })).toBeNull();
+  });
+
+  it("quick open goes to a paper, then a project at its main file, then back to the paper", async () => {
+    projects = [thesis];
+    tree = [{ path: "main.tex", kind: "file", size: 5 }];
+    render(<App />);
+    await screen.findByRole("button", { name: "Thư viện" });
+    fireEvent.keyDown(window, { key: "p", ctrlKey: true });
+    const box = () => screen.getByRole("combobox", { name: "Mở nhanh" });
+    fireEvent.change(box(), { target: { value: "attention" } });
+    await screen.findByRole("option", { name: /Attention Is All You Need/ });
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(await screen.findByText("Recurrent models.")).toBeTruthy();
+
+    fireEvent.keyDown(window, { key: "p", ctrlKey: true });
+    fireEvent.change(box(), { target: { value: "luan" } });
+    await screen.findByRole("option", { name: /Luận văn/ });
+    fireEvent.keyDown(box(), { key: "Enter" });
+    await waitFor(() => expect(readProjectFile).toHaveBeenCalledWith("luan-van", "main.tex"));
+    expect(savedShell().mode).toBe("write");
+
+    fireEvent.keyDown(window, { key: "p", ctrlKey: true });
+    const list = await screen.findByRole("listbox", { name: "Mở nhanh" });
+    const first = (await within(list).findAllByRole("option"))[0];
+    expect(first?.textContent).toContain("Attention Is All You Need");
+    fireEvent.keyDown(box(), { key: "Enter" });
+    await waitFor(() => expect(savedShell().mode).toBe("read"));
+  });
+
+  it("Escape in quick open leaves Settings open", () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Cài đặt" }));
+    fireEvent.keyDown(window, { key: "p", ctrlKey: true });
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Mở nhanh" }), { key: "Escape" });
+    expect(screen.queryByRole("combobox", { name: "Mở nhanh" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Cài đặt" })).toBeTruthy();
+  });
+
   it("the rail's Settings button opens Settings; Escape closes it", async () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Cài đặt" }));
