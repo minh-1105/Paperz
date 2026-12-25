@@ -124,26 +124,28 @@ export function LibraryPanel({
       )}
       <div className="sub-label with-action">
         <span>{t("projects.label")}</span>
-        <button
-          type="button"
-          className="ibtn"
-          aria-label={t("projects.new")}
-          title={t("projects.new")}
-          onClick={onNewProject}
-        >
-          <Icon name="plus" size={14} />
-        </button>
-        {onOpenTex && (
+        <span className="sub-actions">
+          {onOpenTex && (
+            <button
+              type="button"
+              className="ibtn"
+              aria-label={t("projects.openTex")}
+              title={t("projects.openTex")}
+              onClick={openTex}
+            >
+              <Icon name="folder" size={14} />
+            </button>
+          )}
           <button
             type="button"
             className="ibtn"
-            aria-label={t("projects.openTex")}
-            title={t("projects.openTex")}
-            onClick={openTex}
+            aria-label={t("projects.new")}
+            title={t("projects.new")}
+            onClick={onNewProject}
           >
-            <Icon name="folder" size={14} />
+            <Icon name="plus" size={14} />
           </button>
-        )}
+        </span>
       </div>
       {texError && (
         <p className="error" role="alert">

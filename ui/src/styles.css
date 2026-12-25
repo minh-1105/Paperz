@@ -1812,6 +1812,13 @@ select.input {
   margin-right: 2px;
 }
 
+/* The heading's buttons stay together at its end. */
+.sub-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
 .hit {
   display: block;
   width: 100%;
