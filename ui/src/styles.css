@@ -43,9 +43,9 @@
   --editor-comment: #666;
   --radius: 6px;
   --radius-lg: 10px;
-  --sans: "Inter", system-ui, sans-serif;
-  --serif: "Noto Serif", Georgia, serif;
-  --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --sans: "Be Vietnam Pro", system-ui, sans-serif;
+  --serif: "Literata Variable", Georgia, serif;
+  --mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   color: var(--ink);
   background: var(--paper);

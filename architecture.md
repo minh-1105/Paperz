@@ -324,6 +324,7 @@ For using the server without the app's Settings, the binary also has commands fo
 
 ### 6.6 `ui`
 - React + TypeScript + Vite. Design and approved dependencies: `docs/superpowers/specs/2026-12-15-ui-design.md` (black and white by default; original and translation side by side).
+- Type: the interface is set in Be Vietnam Pro (400/600/700), paper text in Literata (variable, with optical sizes and italics), code and the LaTeX editor in JetBrains Mono, the brand name in DM Sans; all bundled with `@fontsource`, nothing fetched, through the `--sans`, `--serif` and `--mono` properties. Translated PDFs keep Noto Serif (`tex::fonts`), so their fit does not change.
 - Look (`src/styles.css`): bars and panels sit on light grey with hairlines; ink is kept for the paper, for status and for one main action per screen. Colours, lines, radii and type sizes are custom properties at the top of the file. Settings has three themes (`shell/theme.ts`): black and white (the default), ivory paper and night (Nord colours), set as `data-theme` on `<html>` and kept in `localStorage["paperz.theme"]`; each theme only changes those properties, and PDF pages stay white in all of them. `src/themes.test.ts` checks the contrast of text, lines and the main action in every theme. Progress is a shape (`shell/ProgressMark.tsx`): an empty ring, a growing slice, a full disc with a check; a dashed `!` marks sections with passages to review.
 - `src/components/ui/` holds affectUI items (MIT, one file each, clean style): segmented control, tooltip, empty state, skeleton, spinner. They are kept as published and themed only through the `--aui-*` tokens in `styles.css`; ESLint skips the folder.
 - Types for data from Rust are generated: `xtask gen-schema` writes `schema/api.schema.json`, and `pnpm gen-types` turns it into `ui/src/api/generated.ts`.
@@ -449,7 +450,7 @@ Main tables (`crates/core/migrations/`): `papers`, `blocks` (one row per block p
 - **No PyMuPDF** (AGPL). Use pypdfium2 (Apache-2.0/BSD).
 - Marker and MinerU have separate terms for code and model weights. They must be checked before release, and used only as optional add-on downloads.
 - Sample papers in `tests/fixtures` must have a license that permits redistribution (e.g. CC-BY).
-- Fonts shipped with the app or written into projects (Inter, Noto Serif, DM Sans) are SIL OFL 1.1; their licence files go with them.
+- Fonts shipped with the app (Be Vietnam Pro, Literata, JetBrains Mono, DM Sans, bundled through Fontsource) or written into projects (Noto Serif) are SIL OFL 1.1; their licence files go with them.
 - The editor is CodeMirror 6 (`@codemirror/*`, `@lezer/highlight`): MIT.
 - The PDF preview is `pdfjs-dist` (Apache-2.0); its worker is bundled by Vite, nothing is fetched.
 
