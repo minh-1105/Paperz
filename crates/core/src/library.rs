@@ -307,6 +307,13 @@ impl Library {
         })
     }
 
+    /// The PDF a paper was imported from (`source/source.pdf`), to read before any of it is
+    /// translated; `None` for a paper from LaTeX source, which has none.
+    pub fn source_pdf(&self, doc_id: &str) -> Result<Option<PathBuf>, LibraryError> {
+        let file = self.paths.source_dir(doc_id)?.join("source.pdf");
+        Ok(file.is_file().then_some(file))
+    }
+
     /// One section: every block with its current translation, if any.
     pub async fn section_view(
         &self,

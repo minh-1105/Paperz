@@ -34,7 +34,9 @@ function mount(over: Partial<Parameters<typeof PaperPdf>[0]> = {}) {
     api: {
       preview: vi.fn().mockResolvedValue(new Uint8Array([1])),
       original: vi.fn().mockResolvedValue(new Uint8Array([2])),
+      paper: vi.fn().mockResolvedValue(new Uint8Array([3])),
     },
+    docId: "arxiv:1",
     project,
     view: "translated" as const,
     onView: vi.fn(),
@@ -68,5 +70,27 @@ describe("PaperPdf", () => {
     await screen.findByRole("img", { name: "Trang 1" });
     expect(screen.getByRole("status").textContent).toBe("Đang dịch 3/10");
     expect(document.querySelector(".status-text")?.textContent).toBe("Đang dịch 3/10");
+  });
+
+  it("shows the paper's own PDF before there is a translated one", async () => {
+    const props = mount({ project: null, view: "both" });
+    await screen.findByRole("img", { name: "Trang 1" });
+    expect(props.api.paper).toHaveBeenCalledWith("arxiv:1");
+    expect(screen.getByText("Bài này chưa có PDF dịch")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Xuất PDF dịch" }));
+    expect(props.onExport).toHaveBeenCalled();
+  });
+
+  it("says there is no PDF for a paper from LaTeX source", async () => {
+    mount({
+      project: null,
+      api: {
+        preview: vi.fn(),
+        original: vi.fn(),
+        paper: vi.fn().mockResolvedValue(null),
+      },
+    });
+    expect(await screen.findByText("Bài này chưa có PDF dịch")).toBeTruthy();
+    expect(screen.queryByRole("toolbar")).toBeNull();
   });
 });

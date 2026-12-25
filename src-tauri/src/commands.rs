@@ -109,6 +109,17 @@ pub async fn paper_asset(
     Ok(Response::new(bytes))
 }
 
+/// The PDF a paper was imported from, for reading it before a translated PDF exists; empty
+/// for a paper from LaTeX source.
+#[tauri::command]
+pub async fn paper_pdf(state: State<'_, AppState>, doc_id: String) -> Result<Response, String> {
+    let Some(path) = state.library.source_pdf(&doc_id).map_err(message)? else {
+        return Ok(Response::new(Vec::new()));
+    };
+    let bytes = tokio::fs::read(&path).await.map_err(message)?;
+    Ok(Response::new(bytes))
+}
+
 /// Starts the PDF reader, if the app found it.
 async fn start_sidecar(state: &AppState) -> Result<Sidecar, SidecarError> {
     let program = state.pdf_parser.as_ref().ok_or(SidecarError::NotSetUp)?;

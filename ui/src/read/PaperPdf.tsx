@@ -16,8 +16,15 @@ export function comparableProject(projects: ProjectMeta[], docId: string): Proje
   );
 }
 
+/** What the PDF view reads: a project's PDFs, and the PDF a paper was imported from. */
+export type PaperPdfApi = Pick<PdfPaneApi, "preview" | "original"> & {
+  /** The paper's own PDF, `null` for a paper from LaTeX source. */
+  paper: (docId: string) => Promise<Uint8Array | null>;
+};
+
 interface Props {
-  api: Pick<PdfPaneApi, "preview" | "original">;
+  api: PaperPdfApi;
+  docId: string;
   /** The project holding the PDFs; `null` when the paper has none yet. */
   project: ProjectMeta | null;
   view: PdfChoice;
@@ -33,24 +40,59 @@ interface Props {
   narrow?: boolean;
 }
 
-/** Read mode's PDF view: the paper's own PDF beside the translated one. */
-export function PaperPdf({ project, onExport, status, ...rest }: Props) {
+/** Read mode's PDF view: the paper's own PDF beside the translated one. Before there is a
+ *  translated PDF, a paper read from a PDF still shows its own. */
+export function PaperPdf({ project, ...rest }: Props) {
+  if (!project) return <OwnPdf key={rest.docId} {...rest} />;
+  return <Pdfs key={project.id} project={project} {...rest} />;
+}
+
+/** No translated PDF yet: the paper's own PDF if it has one, with the way to make the other. */
+function OwnPdf({
+  api,
+  docId,
+  view,
+  onView,
+  onExport,
+  status,
+  running,
+  narrow,
+}: Omit<Props, "project">) {
   const { t } = useTranslation();
-  if (!project) {
-    return (
-      <Blank
-        icon="read"
-        title={t("compare.noPdf")}
-        text={status ?? t("compare.noPdfHint")}
-        action={
-          <button type="button" className="btn solid" onClick={onExport}>
-            {t("translate.makeLatex")}
-          </button>
-        }
-      />
-    );
-  }
-  return <Pdfs key={project.id} project={project} onExport={onExport} status={status} {...rest} />;
+  const [attempt, setAttempt] = useState(0);
+  const [own] = useAsync(() => api.paper(docId), `paper:${docId}:${attempt}`);
+  const noPdf = (
+    <Blank
+      icon="read"
+      title={t("compare.noPdf")}
+      text={status ?? t("compare.noPdfHint")}
+      action={
+        <button type="button" className="btn solid" onClick={onExport}>
+          {t("translate.makeLatex")}
+        </button>
+      }
+    />
+  );
+  if (own.status === "loading") return null;
+  if (own.status === "done" && own.value === null) return noPdf;
+  return (
+    <div className="pdf-pane">
+      <div className="pdf-body">
+        <PdfViews
+          view={view}
+          onView={onView}
+          translated={null}
+          empty={noPdf}
+          original={own}
+          onRetry={() => setAttempt((n) => n + 1)}
+          narrow={narrow}
+          tools={{
+            status: status ? { kind: running ? "running" : "info", text: status, shown: true } : undefined,
+          }}
+        />
+      </div>
+    </div>
+  );
 }
 
 function Pdfs({

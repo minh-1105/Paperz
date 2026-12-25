@@ -55,6 +55,7 @@ import {
   checkUpdate,
   downloadUpdate,
   installUpdate,
+  paperPdf,
   projectOriginal,
   projectPreview,
   readProjectBytes,
@@ -119,7 +120,7 @@ import { useOpenFile, type FileApi } from "./write/useOpenFile";
 import { WritePanes } from "./write/WritePanes";
 import { useGlossary, type GlossaryApi } from "./panels/useGlossary";
 import { needsSettings, settingsMessage } from "./settingsErrors";
-import { PaperPdf, comparableProject } from "./read/PaperPdf";
+import { PaperPdf, comparableProject, type PaperPdfApi } from "./read/PaperPdf";
 import { TranslateActions } from "./read/TranslateActions";
 import { WaitNote } from "./read/WaitNote";
 import {
@@ -197,6 +198,8 @@ const PDF_PANE_API: PdfPaneApi = {
     return true;
   },
 };
+/** Read mode's PDF view: a project's PDFs, or the paper's own before there is one. */
+const READ_PDF_API: PaperPdfApi = { ...PDF_PANE_API, paper: paperPdf };
 /** "text" or "pdf": how read mode shows the paper. */
 const READ_VIEW_KEY = "paperz.readView";
 /** "code" or "visual": how write mode shows the open file. */
@@ -1269,7 +1272,8 @@ export function App() {
           )}
           {readingPdf && !screen && docId !== null && projects.status !== "loading" && (
             <PaperPdf
-              api={PDF_PANE_API}
+              api={READ_PDF_API}
+              docId={docId}
               project={pdfProject}
               status={runStatus}
               running={Boolean(shownRun?.running)}

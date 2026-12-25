@@ -177,6 +177,7 @@ vi.mock("./api/commands", () => ({
   compileProject: vi.fn(),
   setProjectEngine: vi.fn(),
   projectPreview: () => Promise.resolve(null),
+  paperPdf: () => Promise.resolve(null),
   projectOriginal: vi.fn(),
   appVersion: () => Promise.resolve("0.1.1"),
   checkUpdate: () => Promise.resolve(null),

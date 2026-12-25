@@ -164,6 +164,7 @@ fn main() -> anyhow::Result<()> {
             commands::project_original,
             commands::read_project_bytes,
             commands::paper_asset,
+            commands::paper_pdf,
             commands::export_project_pdf,
             commands::export_project_zip,
             update::check_update,

@@ -54,6 +54,13 @@ export async function paperAsset(docId: string, asset: string): Promise<Uint8Arr
   return new Uint8Array(await invoke<ArrayBuffer>("paper_asset", { docId, asset }));
 }
 
+/** The PDF a paper was imported from, or `null` for a paper from LaTeX source. */
+export async function paperPdf(docId: string): Promise<Uint8Array | null> {
+  // Measured after the copy: Tauri may hand over a plain array of numbers instead.
+  const bytes = new Uint8Array(await invoke<ArrayBuffer>("paper_pdf", { docId }));
+  return bytes.length > 0 ? bytes : null;
+}
+
 /** Downloads a paper from arXiv. `onPages` reports pages read, for a PDF-only paper. */
 export function importArxiv(
   id: string,

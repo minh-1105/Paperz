@@ -595,6 +595,24 @@ async fn assets_are_located_with_their_media_type() {
 }
 
 #[tokio::test]
+async fn source_pdf_is_found_only_for_a_paper_read_from_a_pdf() {
+    let (_dir, library) = open_with(&document()).await;
+    let none = library.source_pdf(DOC_ID).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(none, None);
+
+    let dir = library
+        .paths()
+        .source_dir(DOC_ID)
+        .unwrap_or_else(|e| panic!("{e}"));
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
+    std::fs::write(dir.join("source.pdf"), b"%PDF").unwrap_or_else(|e| panic!("{e}"));
+    let found = library.source_pdf(DOC_ID).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(found, Some(dir.join("source.pdf")));
+
+    assert!(library.source_pdf("../escape").is_err());
+}
+
+#[tokio::test]
 async fn search_matches_source_and_translation_ignoring_case() {
     let (_dir, library) = open_with(&document()).await;
     translate(&library, "s1.b1", "Độ chính xác ⟦M1⟧ rất cao.").await;
