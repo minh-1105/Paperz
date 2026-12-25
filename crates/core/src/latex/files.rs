@@ -3,7 +3,7 @@
 //! Source archives are untrusted: paths are normalized relative to the project root,
 //! and absolute paths or `..` components are refused.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 
 use super::LatexWarning;
@@ -368,12 +368,18 @@ fn expand_text(
     while let Some(rel) = text[pos..].find('\\') {
         let at = pos + rel;
         let (name, after) = command_name(text, at + 1);
-        if !matches!(name, "input" | "include" | "subfile") {
+        if !matches!(name, "input" | "include" | "subfile" | "loadglsentries") {
             out.push_str(&text[pos..after]);
             pos = after;
             continue;
         }
         out.push_str(&text[pos..at]);
+        // `\loadglsentries[type]{file}`: the type does not matter here.
+        let after = if name == "loadglsentries" {
+            super::scan::optional(text, after).map_or(after, |g| g.end)
+        } else {
+            after
+        };
         let (arg, end) = match group(text, after) {
             Some(g) => (g.text(text).trim().to_owned(), g.end),
             None => {
@@ -431,9 +437,96 @@ fn include(
     }
     stack.push(found.clone());
     // LaTeX resolves nested inputs relative to the main file's directory.
-    let expanded = expand_text(files, &strip_comments(&text), base_dir, stack, warnings);
+    let text = strip_comments(&text);
+    let expanded = expand_text(files, document_body(&text), base_dir, stack, warnings);
     stack.pop();
     expanded
+}
+
+/// The body of an included file that is a whole document (`\documentclass` …
+/// `\begin{document}` … `\end{document}`), as the `standalone` and `subfiles` packages
+/// include it; any other file whole. Without this, the included `\end{document}` would end
+/// the paper there.
+fn document_body(text: &str) -> &str {
+    let Some(class) = text.find("\\documentclass") else {
+        return text;
+    };
+    let begin_tag = "\\begin{document}";
+    let Some(begin) = text[class..]
+        .find(begin_tag)
+        .map(|r| class + r + begin_tag.len())
+    else {
+        return text;
+    };
+    let end = text[begin..]
+        .find("\\end{document}")
+        .map_or(text.len(), |r| begin + r);
+    &text[begin..end]
+}
+
+/// Most nested local packages read for their acronyms.
+const MAX_PACKAGE_DEPTH: usize = 4;
+
+/// The acronym definitions in the paper's own packages: every `\usepackage` or
+/// `\RequirePackage` of `source` that names a `.sty` file of the project (next to the main
+/// file), with its `\input`s, and the packages those load in turn. The importer does not read
+/// packages otherwise; an acronym list kept in one would leave only its keys in the text.
+pub(crate) fn package_acronyms(files: &dyn SourceFiles, main: &str, source: &str) -> String {
+    let mut seen = BTreeSet::new();
+    let mut out = String::new();
+    collect_package_acronyms(files, parent(main), source, 0, &mut seen, &mut out);
+    out
+}
+
+fn collect_package_acronyms(
+    files: &dyn SourceFiles,
+    base_dir: &str,
+    text: &str,
+    depth: usize,
+    seen: &mut BTreeSet<String>,
+    out: &mut String,
+) {
+    if depth >= MAX_PACKAGE_DEPTH {
+        return;
+    }
+    let mut pos = 0;
+    while let Some(rel) = text[pos..].find('\\') {
+        let at = pos + rel;
+        let (name, after) = command_name(text, at + 1);
+        pos = after.max(at + 1);
+        if !matches!(name, "usepackage" | "RequirePackage") {
+            continue;
+        }
+        let after = super::scan::optional(text, after).map_or(after, |g| g.end);
+        let Some(g) = group(text, after) else {
+            continue;
+        };
+        pos = g.end;
+        for package in g.text(text).split(',') {
+            let Some(path) = normalize(base_dir, &format!("{}.sty", package.trim())) else {
+                continue;
+            };
+            if !seen.insert(path.clone()) {
+                continue;
+            }
+            let Some(text) = files.read(&path) else {
+                continue;
+            };
+            // As for `\input`, a package's own inputs are found from the main file's
+            // directory. Their warnings are the package's business, not the paper's.
+            let mut ignored = Vec::new();
+            let mut stack = vec![path.clone()];
+            let sty = expand_text(
+                files,
+                &strip_comments(&text),
+                base_dir,
+                &mut stack,
+                &mut ignored,
+            );
+            out.push_str(&super::acronyms::definitions(&sty));
+            collect_package_acronyms(files, base_dir, &sty, depth + 1, seen, out);
+        }
+    }
 }
 
 #[cfg(test)]

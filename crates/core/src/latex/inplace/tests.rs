@@ -499,6 +499,45 @@ fn drawing_words_are_rewritten_in_place() {
 }
 
 #[test]
+fn a_drawing_macro_call_and_acronyms_of_a_local_package_match_the_importer() {
+    let files = project(&[
+        (
+            "main.tex",
+            "\\documentclass{article}\\usepackage{style}\n\\begin{document}\n\
+             \\section{S}We use \\glspl{llm}.\n\n\
+             \\begin{figure}\\begin{tikzpicture}\\node {\\inputtokens{adapter color}[5][.7]};\
+             \\node {Adapter};\\end{tikzpicture}\\caption{Model.}\\end{figure}\n\
+             \\end{document}\n",
+        ),
+        ("style.sty", "\\newacronym{llm}{LLM}{Large Language Model}"),
+    ]);
+    let document = doc(&files);
+    assert_eq!(
+        label_sources(&document).into_values().collect::<Vec<_>>(),
+        ["Adapter"]
+    );
+    let mut translations = translate_all(&document);
+    translations.extend(translate_labels(&document));
+    let out = run(&files, &translations, &InPlaceOptions::default());
+    let main = &out.files["main.tex"];
+    assert!(
+        main.contains("\\inputtokens{adapter color}[5][.7]"),
+        "{main}"
+    );
+    assert!(main.contains("{VI[Adapter]}"), "{main}");
+    assert!(
+        main.contains("VI[We use Large Language Models (LLMs).]"),
+        "{main}"
+    );
+    assert_eq!(
+        out.translated().len(),
+        translations.len(),
+        "{:?}",
+        out.units
+    );
+}
+
+#[test]
 fn drawing_labels_can_be_skipped_and_keep_their_text_without_a_translation() {
     let files = project(&[("main.tex", DRAWING)]);
     let document = doc(&files);

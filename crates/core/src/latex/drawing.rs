@@ -8,7 +8,9 @@
 //! which converted labels are words worth translating; math, numbers, units, symbols and
 //! code-like names stay as they are.
 
-use super::scan::{group, is_escaped, optional};
+use std::collections::BTreeSet;
+
+use super::scan::{command_name, group, is_escaped, optional, skip_arg_space};
 
 /// pgfplots and TikZ options whose value is one piece of text.
 const TEXT_KEYS: &[&str] = &["label", "pin", "title", "xlabel", "ylabel", "zlabel"];
@@ -123,6 +125,38 @@ pub(crate) fn is_words(text: &str) -> bool {
                 .split(|c: char| !(c.is_alphanumeric() || c == '_'))
                 .any(is_word)
         })
+}
+
+/// Whether `raw`, the TeX of a drawing's text, is only a call of a command the importer does
+/// not know (`unknown`) that takes an optional argument after a mandatory one, such as
+/// `\inputtokens{adapter color}[5][.7]`: a drawing macro of the paper (xparse style), whose
+/// arguments are settings, not words.
+pub(crate) fn is_macro_call(raw: &str, unknown: &BTreeSet<String>) -> bool {
+    let raw = raw.trim();
+    let Some(rest) = raw.strip_prefix('\\') else {
+        return false;
+    };
+    let (name, mut p) = command_name(raw, 1);
+    if !unknown.contains(name) || rest.is_empty() {
+        return false;
+    }
+    let (mut mandatory, mut optional_after) = (false, false);
+    loop {
+        let q = skip_arg_space(raw, p);
+        if q >= raw.len() {
+            break;
+        }
+        if let Some(g) = group(raw, q) {
+            mandatory = true;
+            p = g.end;
+        } else if let Some(g) = optional(raw, q) {
+            optional_after |= mandatory;
+            p = g.end;
+        } else {
+            return false;
+        }
+    }
+    mandatory && optional_after
 }
 
 /// Whether `chunk` (without spaces) holds what only code and web addresses do: a tag,

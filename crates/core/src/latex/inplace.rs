@@ -151,7 +151,9 @@ pub fn translate_in_place(
     let main_path = files::normalize("", main).ok_or_else(missing)?;
     let mut warnings = Vec::new();
     let whole = files::expand(files, &main_path, &mut warnings).ok_or_else(missing)?;
-    let macros = Macros::collect(&files::strip_disabled(&whole));
+    let stripped = files::strip_disabled(&whole);
+    let macros =
+        Macros::collect(&(files::package_acronyms(files, &main_path, &stripped) + &stripped));
 
     let mut walker = Walker {
         files,
@@ -869,6 +871,8 @@ fn figure_blocks(doc: &Document, layout: &Layout) -> HashMap<String, Vec<String>
 struct Converted {
     text: String,
     capture: Capture,
+    /// The commands conversion did not know.
+    unknown: BTreeSet<String>,
 }
 
 fn convert(tex: &str) -> Converted {
@@ -880,6 +884,7 @@ fn convert(tex: &str) -> Converted {
     Converted {
         text: inline.text,
         capture,
+        unknown,
     }
 }
 
@@ -994,9 +999,12 @@ impl Writer<'_> {
         fixed: bool,
     ) -> Option<(usize, usize, String)> {
         let text = masked.visible((start, end), &[]);
-        let converted = convert(&self.macros.expand(&text));
+        let expanded = self.macros.expand(&text);
+        let converted = convert(&expanded);
         // The importer keeps only words; anything else is no unit on either side.
-        if !drawing::is_words(&converted.text) {
+        if !drawing::is_words(&converted.text)
+            || drawing::is_macro_call(&expanded, &converted.unknown)
+        {
             return None;
         }
         let found = self.matcher.find(unit.kind, &converted.text);

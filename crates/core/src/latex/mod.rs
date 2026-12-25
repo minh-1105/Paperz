@@ -13,6 +13,7 @@
 //!
 //! Anything that cannot be handled is reported as a [`LatexWarning`], never silently lost.
 
+mod acronyms;
 mod drawing;
 mod files;
 mod inline;
@@ -46,7 +47,7 @@ pub const PARSER_NAME: &str = "latex";
 ///
 /// Bump it in any change that alters the Document or the warnings produced for
 /// the same source, so cached results of the old parser are not reused.
-pub const PARSER_VERSION: &str = "7";
+pub const PARSER_VERSION: &str = "8";
 
 /// Identity of the document being imported.
 #[derive(Debug, Clone)]
@@ -163,6 +164,8 @@ pub fn parse_project(
             path: main.to_owned(),
         })?;
     let source = files::strip_disabled(&source);
+    // Acronyms the paper defines in its own `.sty` files, read before the source.
+    let source = files::package_acronyms(files, &main_path, &source) + &source;
     let expanded = macros::expand(&source);
     warnings.extend(expanded.warnings);
     let source = expanded.text;
@@ -708,7 +711,7 @@ impl Builder<'_> {
             let mut probe_alloc = PlaceholderAllocator::new();
             let mut probe_unknown = BTreeSet::new();
             let probe = Inline::new(Some(&mut probe_alloc), &mut probe_unknown).convert(raw);
-            if !drawing::is_words(&probe.text) {
+            if !drawing::is_words(&probe.text) || drawing::is_macro_call(raw, &probe_unknown) {
                 continue;
             }
             let text = self.text(raw).text;

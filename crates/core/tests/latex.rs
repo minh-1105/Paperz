@@ -554,6 +554,90 @@ fn inputs_are_resolved_relative_to_main_directory() {
 }
 
 #[test]
+fn acronyms_expand_to_long_form_first_then_short() {
+    let doc = parse(concat!(
+        "\\newacronym[longplural=Large Language Models]{llm}{LLM}{Large Language Model}\n",
+        "\\section{S}A \\gls{llm} helps. The \\gls{llm} and \\glspl{llm} agree.",
+        " \\acrfull{llm} again.",
+    ))
+    .document;
+    assert_eq!(
+        paragraphs(&doc),
+        [
+            "A Large Language Model (LLM) helps. The LLM and LLMs agree. \
+          Large Language Model (LLM) again."
+        ]
+    );
+}
+
+#[test]
+fn acronyms_of_a_local_package_and_its_glossary_file_are_read() {
+    let files = project(&[
+        (
+            "main.tex",
+            concat!(
+                "\\documentclass{article}\\usepackage{helpers/style}\\begin{document}",
+                "\\section{S}We fine-tune \\glspl{llm}; each \\gls{llm} is small.",
+                "\\end{document}",
+            ),
+        ),
+        (
+            "helpers/style.sty",
+            "\\RequirePackage{glossaries}\\input{helpers/glossary}",
+        ),
+        (
+            "helpers/glossary.tex",
+            "\\newacronym[plural=LLMs, longplural=Large Language Models]{llm}{LLM}{Large Language Model}",
+        ),
+    ]);
+    let import = parse_project(&files, "main.tex", meta()).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        paragraphs(&import.document),
+        ["We fine-tune Large Language Models (LLMs); each LLM is small."]
+    );
+}
+
+#[test]
+fn an_input_that_is_a_whole_document_gives_only_its_body() {
+    let files = project(&[
+        (
+            "main.tex",
+            concat!(
+                "\\documentclass{article}\\usepackage{standalone}\\begin{document}",
+                "\\section{A}Before.\n\n\\begin{figure}\\input{fig}\\caption{Pic.}\\end{figure}",
+                "\n\n\\section{B}After.\\end{document}",
+            ),
+        ),
+        (
+            "fig.tex",
+            concat!(
+                "\\documentclass[border=0pt]{standalone}\n\\usepackage{tikz}\n",
+                "\\begin{document}\\begin{tikzpicture}\\node {Box};\\end{tikzpicture}",
+                "\\end{document}\n",
+            ),
+        ),
+    ]);
+    let import = parse_project(&files, "main.tex", meta()).unwrap_or_else(|e| panic!("{e}"));
+    let headings: Vec<&str> = import
+        .document
+        .sections
+        .iter()
+        .map(|s| s.heading.as_str())
+        .collect();
+    assert_eq!(headings, ["A", "B"]);
+    assert_eq!(paragraphs(&import.document), ["Before.", "After."]);
+    assert_eq!(label_texts(&import.document), [vec!["Box"]]);
+    assert!(
+        !import
+            .warnings
+            .iter()
+            .any(|w| matches!(w, LatexWarning::UnclosedEnvironment { .. })),
+        "{:?}",
+        import.warnings
+    );
+}
+
+#[test]
 fn missing_and_unsafe_inputs_are_reported() {
     let files = project(&[(
         "main.tex",
@@ -899,6 +983,16 @@ fn labels_that_are_not_words_leave_no_placeholders() {
             .iter()
             .any(|w| matches!(w, LatexWarning::UnknownCommands { .. }))
     );
+}
+
+#[test]
+fn a_call_of_an_unknown_drawing_macro_with_settings_is_no_label() {
+    let doc = parse(concat!(
+        "\\begin{figure}\\begin{tikzpicture}",
+        "\\node {\\inputtokens{adapter color}[5][.7]}; \\node {Adapter};",
+        "\\end{tikzpicture}\\caption{Plot.}\\end{figure}",
+    ));
+    assert_eq!(label_texts(&doc.document), [vec!["Adapter"]]);
 }
 
 #[test]

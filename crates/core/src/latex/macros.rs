@@ -16,6 +16,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use super::LatexWarning;
+use super::acronyms::{self, Acronyms};
 use super::scan::{command_name, group, optional, skip_arg_space, skip_star};
 
 const MAX_DEPTH: usize = 32;
@@ -124,6 +125,8 @@ impl Macros {
         let mut expander = Expander::new(source.len());
         let mut sink = String::new();
         expander.run(source, 0, &mut sink);
+        // Units are expanded again from the start, so acronyms are at their first use again.
+        expander.acronyms.reset_uses();
         Self { expander }
     }
 
@@ -148,6 +151,7 @@ struct Expander {
     /// The macro being expanded when a limit was reached; expansion stops after it.
     limit_hit: Option<String>,
     unsupported: BTreeSet<String>,
+    acronyms: Acronyms,
 }
 
 impl Expander {
@@ -160,6 +164,7 @@ impl Expander {
                 .saturating_add(MAX_EXTRA_BYTES),
             limit_hit: None,
             unsupported: BTreeSet::new(),
+            acronyms: Acronyms::default(),
         }
     }
 
@@ -185,6 +190,15 @@ impl Expander {
         };
         match name {
             "begin" => match group(s, after) {
+                // The list of the `acronym` package: its definitions are read, it prints nothing.
+                Some(g) if g.text(s).trim() == "acronym" => {
+                    let inner = optional(s, g.end).map_or(g.end, |o| o.end);
+                    let end_tag = "\\end{acronym}";
+                    let stop = s[inner..].find(end_tag).map_or(s.len(), |r| inner + r);
+                    let mut sink = String::new();
+                    self.run(&s[inner..stop], depth + 1, &mut sink);
+                    (stop + end_tag.len()).min(s.len())
+                }
                 Some(g) if VERBATIM_ENVS.contains(&g.text(s).trim()) => {
                     let end_tag = format!("\\end{{{}}}", g.text(s).trim());
                     let end = s[g.end..]
@@ -224,6 +238,15 @@ impl Expander {
                 }
                 None => copy(out, after),
             },
+            n if !self.macros.contains_key(n) && acronyms::handles(n) => {
+                match self.acronyms.command(s, n, after) {
+                    Some((text, end)) => {
+                        self.run(&text, depth + 1, out);
+                        end
+                    }
+                    None => copy(out, after),
+                }
+            }
             n => {
                 let Some(m) = self.macros.get(n).cloned() else {
                     return copy(out, after);
