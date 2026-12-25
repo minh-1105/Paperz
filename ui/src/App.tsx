@@ -36,6 +36,9 @@ import {
   agentConnection,
   listProjects,
   newProject,
+  newTexFile,
+  openTexFile,
+  pickTexFile,
   projectTree,
   readProjectFile,
   writeProjectFile,
@@ -79,6 +82,7 @@ import { AddPaper, pickPdf } from "./AddPaper";
 import type {
   PdfSpot,
   PaperOverview,
+  OpenedTex,
   ProjectMeta,
   SearchHit,
   SectionView,
@@ -93,7 +97,7 @@ import { OverwriteBar } from "./read/OverwriteBar";
 import { SetAsidePanel } from "./read/SetAsidePanel";
 import { GlossaryPanel } from "./panels/GlossaryPanel";
 import { SearchPanel } from "./panels/SearchPanel";
-import { NewProject, projectErrorText } from "./write/NewProject";
+import { NewProject, projectErrorText, texErrorText } from "./write/NewProject";
 import { EditorPane } from "./write/EditorPane";
 import { outline } from "./write/outline";
 import { ProjectFiles } from "./write/ProjectFiles";
@@ -511,6 +515,8 @@ export function App() {
   const pdfPoint = useRef<(() => PagePoint | null) | null>(null);
   const [syncTarget, setSyncTarget] = useState<{ spot: PdfSpot; seq: number } | null>(null);
   const [syncNote, setSyncNote] = useState<string | null>(null);
+  /** Why the blank write screen's "open a .tex" failed. */
+  const [texError, setTexError] = useState<string | null>(null);
   const [texInfo] = useAsync(
     () => (shell.mode === "write" ? texSettings() : Promise.resolve(null)),
     `tex:${shell.mode}`,
@@ -1069,6 +1075,17 @@ export function App() {
       setProject((p) => (p.projectId === id ? NO_PROJECT : p));
       setProjectsVersion((n) => n + 1);
     });
+  /** A `.tex` on the machine, opened as a project (listed again) at that file. */
+  const openedTex = (opened: OpenedTex) => {
+    setProjectsVersion((n) => n + 1);
+    return openProject(opened.project.id, opened.file);
+  };
+  const askTex = (): Promise<OpenedTex | null> =>
+    pickTexFile().then((path) => (path ? openTexFile(path) : null));
+  const openTex = () =>
+    askTex().then((opened) => {
+      if (opened) void openedTex(opened);
+    });
   const startProject = () => {
     setNewFromPaper(false);
     setScreen("newProject");
@@ -1098,6 +1115,7 @@ export function App() {
               picked();
             }}
             onNewProject={startProject}
+            onOpenTex={openTex}
             onRenamePaper={(id, title) =>
               renamePaper(id, title).then(() => {
                 reloadPapers();
@@ -1259,9 +1277,11 @@ export function App() {
               onCreateFromPaper={newProjectFromPaper}
               onCreateFromSource={newProjectFromSource}
               onCreateFromPdf={newProjectFromPdf}
+              onCreateTexFile={newTexFile}
+              onOpenTex={askTex}
               untranslated={Math.max(0, unitsTotal - unitsDone)}
               onTranslateFirst={(make) => void translateThenExport(make)}
-              onDone={(meta) => {
+              onDone={(meta, file) => {
                 setProjectsVersion((n) => n + 1);
                 // A translated PDF is made to be read; its LaTeX is one click away there.
                 if (meta.original_pdf && meta.source_doc === docId) {
@@ -1269,7 +1289,7 @@ export function App() {
                   if (!reading) setMode("read");
                   chooseReadView("pdf");
                 } else {
-                  openProject(meta.id, meta.main_file);
+                  openProject(meta.id, file ?? meta.main_file);
                 }
               }}
             />
@@ -1280,9 +1300,26 @@ export function App() {
               title={t("write.noProject")}
               text={t("write.noProjectHint")}
               action={
-                <button type="button" className="btn" onClick={startProject}>
-                  {t("write.firstProject")}
-                </button>
+                <>
+                  <button type="button" className="btn" onClick={startProject}>
+                    {t("write.firstProject")}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn ghost"
+                    onClick={() => {
+                      setTexError(null);
+                      openTex().catch((e: unknown) => setTexError(texErrorText(t, String(e))));
+                    }}
+                  >
+                    {t("write.openTex")}
+                  </button>
+                  {texError && (
+                    <p className="error" role="alert">
+                      {texError}
+                    </p>
+                  )}
+                </>
               }
             />
           )}

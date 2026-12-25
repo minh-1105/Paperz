@@ -266,6 +266,7 @@ impl Builder<'_> {
     ) -> Result<(CompileStatus, Option<PathBuf>), FromPdfError> {
         let request = CompileRequest {
             project_dir: self.project_dir.clone(),
+            build_dir: None,
             main_file: Path::new(MAIN).to_owned(),
             engine: Engine::XeLatex,
             timeout,

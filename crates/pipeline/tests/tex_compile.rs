@@ -71,6 +71,7 @@ impl Setup {
     fn request(&self, timeout: Duration) -> CompileRequest {
         CompileRequest {
             project_dir: self.project.clone(),
+            build_dir: None,
             main_file: PathBuf::from("main.tex"),
             engine: Engine::PdfLatex,
             timeout,
@@ -367,6 +368,7 @@ async fn real_xelatex_vietnamese() {
     ));
     let req = CompileRequest {
         project_dir: project.clone(),
+        build_dir: None,
         main_file: PathBuf::from("main.tex"),
         engine: Engine::XeLatex,
         timeout: Duration::from_secs(300),
@@ -441,6 +443,7 @@ async fn real_tectonic_vietnamese() {
     ));
     let req = CompileRequest {
         project_dir: project.clone(),
+        build_dir: None,
         main_file: PathBuf::from("main.tex"),
         engine: Engine::XeLatex,
         timeout: Duration::from_secs(60),

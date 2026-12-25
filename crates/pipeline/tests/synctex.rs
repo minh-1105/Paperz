@@ -85,6 +85,52 @@ async fn jumps_both_ways() {
     assert!((1..=2).contains(&back.line), "{back:?}");
 }
 
+/// A `.tex` opened from a folder on the machine (with a space and Vietnamese in its name)
+/// compiles in place with the real TeX, builds outside it, and jumps both ways. Run with
+/// `-- --ignored`.
+#[tokio::test]
+#[ignore]
+async fn an_opened_folder_compiles_and_jumps() {
+    use paperz_pipeline::projects::new_tex_file;
+
+    let tex = paperz_pipeline::tex::discover::discover()
+        .await
+        .unwrap_or_else(|| panic!("no TeX found"));
+    let dir = ok(tempfile::tempdir());
+    let projects = Projects::new(dir.path().join("projects"));
+    let mine = dir.path().join("Luận văn của tôi");
+    ok(std::fs::create_dir_all(&mine));
+    let opened = ok(new_tex_file(
+        &projects,
+        &mine.join("bài viết.tex"),
+        Engine::XeLatex,
+    ));
+    let id = opened.project.id;
+    let main = ok(projects.read_text(&id, "bài viết.tex"));
+    let main = main.replace(
+        "\\section{}\n",
+        "\\section{Mở đầu}\nTiếng Việt có dấu.\n\n\\input{phan2}\n",
+    );
+    ok(projects.write_text(&id, "bài viết.tex", &main));
+    ok(projects.write_text(&id, "phan2.tex", "Phần hai\ndòng hai.\n"));
+    let out = ok(compile_project(&projects, &tex, &id, Duration::from_secs(300)).await);
+    assert!(out.preview, "{}", out.log);
+    let mut names: Vec<String> = ok(std::fs::read_dir(&mine))
+        .map(|e| ok(e).file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(
+        names,
+        ["bài viết.tex", "fonts", "phan2.tex"],
+        "nothing built in the folder"
+    );
+    let spot = ok(sync_to_pdf(&projects, &tex, &id, "phan2.tex", 2).await)
+        .unwrap_or_else(|| panic!("no PDF place for phan2.tex:2"));
+    let back = ok(sync_to_source(&projects, &tex, &id, spot.page, spot.x, spot.y).await)
+        .unwrap_or_else(|| panic!("no source place"));
+    assert_eq!(back.file, "phan2.tex");
+}
+
 /// A click on a unit of a PDF overlay project lands on its text in `main.tex`, not on the
 /// page it is set over. Run with `-- --ignored`.
 #[tokio::test]

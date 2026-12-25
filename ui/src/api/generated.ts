@@ -408,6 +408,7 @@ project_meta: ProjectMeta
 file_entry: FileEntry
 project_compile: ProjectCompile
 from_paper: FromPaper
+opened_tex: OpenedTex
 from_source: FromSource
 from_pdf: FromPdf
 read_edits: ReadEdits
@@ -988,6 +989,11 @@ untrusted?: boolean
  * paper's own layout.
  */
 original_pdf?: (OriginalPdf | null)
+/**
+ * The folder on the machine the project's files are in (absolute), for one opened from
+ * disk; `None` when they are in the project's own folder in the library.
+ */
+folder?: (string | null)
 }
 /**
  * A file or folder of a project.
@@ -1054,6 +1060,19 @@ project: ProjectMeta
  * Units kept in English because they have no usable translation.
  */
 untranslated: number
+}
+/**
+ * A `.tex` file on the machine, opened as a project ([`open_tex_file`], [`new_tex_file`]).
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "OpenedTex".
+ */
+export interface OpenedTex {
+project: ProjectMeta
+/**
+ * The file to show, relative to the project's folder (`/` between parts).
+ */
+file: string
 }
 /**
  * A project made by [`project_from_source`].

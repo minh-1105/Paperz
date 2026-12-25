@@ -2,6 +2,11 @@
 //! the app's own data in `<id>/.paperz/` (`project.json`, and build output written by the
 //! compile runner).
 //!
+//! A project opened from a folder on the machine ([`Projects::open_folder`]) keeps its files
+//! there, written in place ([`ProjectMeta::folder`]); its `<id>/` holds only `.paperz/`, so
+//! builds and the preview never land in the user's folder, and removing the project leaves
+//! that folder alone.
+//!
 //! Every path from the UI is relative to a project folder. It is refused when it is absolute,
 //! has a drive, `.` or `..` parts, names a character Windows forbids, points into `.paperz/`,
 //! or (following links) ends up outside the project folder. Nothing here overwrites a file the
@@ -38,6 +43,14 @@ pub const PREVIEW_FILE: &str = ".paperz/preview.pdf";
 pub const ORIGINAL_FILE: &str = ".paperz/original.pdf";
 
 const MAX_ID_LEN: usize = 40;
+
+/// Most entries [`Projects::tree`] lists: a `.tex` opened from a big folder (Downloads, say)
+/// must not walk the whole disk.
+pub const MAX_TREE_ENTRIES: usize = 5000;
+
+/// Folders the file tree never lists or enters, at any depth: version control and package
+/// caches, not sources.
+pub const SKIPPED_DIRS: [&str; 3] = [".git", "node_modules", "__pycache__"];
 
 /// A TeX engine. The program names are `pdflatex`, `xelatex` and `lualatex`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -94,6 +107,10 @@ pub struct ProjectMeta {
     /// paper's own layout.
     #[serde(default)]
     pub original_pdf: Option<OriginalPdf>,
+    /// The folder on the machine the project's files are in (absolute), for one opened from
+    /// disk; `None` when they are in the project's own folder in the library.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -181,8 +198,74 @@ impl Projects {
             source_language: None,
             untrusted: false,
             original_pdf: None,
+            folder: None,
         };
         self.save_meta(&meta)?;
+        Ok(meta)
+    }
+
+    /// Opens `folder` (a folder on the machine the user chose) as a project whose files stay
+    /// there, compiling `main_file` (relative to it, `/` between parts). A folder already
+    /// open as a project gives that project, with `main_file` now its main file. The name
+    /// is the folder's. Nothing is written to `folder`.
+    pub fn open_folder(
+        &self,
+        folder: &Path,
+        main_file: &str,
+        engine: Engine,
+    ) -> Result<ProjectMeta, ProjectError> {
+        let real =
+            fs::canonicalize(folder).map_err(|e| not_found(e, &folder.display().to_string()))?;
+        if !real.is_dir() {
+            return Err(ProjectError::NotFound(folder.display().to_string()));
+        }
+        // The library's own project folders are opened as the projects they are.
+        if let Ok(root) = fs::canonicalize(&self.root)
+            && real.starts_with(&root)
+        {
+            return Err(ProjectError::InvalidPath(folder.display().to_string()));
+        }
+        let shown = display_path(&real);
+        let check_main = |meta: &ProjectMeta| -> Result<(), ProjectError> {
+            let file = self.resolve_in(meta, main_file)?;
+            if file.is_file() {
+                Ok(())
+            } else {
+                Err(ProjectError::NotFound(main_file.to_owned()))
+            }
+        };
+        let same = |a: &str| {
+            if cfg!(windows) {
+                a.eq_ignore_ascii_case(&shown)
+            } else {
+                a == shown
+            }
+        };
+        if let Some(mut meta) = self
+            .list()?
+            .into_iter()
+            .find(|m| m.folder.as_deref().is_some_and(same))
+        {
+            check_main(&meta)?;
+            if meta.main_file != main_file {
+                meta.main_file = main_file.to_owned();
+                self.save_meta(&meta)?;
+            }
+            return Ok(meta);
+        }
+        let name = real
+            .file_name()
+            .and_then(|n| n.to_str())
+            .filter(|n| !n.trim().is_empty())
+            .unwrap_or("project")
+            .to_owned();
+        let mut meta = self.create(&name, engine)?;
+        meta.folder = Some(shown);
+        meta.main_file = main_file.to_owned();
+        if let Err(e) = check_main(&meta).and_then(|()| self.save_meta(&meta)) {
+            let _ = self.remove(&meta.id);
+            return Err(e);
+        }
         Ok(meta)
     }
 
@@ -265,7 +348,8 @@ impl Projects {
         Ok(())
     }
 
-    /// Deletes a whole project folder.
+    /// Deletes a whole project folder. For a project opened from a folder on the machine,
+    /// only the app's data goes: the user's folder and its files stay.
     pub fn remove(&self, id: &str) -> Result<(), ProjectError> {
         let dir = self.project_dir(id)?;
         // Moved aside first: a rename is all or nothing, so a file still in use fails here
@@ -281,9 +365,10 @@ impl Projects {
         Ok(())
     }
 
-    /// Files and folders of a project: folders first, then files, by name, depth first.
+    /// Files and folders of a project: folders first, then files, by name, depth first; at
+    /// most [`MAX_TREE_ENTRIES`], without [`SKIPPED_DIRS`].
     pub fn tree(&self, id: &str) -> Result<Vec<FileEntry>, ProjectError> {
-        let dir = self.project_dir(id)?;
+        let dir = self.files_dir(id)?;
         let mut out = Vec::new();
         walk(&dir, "", &mut out)?;
         Ok(out)
@@ -376,7 +461,8 @@ impl Projects {
     /// folder named after the project, with the translated PDF beside them as `<name>.pdf`
     /// when there is one. Written to `<dest>.part` first, then moved over `dest`.
     pub fn export_zip(&self, id: &str, dest: &Path) -> Result<(), ProjectError> {
-        let dir = self.project_dir(id)?;
+        let home = self.project_dir(id)?;
+        let dir = self.files_dir(id)?;
         let folder = zip_folder_name(&self.meta(id)?.name);
         let mut part = dest.as_os_str().to_owned();
         part.push(".part");
@@ -400,7 +486,7 @@ impl Projects {
                     taken.insert(entry.path.to_lowercase());
                 }
             }
-            let preview = dir.join(PREVIEW_FILE);
+            let preview = home.join(PREVIEW_FILE);
             if preview.is_file() {
                 let mut name = format!("{folder}.pdf");
                 let mut n = 2;
@@ -433,9 +519,17 @@ impl Projects {
             Some(parent) if parent.is_dir() => {}
             _ => return Err(ProjectError::NotFound(path.to_owned())),
         }
-        let dir = self.project_dir(id)?;
-        let tmp_dir = dir.join(APP_DIR);
-        fs::create_dir_all(&tmp_dir)?;
+        // The temporary file must be on the target's drive for the move to be atomic: next to
+        // it in a folder on the machine, in `.paperz/` otherwise (out of the file tree).
+        let tmp_dir = if self.meta(id)?.folder.is_some() {
+            file.parent()
+                .map(Path::to_path_buf)
+                .ok_or_else(|| ProjectError::InvalidPath(path.to_owned()))?
+        } else {
+            let dir = self.project_dir(id)?.join(APP_DIR);
+            fs::create_dir_all(&dir)?;
+            dir
+        };
         write_atomic(&tmp_dir, &file, text.as_bytes())?;
         Ok(())
     }
@@ -503,7 +597,7 @@ impl Projects {
         dir: &str,
     ) -> Result<FileEntry, ProjectError> {
         let folder = if dir.is_empty() {
-            self.project_dir(id)?
+            self.files_dir(id)?
         } else {
             self.resolve(id, dir)?
         };
@@ -570,9 +664,40 @@ impl Projects {
         Ok(dir)
     }
 
+    /// The folder the files of project `id` are in: its own, or the folder on the machine it
+    /// was opened from (which must still be there).
+    pub fn files_dir(&self, id: &str) -> Result<PathBuf, ProjectError> {
+        let home = self.project_dir(id)?;
+        match self.meta(id)?.folder {
+            None => Ok(home),
+            Some(folder) => {
+                let dir = PathBuf::from(&folder);
+                if dir.is_dir() {
+                    Ok(dir)
+                } else {
+                    Err(ProjectError::NotFound(folder))
+                }
+            }
+        }
+    }
+
     /// `path` inside project `id`, refused if it could reach outside it or into `.paperz/`.
     fn resolve(&self, id: &str, path: &str) -> Result<PathBuf, ProjectError> {
-        let dir = self.project_dir(id)?;
+        let meta = self.meta(id)?;
+        self.resolve_in(&meta, path)
+    }
+
+    fn resolve_in(&self, meta: &ProjectMeta, path: &str) -> Result<PathBuf, ProjectError> {
+        let dir = match &meta.folder {
+            None => self.project_dir(&meta.id)?,
+            Some(folder) => {
+                let dir = PathBuf::from(folder);
+                if !dir.is_dir() {
+                    return Err(ProjectError::NotFound(folder.clone()));
+                }
+                dir
+            }
+        };
         let invalid = || ProjectError::InvalidPath(path.to_owned());
         let parts: Vec<&str> = path.split(['/', '\\']).collect();
         if parts.iter().any(|p| !valid_name(p)) || parts[0].eq_ignore_ascii_case(APP_DIR) {
@@ -605,6 +730,16 @@ impl Projects {
     }
 }
 
+/// An absolute path as shown to the user and stored: without Windows' `\\?\` prefix.
+fn display_path(path: &Path) -> String {
+    let s = path.display().to_string();
+    match s.strip_prefix(r"\\?\") {
+        Some(rest) if !rest.starts_with("UNC\\") => rest.to_owned(),
+        Some(rest) => format!(r"\\{}", &rest[4..]),
+        None => s,
+    }
+}
+
 /// A file or folder name that is the same on every system: not empty, not `.`/`..`, no
 /// characters Windows forbids, no trailing dot or space.
 fn valid_name(name: &str) -> bool {
@@ -630,6 +765,9 @@ fn walk(dir: &Path, prefix: &str, out: &mut Vec<FileEntry>) -> Result<(), Projec
         // Links are listed as what they point to, but never followed into folders.
         let meta = entry.metadata()?;
         let is_dir = meta.is_dir() && !entry.file_type()?.is_symlink();
+        if is_dir && SKIPPED_DIRS.contains(&name.as_str()) {
+            continue;
+        }
         entries.push((is_dir, name, if is_dir { 0 } else { meta.len() }));
     }
     entries.sort_by(|a, b| {
@@ -638,6 +776,9 @@ fn walk(dir: &Path, prefix: &str, out: &mut Vec<FileEntry>) -> Result<(), Projec
             .then_with(|| a.1.cmp(&b.1))
     });
     for (is_dir, name, size) in entries {
+        if out.len() >= MAX_TREE_ENTRIES {
+            break;
+        }
         let path = if prefix.is_empty() {
             name.clone()
         } else {

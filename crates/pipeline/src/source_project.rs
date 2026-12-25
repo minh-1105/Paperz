@@ -384,6 +384,7 @@ impl Builder {
     ) -> Result<(CompileStatus, Option<PathBuf>), FromSourceError> {
         let request = CompileRequest {
             project_dir: self.project_dir.clone(),
+            build_dir: None,
             main_file: PathBuf::from(&self.main),
             engine: Engine::XeLatex,
             timeout,

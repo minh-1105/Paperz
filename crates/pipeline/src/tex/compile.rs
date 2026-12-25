@@ -2,8 +2,8 @@
 //!
 //! engine → `biber` (if a `.bcf` was written) or `bibtex` (if the `.aux` names a
 //! `\bibdata`) → engine, then the engine again while the log asks for a rerun, at most
-//! [`MAX_ENGINE_PASSES`] engine passes. Output goes only to [`BUILD_DIR`]; the user's files
-//! are never written. Every program runs in its own job object (Windows) or process group
+//! [`MAX_ENGINE_PASSES`] engine passes. Output goes only to the build folder ([`BUILD_DIR`]
+//! unless the request names another); the user's files are never written. Every program runs in its own job object (Windows) or process group
 //! (Unix), so a timeout, or dropping the compile future, kills the whole tree, including
 //! children such as `xdvipdfmx`. One timeout covers the whole compile.
 //!
@@ -23,12 +23,17 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use tokio::time::Instant as TokioInstant;
 
+use paperz_core::projects::SKIPPED_DIRS;
+
 use super::args::{engine_args, engine_env, tectonic_args};
 use super::discover::{Distribution, Engine, TECTONIC, TexInstall};
 use super::log::{LogMessage, Severity, needs_rerun, parse_log};
 
 /// Where a compile writes its output, relative to the project folder.
 pub const BUILD_DIR: &str = ".paperz/build";
+
+/// The most subfolders a compile mirrors into its build folder.
+const MAX_MIRRORED: usize = 2000;
 
 /// The most engine passes one compile runs.
 pub const MAX_ENGINE_PASSES: u8 = 4;
@@ -41,6 +46,9 @@ pub const TECTONIC_MIN_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 #[derive(Debug, Clone)]
 pub struct CompileRequest {
     pub project_dir: PathBuf,
+    /// Where the output goes; `None` is [`BUILD_DIR`] in `project_dir`. A project opened
+    /// from a folder on the machine builds in the app's data instead.
+    pub build_dir: Option<PathBuf>,
     /// The main `.tex` file, relative to `project_dir`.
     pub main_file: PathBuf,
     pub engine: Engine,
@@ -100,7 +108,10 @@ pub async fn compile(
         return Err(CompileError::ToolMissing(engine.to_owned()));
     }
 
-    let build = req.project_dir.join(BUILD_DIR);
+    let build = req
+        .build_dir
+        .clone()
+        .unwrap_or_else(|| req.project_dir.join(BUILD_DIR));
     fs::create_dir_all(&build)?;
     mirror_folders(&req.project_dir, &build)?;
     // A log or `.bcf` left by an earlier compile would be read as this one's: old errors,
@@ -345,10 +356,12 @@ fn checked_main(req: &CompileRequest) -> Result<PathBuf, CompileError> {
     Ok(main.clone())
 }
 
-/// Creates in `build` every subfolder of `project` (except `.paperz`), so TeX can write
-/// the `.aux` of `\include`d files that live in subfolders.
+/// Creates in `build` every subfolder of `project` (except `.paperz` and the folders the
+/// file tree skips), so TeX can write the `.aux` of `\include`d files that live in
+/// subfolders; at most [`MAX_MIRRORED`], for a main file in a big folder.
 fn mirror_folders(project: &Path, build: &Path) -> io::Result<()> {
     let mut stack = vec![PathBuf::new()];
+    let mut made = 0;
     while let Some(rel) = stack.pop() {
         for entry in fs::read_dir(project.join(&rel))? {
             let entry = entry?;
@@ -359,6 +372,13 @@ fn mirror_folders(project: &Path, build: &Path) -> io::Result<()> {
             if rel.as_os_str().is_empty() && name == ".paperz" {
                 continue;
             }
+            if SKIPPED_DIRS.iter().any(|skip| name == *skip) {
+                continue;
+            }
+            if made >= MAX_MIRRORED {
+                return Ok(());
+            }
+            made += 1;
             let child = rel.join(&name);
             fs::create_dir_all(build.join(&child))?;
             stack.push(child);

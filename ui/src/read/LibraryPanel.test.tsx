@@ -181,6 +181,25 @@ describe("LibraryPanel", () => {
     expect(onNewProject).toHaveBeenCalled();
   });
 
+  it("opens a .tex on the machine and says why it could not", async () => {
+    const onOpenTex = vi.fn(() => Promise.reject("not_found"));
+    render(<LibraryPanel {...base} papers={{ status: "done", value: [] }} onOpenTex={onOpenTex} />);
+    fireEvent.click(screen.getByRole("button", { name: "Mở tệp .tex trên máy" }));
+    expect(onOpenTex).toHaveBeenCalled();
+    expect((await screen.findByRole("alert")).textContent).toContain("Không tìm thấy");
+  });
+
+  it("shows where a project opened from a folder is, and keeps its files on delete", () => {
+    const mine = { ...thesis, folder: "D:\\Luận văn" };
+    render(
+      <LibraryPanel {...base} papers={{ status: "done", value: [] }} projects={{ status: "done", value: [mine] }} />,
+    );
+    expect(screen.getByRole("button", { name: "Luận văn" }).title).toBe("D:\\Luận văn");
+    fireEvent.click(screen.getByRole("button", { name: "Đổi tên hoặc xoá Luận văn" }));
+    fireEvent.click(screen.getByRole("button", { name: "Xoá" }));
+    expect(screen.getByText(/Các tệp trong D:\\Luận văn vẫn giữ nguyên/)).toBeTruthy();
+  });
+
   it("opens rename with a double-click on a paper's name", () => {
     render(<LibraryPanel {...base} papers={{ status: "done", value: [paper] }} />);
     fireEvent.doubleClick(screen.getByText("Attention Is All You Need"));

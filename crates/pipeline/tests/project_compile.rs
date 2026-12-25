@@ -166,6 +166,33 @@ fn log_files_become_project_paths() {
     assert_eq!(project_file("", dir), None);
 }
 
+#[tokio::test]
+async fn an_opened_folder_builds_outside_it() {
+    let s = Setup::new(
+        json!({"pdflatex": [{"write": {"main.log": ERROR_LOG, "main.pdf": "%PDF"}, "code": 1}]}),
+    );
+    let mine = s.root.join("mine");
+    ok(fs::create_dir_all(&mine));
+    ok(fs::write(
+        mine.join("main.tex"),
+        "\\documentclass{article}\n",
+    ));
+    let id = ok(s.projects.open_folder(&mine, "main.tex", Engine::PdfLatex)).id;
+    let out = ok(compile_project(&s.projects, &s.tex, &id, Duration::from_secs(30)).await);
+    assert_eq!(out.status, CompileStatus::Failed);
+    let error = out
+        .messages
+        .iter()
+        .find(|m| m.severity == Severity::Error)
+        .unwrap_or_else(|| panic!("no error in {:?}", out.messages));
+    assert_eq!(error.file.as_deref(), Some("main.tex"));
+    let names: Vec<String> = ok(fs::read_dir(&mine))
+        .map(|e| ok(e).file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(names, ["main.tex"], "the build stays in the library");
+    assert!(s.projects.dir(&id).join(".paperz/build/main.log").is_file());
+}
+
 /// A new project compiles with the real TeX on this machine. Run with `-- --ignored`.
 #[tokio::test]
 #[ignore]

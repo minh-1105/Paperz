@@ -548,3 +548,181 @@ fn export_zip_keeps_the_folder_name_short() {
         "{names:?}"
     );
 }
+
+/// A folder on the machine with a `main.tex`, and a library beside it.
+fn folder_setup() -> (tempfile::TempDir, Projects, std::path::PathBuf) {
+    let dir = ok(tempfile::tempdir());
+    let projects = Projects::new(dir.path().join("projects"));
+    let mine = dir.path().join("Luận văn");
+    ok(std::fs::create_dir_all(mine.join("chapters")));
+    ok(std::fs::write(
+        mine.join("main.tex"),
+        "\\documentclass{article}\n",
+    ));
+    ok(std::fs::write(mine.join("chapters/one.tex"), "One\n"));
+    (dir, projects, mine)
+}
+
+#[test]
+fn an_opened_folder_is_read_and_written_in_place() {
+    let (_dir, projects, mine) = folder_setup();
+    let meta = ok(projects.open_folder(&mine, "main.tex", Engine::XeLatex));
+    assert_eq!(meta.name, "Luận văn");
+    assert_eq!(meta.main_file, "main.tex");
+    assert!(meta.folder.is_some());
+    assert_eq!(
+        ok(std::fs::canonicalize(ok(projects.files_dir(&meta.id)))),
+        ok(std::fs::canonicalize(&mine))
+    );
+    let paths: Vec<String> = ok(projects.tree(&meta.id))
+        .into_iter()
+        .map(|e| e.path)
+        .collect();
+    assert_eq!(paths, ["chapters", "chapters/one.tex", "main.tex"]);
+    assert_eq!(
+        ok(projects.read_text(&meta.id, "chapters/one.tex")),
+        "One\n"
+    );
+    ok(projects.write_text(&meta.id, "main.tex", "\\documentclass{book}\n"));
+    assert_eq!(
+        ok(std::fs::read_to_string(mine.join("main.tex"))),
+        "\\documentclass{book}\n"
+    );
+    ok(projects.create_file(&meta.id, "chapters/two.tex"));
+    assert!(mine.join("chapters/two.tex").is_file());
+    // Nothing of the app's lands in the user's folder, temporary files included.
+    let names: Vec<String> = ok(std::fs::read_dir(&mine))
+        .map(|e| ok(e).file_name().to_string_lossy().into_owned())
+        .collect();
+    let mut names = names;
+    names.sort();
+    assert_eq!(names, ["chapters", "main.tex"]);
+    assert!(
+        projects
+            .dir(&meta.id)
+            .join(".paperz/project.json")
+            .is_file()
+    );
+}
+
+#[test]
+fn paths_outside_an_opened_folder_are_refused() {
+    let (dir, projects, mine) = folder_setup();
+    ok(std::fs::write(dir.path().join("secret.txt"), "x"));
+    let meta = ok(projects.open_folder(&mine, "main.tex", Engine::PdfLatex));
+    for path in [
+        "../secret.txt",
+        "C:/secret.txt",
+        "/etc/passwd",
+        ".paperz/project.json",
+    ] {
+        assert!(
+            matches!(
+                projects.read_text(&meta.id, path),
+                Err(ProjectError::InvalidPath(_))
+            ),
+            "{path}"
+        );
+    }
+}
+
+#[test]
+fn opening_a_folder_again_gives_its_project() {
+    let (_dir, projects, mine) = folder_setup();
+    ok(std::fs::write(
+        mine.join("other.tex"),
+        "\\documentclass{article}\n",
+    ));
+    let first = ok(projects.open_folder(&mine, "main.tex", Engine::XeLatex));
+    let again = ok(projects.open_folder(&mine, "other.tex", Engine::PdfLatex));
+    assert_eq!(again.id, first.id);
+    assert_eq!(again.main_file, "other.tex");
+    assert_eq!(
+        again.engine,
+        Engine::XeLatex,
+        "an open project keeps its engine"
+    );
+    assert_eq!(ok(projects.list()).len(), 1);
+}
+
+#[test]
+fn a_missing_main_file_opens_nothing() {
+    let (_dir, projects, mine) = folder_setup();
+    assert!(matches!(
+        projects.open_folder(&mine, "nope.tex", Engine::PdfLatex),
+        Err(ProjectError::NotFound(_))
+    ));
+    assert!(ok(projects.list()).is_empty());
+    assert!(matches!(
+        projects.open_folder(&mine.join("gone"), "main.tex", Engine::PdfLatex),
+        Err(ProjectError::NotFound(_))
+    ));
+}
+
+#[test]
+fn a_folder_of_the_library_is_not_opened() {
+    let (_dir, projects, _mine) = folder_setup();
+    let meta = ok(projects.create("Paper", Engine::PdfLatex));
+    ok(projects.write_text(&meta.id, "main.tex", "\\documentclass{article}\n"));
+    assert!(matches!(
+        projects.open_folder(&projects.dir(&meta.id), "main.tex", Engine::PdfLatex),
+        Err(ProjectError::InvalidPath(_))
+    ));
+}
+
+#[test]
+fn removing_an_opened_folder_keeps_its_files() {
+    let (_dir, projects, mine) = folder_setup();
+    let meta = ok(projects.open_folder(&mine, "main.tex", Engine::PdfLatex));
+    ok(projects.remove(&meta.id));
+    assert!(ok(projects.list()).is_empty());
+    assert!(mine.join("main.tex").is_file());
+    assert!(mine.join("chapters/one.tex").is_file());
+}
+
+#[test]
+fn an_opened_folder_keeps_its_preview_in_the_library() {
+    let (dir, projects, mine) = folder_setup();
+    let meta = ok(projects.open_folder(&mine, "main.tex", Engine::PdfLatex));
+    let pdf = dir.path().join("out.pdf");
+    ok(std::fs::write(&pdf, "%PDF"));
+    ok(projects.save_preview(&meta.id, &pdf));
+    assert_eq!(ok(projects.read_preview(&meta.id)), Some(b"%PDF".to_vec()));
+    assert!(!mine.join(".paperz").exists());
+    let zip = dir.path().join("out.zip");
+    ok(projects.export_zip(&meta.id, &zip));
+    let names = zip_names(&zip);
+    assert!(names.iter().any(|n| n.ends_with("/main.tex")), "{names:?}");
+    assert!(
+        names.iter().any(|n| n.ends_with("/chapters/one.tex")),
+        "{names:?}"
+    );
+    assert!(names.iter().any(|n| n.ends_with(".pdf")), "{names:?}");
+}
+
+#[test]
+fn a_moved_folder_is_reported_missing() {
+    let (_dir, projects, mine) = folder_setup();
+    let meta = ok(projects.open_folder(&mine, "main.tex", Engine::PdfLatex));
+    ok(std::fs::rename(&mine, mine.with_file_name("moved")));
+    assert!(matches!(
+        projects.tree(&meta.id),
+        Err(ProjectError::NotFound(_))
+    ));
+    assert_eq!(ok(projects.list()).len(), 1, "still listed, to be removed");
+}
+
+#[test]
+fn the_tree_skips_version_control_and_caches() {
+    let (_dir, projects, mine) = folder_setup();
+    ok(std::fs::create_dir_all(mine.join(".git/objects")));
+    ok(std::fs::create_dir_all(
+        mine.join("chapters/node_modules/x"),
+    ));
+    let meta = ok(projects.open_folder(&mine, "main.tex", Engine::PdfLatex));
+    let paths: Vec<String> = ok(projects.tree(&meta.id))
+        .into_iter()
+        .map(|e| e.path)
+        .collect();
+    assert_eq!(paths, ["chapters", "chapters/one.tex", "main.tex"]);
+}

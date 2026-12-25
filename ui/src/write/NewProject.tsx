@@ -8,9 +8,12 @@ import type {
   FromPdf,
   FromSource,
   LabelMode,
+  OpenedTex,
   ProjectMeta,
 } from "../api/generated";
+import { pickNewTexFile } from "../api/commands";
 import { LABEL_MODES, saveLabelMode, savedLabelMode } from "../read/labelMode";
+import { Icon } from "../shell/icons";
 
 const ENGINES: { engine: Engine; label: string }[] = [
   { engine: "xe_latex", label: "newProject.xelatex" },
@@ -38,8 +41,13 @@ interface Props {
   onCreateFromSource?: (docId: string, name: string, labels: LabelMode) => Promise<FromSource>;
   /** Over the pages of the paper's PDF; only offered when `paper.pdf`. */
   onCreateFromPdf?: (docId: string, name: string, labels: LabelMode) => Promise<FromPdf>;
-  /** The project exists: open it. */
-  onDone: (meta: ProjectMeta) => void;
+  /** Writes a new `.tex` at a path on the machine and opens it; without it an empty project
+   *  can only be made in the library. */
+  onCreateTexFile?: (path: string, engine: Engine) => Promise<OpenedTex>;
+  /** Asks for a `.tex` on the machine and opens it; `null` when none was picked. */
+  onOpenTex?: () => Promise<OpenedTex | null>;
+  /** The project exists: open it, at `file` when given (else its main file). */
+  onDone: (meta: ProjectMeta, file?: string) => void;
   /** Units of the open paper without a translation yet. */
   untranslated?: number;
   /** Translate those first, then call `make` for the project; the form's work ends here.
@@ -56,6 +64,8 @@ export function NewProject({
   onCreateFromPaper,
   onCreateFromSource,
   onCreateFromPdf,
+  onCreateTexFile,
+  onOpenTex,
   onDone,
   untranslated = 0,
   onTranslateFirst,
@@ -64,6 +74,8 @@ export function NewProject({
   const [start, setStart] = useState<"empty" | "paper">(paper && fromPaper ? "paper" : "empty");
   const [name, setName] = useState("");
   const [engine, setEngine] = useState<Engine>("xe_latex");
+  /** Where an empty project's files go: the library, or a `.tex` on the machine. */
+  const [where, setWhere] = useState<"library" | "disk">("library");
   const fromSource = Boolean(paper?.latex && onCreateFromSource);
   const fromPdf = Boolean(paper?.pdf && onCreateFromPdf);
   const layoutOffered = fromSource || fromPdf;
@@ -74,17 +86,41 @@ export function NewProject({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const usePaper = start === "paper" && paper !== null;
-  // From a paper, an empty name takes the paper's title.
-  const ready = usePaper || name.trim() !== "";
+  const onDisk = !usePaper && where === "disk" && onCreateTexFile !== undefined;
+  // From a paper, an empty name takes the paper's title; a file on the machine is named in
+  // the save dialog.
+  const ready = usePaper || onDisk || name.trim() !== "";
 
   // Translating first only helps a project that shows translations.
   const firstOffered =
     usePaper && language !== "original" && untranslated > 0 && onTranslateFirst !== undefined;
   const [translateFirst, setTranslateFirst] = useState(savedTranslateFirst);
 
+  const fail = (e: unknown) => {
+    setBusy(false);
+    setError(texErrorText(t, String(e)));
+  };
+  const opened = (r: OpenedTex | null) => {
+    if (r) onDone(r.project, r.file);
+    else setBusy(false);
+  };
+  const openExisting = () => {
+    if (busy || !onOpenTex) return;
+    setBusy(true);
+    setError(null);
+    onOpenTex().then(opened, fail);
+  };
   const create = () => {
     if (busy || !ready) return;
     const trimmed = name.trim();
+    if (onDisk) {
+      setBusy(true);
+      setError(null);
+      pickNewTexFile(`${trimmed || "main"}.tex`)
+        .then((path) => (path ? onCreateTexFile(path, engine) : null))
+        .then(opened, fail);
+      return;
+    }
     const make = (): Promise<ProjectMeta> =>
       !usePaper
         ? onCreate(trimmed, engine)
@@ -137,13 +173,13 @@ export function NewProject({
       )}
       <section>
         <label className="field-label" htmlFor="project-name">
-          {t("newProject.name")}
+          {t(onDisk ? "newProject.fileName" : "newProject.name")}
         </label>
         <input
           id="project-name"
           className="input"
           value={name}
-          placeholder={usePaper ? paper.title : undefined}
+          placeholder={usePaper ? paper.title : onDisk ? "main" : undefined}
           disabled={busy}
           onChange={(e) => setName(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && create()}
@@ -204,6 +240,32 @@ export function NewProject({
         </section>
       ) : (
         <section>
+          {onCreateTexFile && (
+            <fieldset className="choice">
+              <legend className="field-label">{t("newProject.where")}</legend>
+              <label>
+                <input
+                  type="radio"
+                  name="project-where"
+                  checked={where === "library"}
+                  disabled={busy}
+                  onChange={() => setWhere("library")}
+                />
+                {t("newProject.inLibrary")}
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name="project-where"
+                  checked={where === "disk"}
+                  disabled={busy}
+                  onChange={() => setWhere("disk")}
+                />
+                {t("newProject.onDisk")}
+              </label>
+              {where === "disk" && <p className="hint">{t("newProject.onDiskHint")}</p>}
+            </fieldset>
+          )}
           <label className="field-label" htmlFor="project-engine">
             {t("newProject.engine")}
           </label>
@@ -245,8 +307,18 @@ export function NewProject({
           ? language === "layout"
             ? t(fromSource ? "newProject.makingLayout" : "newProject.makingLayoutPdf")
             : t("newProject.making")
-          : t("newProject.create")}
+          : onDisk
+            ? t("newProject.createFile")
+            : t("newProject.create")}
       </button>
+      {onOpenTex && !usePaper && (
+        <p className="hint">
+          <button type="button" className="tbtn ghost" disabled={busy} onClick={openExisting}>
+            <Icon name="folder" size={14} />
+            {t("newProject.openTex")}
+          </button>
+        </p>
+      )}
       {error && (
         <p className="error" role="alert">
           {error}
@@ -257,6 +329,14 @@ export function NewProject({
 }
 
 /** What a failed `new_project_from_*` call means, for the user. */
+/** Why a `.tex` on the machine could not be opened or made. */
+export function texErrorText(t: TFunction, code: string): string {
+  if (code === "exists") return t("newProject.texExists");
+  if (code === "not_found") return t("newProject.texMissing");
+  if (code === "invalid_path") return t("newProject.texInLibrary");
+  return projectErrorText(t, code);
+}
+
 export function projectErrorText(t: TFunction, code: string): string {
   if (code === "not_latex") return t("newProject.notLatex");
   if (code === "not_pdf") return t("newProject.notPdf");

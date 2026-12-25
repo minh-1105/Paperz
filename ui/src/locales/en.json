@@ -184,7 +184,8 @@
     "visualEmpty": "Nothing to show in this file yet.",
     "toLine": "Go to line {{line}} in the code",
     "noProjectHint": "Create an empty project, or start from a translated paper.",
-    "firstProject": "Create project"
+    "firstProject": "Create project",
+    "openTex": "Open a .tex file…"
   },
   "translate": {
     "run": "Translate this section",
@@ -240,7 +241,10 @@
       "ivory": "Ivory paper",
       "night": "Night"
     },
-    "languages": { "vi": "Tiếng Việt", "en": "English" },
+    "languages": {
+      "vi": "Tiếng Việt",
+      "en": "English"
+    },
     "modelsHint": "Each block is translated with this model, then reviewed with the review model below. This is the model's name, not an API key; keys go in the section below.",
     "reviewModel": "Review model",
     "reviewHint": "The model that reads each translated block again, fixes errors and proposes new terms for the glossary (terms are used only after you approve them). It can be stronger than the translation model; left empty, the translation model reviews.",
@@ -406,14 +410,26 @@
       "placeHint": "Translations replace the original words in the figure; those without room go into a key after the caption. A table cell without room keeps its words.",
       "key_onlyHint": "Figures stay as they are; every translation goes into a key after the caption. Tables are translated in their cells.",
       "keepHint": "Figures and tables stay as they are; only captions are translated."
-    }
+    },
+    "where": "Save in",
+    "inLibrary": "The PaperZ library",
+    "onDisk": "A .tex file on this computer",
+    "onDiskHint": "Create asks for the folder and file name. PaperZ edits and saves that file itself; builds and the preview PDF stay in the app's data. XeLaTeX and LuaLaTeX need the fonts in a fonts/ folder beside it: PaperZ adds the ones missing there.",
+    "fileName": "File name",
+    "createFile": "Create and choose where…",
+    "openTex": "Open a .tex file on this computer…",
+    "texExists": "A file with this name exists. Choose another name, or open that file with Open a .tex file.",
+    "texMissing": "This file or folder is no longer there.",
+    "texInLibrary": "This file is in a PaperZ project. Open that project from the Projects list."
   },
   "projects": {
     "deleteAsk": "Delete this project with all its files and PDFs? This cannot be undone. The paper stays in the library.",
     "label": "LaTeX projects",
     "new": "New project",
     "empty": "No projects yet.",
-    "loadFailed": "Could not read the projects: {{message}}"
+    "loadFailed": "Could not read the projects: {{message}}",
+    "openTex": "Open a .tex file",
+    "deleteAskFolder": "Remove this project from the list? The files in {{folder}} stay as they are."
   },
   "files": {
     "newFile": "New file",

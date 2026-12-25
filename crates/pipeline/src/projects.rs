@@ -20,7 +20,7 @@ use serde::Serialize;
 
 use crate::tex::TexInstall;
 use crate::tex::compile::{BUILD_DIR, CompileError, CompileRequest, CompileStatus, compile};
-use crate::tex::fonts::{FONTSPEC_PREAMBLE, install_fonts};
+use crate::tex::fonts::{FONTSPEC_PREAMBLE, install_fonts, install_missing_fonts};
 use crate::tex::guard::{GuardFinding, check_dir};
 use crate::tex::log::LogMessage;
 use crate::tex::synctex::{self, PdfSpot, SourceSpot, SyncError};
@@ -38,6 +38,165 @@ pub fn new_project(
     }
     projects.write_text(&meta.id, &meta.main_file, &template(&meta.name, engine))?;
     Ok(meta)
+}
+
+/// A `.tex` file on the machine, opened as a project ([`open_tex_file`], [`new_tex_file`]).
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct OpenedTex {
+    pub project: ProjectMeta,
+    /// The file to show, relative to the project's folder (`/` between parts).
+    pub file: String,
+}
+
+/// Opens the `.tex` file at `path` where it is: its folder becomes a project whose files are
+/// read and written in place ([`Projects::open_folder`]). The file is compiled when it has a
+/// `\documentclass`; otherwise (a chapter) the folder's main file is, if one is found. A
+/// folder open already gives its project. A new project's engine comes from the main file:
+/// a `% !TEX program =` line, else XeLaTeX for `fontspec` and LuaLaTeX for Lua code, else
+/// pdfLaTeX.
+pub fn open_tex_file(projects: &Projects, path: &Path) -> Result<OpenedTex, ProjectError> {
+    let shown = path.display().to_string();
+    if !path.is_file() {
+        return Err(ProjectError::NotFound(shown));
+    }
+    let folder = path
+        .parent()
+        .ok_or_else(|| ProjectError::InvalidPath(shown.clone()))?;
+    let file = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| ProjectError::InvalidPath(shown.clone()))?
+        .to_owned();
+    let text = |name: &str| fs::read_to_string(folder.join(name)).unwrap_or_default();
+    let main = if is_root_file(&text(&file)) {
+        file.clone()
+    } else {
+        root_file_in(folder).unwrap_or_else(|| file.clone())
+    };
+    let engine = engine_of(&text(&main));
+    let project = projects.open_folder(folder, &main, engine)?;
+    Ok(OpenedTex { project, file })
+}
+
+/// Writes a new `.tex` at `path` (refused when the file exists) from the same start as an
+/// empty project, with the bundled fonts in `fonts/` beside it for XeLaTeX and LuaLaTeX
+/// (only the ones missing there), then opens it as [`open_tex_file`] does.
+pub fn new_tex_file(
+    projects: &Projects,
+    path: &Path,
+    engine: Engine,
+) -> Result<OpenedTex, ProjectError> {
+    let shown = path.display().to_string();
+    let folder = path
+        .parent()
+        .filter(|f| f.is_dir())
+        .ok_or_else(|| ProjectError::NotFound(shown.clone()))?;
+    let file = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| ProjectError::InvalidPath(shown.clone()))?
+        .to_owned();
+    if !file.to_ascii_lowercase().ends_with(".tex") {
+        return Err(ProjectError::InvalidPath(shown));
+    }
+    let title = file[..file.len() - 4].to_owned();
+    {
+        let mut out = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+            .map_err(|e| match e.kind() {
+                io::ErrorKind::AlreadyExists => ProjectError::Exists(shown.clone()),
+                _ => e.into(),
+            })?;
+        io::Write::write_all(&mut out, template(&title, engine).as_bytes())?;
+    }
+    if uses_fontspec(engine) {
+        install_missing_fonts(folder)?;
+    }
+    let project = projects.open_folder(folder, &file, engine)?;
+    Ok(OpenedTex { project, file })
+}
+
+/// `text` without `%` comments, line by line (`\%` is kept).
+fn uncommented(text: &str) -> String {
+    text.lines()
+        .map(|line| {
+            let mut prev = '\0';
+            for (i, c) in line.char_indices() {
+                if c == '%' && prev != '\\' {
+                    return &line[..i];
+                }
+                prev = c;
+            }
+            line
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// A file TeX can compile on its own: it has a `\documentclass` outside comments.
+fn is_root_file(text: &str) -> bool {
+    uncommented(text).contains("\\documentclass")
+}
+
+/// The main file among the `.tex` files directly in `folder`: `main.tex` when it is one, else
+/// the first by name with a `\documentclass`.
+fn root_file_in(folder: &Path) -> Option<String> {
+    let mut names: Vec<String> = fs::read_dir(folder)
+        .ok()?
+        .filter_map(Result::ok)
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .filter_map(|e| e.file_name().to_str().map(str::to_owned))
+        .filter(|n| n.to_ascii_lowercase().ends_with(".tex"))
+        .collect();
+    names.sort_by_key(|n| (!n.eq_ignore_ascii_case("main.tex"), n.to_lowercase()));
+    names
+        .into_iter()
+        .find(|n| fs::read_to_string(folder.join(n)).is_ok_and(|t| is_root_file(&t)))
+}
+
+/// The engine a main file asks for (see [`open_tex_file`]).
+fn engine_of(text: &str) -> Engine {
+    for line in text.lines().take(20) {
+        let line = line.trim_start();
+        let Some(rest) = line.strip_prefix('%') else {
+            continue;
+        };
+        let rest = rest.trim_start().to_ascii_lowercase();
+        if let Some(program) = rest
+            .strip_prefix("!tex")
+            .and_then(|r| r.trim_start().strip_prefix("program"))
+            .and_then(|r| r.trim_start().strip_prefix('='))
+        {
+            match program.trim() {
+                "xelatex" => return Engine::XeLatex,
+                "lualatex" => return Engine::LuaLatex,
+                "pdflatex" => return Engine::PdfLatex,
+                _ => {}
+            }
+        }
+    }
+    let code = uncommented(text);
+    if ["\\directlua", "luacode", "luaotfload"]
+        .iter()
+        .any(|w| code.contains(w))
+    {
+        Engine::LuaLatex
+    } else if [
+        "fontspec",
+        "polyglossia",
+        "\\setmainfont",
+        "xeCJK",
+        "unicode-math",
+    ]
+    .iter()
+    .any(|w| code.contains(w))
+    {
+        Engine::XeLatex
+    } else {
+        Engine::PdfLatex
+    }
 }
 
 /// XeLaTeX and LuaLaTeX load the bundled TTF fonts; pdfLaTeX cannot.
@@ -133,7 +292,8 @@ pub async fn compile_project(
     timeout: Duration,
 ) -> Result<ProjectCompile, ProjectCompileError> {
     let meta = projects.meta(id)?;
-    let dir = projects.dir(id);
+    let dir = projects.files_dir(id)?;
+    let home = projects.dir(id);
     if meta.untrusted {
         let findings = check_dir(&dir).map_err(ProjectError::Io)?;
         if !findings.is_empty() {
@@ -142,6 +302,7 @@ pub async fn compile_project(
     }
     let request = CompileRequest {
         project_dir: dir.clone(),
+        build_dir: Some(home.join(BUILD_DIR)),
         main_file: PathBuf::from(&meta.main_file),
         engine: meta.engine,
         timeout,
@@ -166,7 +327,7 @@ pub async fn compile_project(
         messages,
         log: outcome.log,
         millis: outcome.millis,
-        preview: dir.join(PREVIEW_FILE).is_file(),
+        preview: home.join(PREVIEW_FILE).is_file(),
     })
 }
 
@@ -320,16 +481,16 @@ pub enum ProjectSyncError {
     Sync(#[from] SyncError),
 }
 
-/// The project folder and the PDF of its last compile (`.paperz/build/<main>.pdf`), or
-/// `None` before one.
+/// The folder of the project's files and the PDF of its last compile
+/// (`.paperz/build/<main>.pdf` in the project's own folder), or `None` before one.
 fn built_pdf(projects: &Projects, id: &str) -> Result<Option<(PathBuf, PathBuf)>, ProjectError> {
     let meta = projects.meta(id)?;
-    let dir = projects.dir(id);
+    let dir = projects.files_dir(id)?;
     let stem = Path::new(&meta.main_file)
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_else(|| "main".to_owned());
-    let pdf = dir.join(BUILD_DIR).join(format!("{stem}.pdf"));
+    let pdf = projects.dir(id).join(BUILD_DIR).join(format!("{stem}.pdf"));
     Ok(pdf.is_file().then_some((dir, pdf)))
 }
 

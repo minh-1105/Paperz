@@ -51,3 +51,27 @@ pub fn install_fonts(project_dir: &Path) -> Result<Vec<PathBuf>, io::Error> {
         })
         .collect()
 }
+
+/// Like [`install_fonts`], but for a folder of the user's: only the files not there yet are
+/// written, so nothing of theirs is replaced. Returns the paths written.
+pub fn install_missing_fonts(dir: &Path) -> Result<Vec<PathBuf>, io::Error> {
+    let fonts = dir.join(FONT_DIR);
+    fs::create_dir_all(&fonts)?;
+    let mut written = Vec::new();
+    for (name, bytes) in FILES {
+        let path = fonts.join(name);
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
+            Ok(mut file) => {
+                io::Write::write_all(&mut file, bytes)?;
+                written.push(path);
+            }
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(written)
+}

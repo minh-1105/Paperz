@@ -5,6 +5,7 @@ import { Tooltip } from "../components/ui/tooltip-clean";
 import { Icon } from "../shell/icons";
 import { ProgressMark } from "../shell/ProgressMark";
 import type { AsyncState } from "../useAsync";
+import { texErrorText } from "../write/NewProject";
 import { XliffActions, type XliffApi } from "./XliffActions";
 
 interface Props {
@@ -19,6 +20,8 @@ interface Props {
   project: string | null;
   onProject: (id: string) => void;
   onNewProject: () => void;
+  /** Asks for a `.tex` on the machine and opens it where it is; rejects with an error code. */
+  onOpenTex?: () => Promise<void>;
   onRenamePaper: (docId: string, title: string) => Promise<void>;
   onRenameProject: (id: string, name: string) => Promise<void>;
   /** Deletes for good; asked for in the row first. */
@@ -42,6 +45,7 @@ export function LibraryPanel({
   project,
   onProject,
   onNewProject,
+  onOpenTex,
   onRenamePaper,
   onRenameProject,
   onDeletePaper,
@@ -50,6 +54,12 @@ export function LibraryPanel({
   onXliffRead,
 }: Props) {
   const { t } = useTranslation();
+  const [texError, setTexError] = useState<string | null>(null);
+  const openTex = () => {
+    if (!onOpenTex) return;
+    setTexError(null);
+    onOpenTex().catch((e: unknown) => setTexError(texErrorText(t, String(e))));
+  };
   return (
     <>
       <LibraryTools onAdd={onAdd} adding={adding} />
@@ -123,7 +133,23 @@ export function LibraryPanel({
         >
           <Icon name="plus" size={14} />
         </button>
+        {onOpenTex && (
+          <button
+            type="button"
+            className="ibtn"
+            aria-label={t("projects.openTex")}
+            title={t("projects.openTex")}
+            onClick={openTex}
+          >
+            <Icon name="folder" size={14} />
+          </button>
+        )}
       </div>
+      {texError && (
+        <p className="error" role="alert">
+          {texError}
+        </p>
+      )}
       {projects.status === "failed" && (
         <p className="muted">{t("projects.loadFailed", { message: projects.message })}</p>
       )}
@@ -136,7 +162,9 @@ export function LibraryPanel({
             <Editable
               key={p.id}
               name={p.name}
-              question={t("projects.deleteAsk")}
+              question={
+                p.folder ? t("projects.deleteAskFolder", { folder: p.folder }) : t("projects.deleteAsk")
+              }
               onRename={(name) => onRenameProject(p.id, name)}
               onDelete={() => onDeleteProject(p.id)}
             >
@@ -145,8 +173,9 @@ export function LibraryPanel({
                 className={p.id === project ? "side-item on" : "side-item"}
                 aria-current={p.id === project || undefined}
                 onClick={() => onProject(p.id)}
+                title={p.folder ?? undefined}
               >
-                <Icon name="tex" size={14} />
+                <Icon name={p.folder ? "folder" : "tex"} size={14} />
                 <span className="side-name">{p.name}</span>
               </button>
             </Editable>

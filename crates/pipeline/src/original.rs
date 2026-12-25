@@ -152,6 +152,7 @@ async fn build(
     let run = async |engine: Engine| -> Result<Option<PathBuf>, OriginalError> {
         let request = CompileRequest {
             project_dir: dir.to_path_buf(),
+            build_dir: None,
             main_file: PathBuf::from(main),
             engine,
             timeout,

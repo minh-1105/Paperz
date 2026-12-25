@@ -2,7 +2,10 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import "../i18n";
 import type { ProjectMeta } from "../api/generated";
+import { pickNewTexFile } from "../api/commands";
 import { NewProject } from "./NewProject";
+
+vi.mock("../api/commands", () => ({ pickNewTexFile: vi.fn() }));
 
 const meta: ProjectMeta = {
   id: "luan-van",
@@ -34,6 +37,73 @@ describe("NewProject", () => {
     expect(onCreate).toHaveBeenCalledWith("Notes", "pdf_latex");
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect((screen.getByRole("button", { name: "Tạo" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("writes a new .tex where the user saves it, and opens that file", async () => {
+    vi.mocked(pickNewTexFile).mockResolvedValue("D:\\notes\\bai.tex");
+    const onCreate = vi.fn();
+    const opened = { project: { ...meta, folder: "D:\\notes", main_file: "bai.tex" }, file: "bai.tex" };
+    const onCreateTexFile = vi.fn(() => Promise.resolve(opened));
+    const onDone = vi.fn();
+    render(
+      <NewProject
+        paper={null}
+        onCreate={onCreate}
+        onCreateFromPaper={vi.fn()}
+        onCreateTexFile={onCreateTexFile}
+        onDone={onDone}
+      />,
+    );
+    fireEvent.click(screen.getByLabelText("Một tệp .tex trên máy"));
+    fireEvent.change(screen.getByLabelText("Bộ biên dịch"), { target: { value: "pdf_latex" } });
+    // The file is named in the save dialog; the field only suggests a name.
+    const create = screen.getByRole("button", { name: "Tạo và chọn chỗ lưu…" }) as HTMLButtonElement;
+    expect(create.disabled).toBe(false);
+    fireEvent.change(screen.getByLabelText("Tên tệp"), { target: { value: "bai" } });
+    fireEvent.click(create);
+    expect(pickNewTexFile).toHaveBeenCalledWith("bai.tex");
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith(opened.project, "bai.tex"));
+    expect(onCreateTexFile).toHaveBeenCalledWith("D:\\notes\\bai.tex", "pdf_latex");
+    expect(onCreate).not.toHaveBeenCalled();
+  });
+
+  it("does nothing when the save dialog is closed, and says when the file exists", async () => {
+    vi.mocked(pickNewTexFile).mockResolvedValueOnce(null).mockResolvedValueOnce("D:\\a.tex");
+    const onCreateTexFile = vi.fn(() => Promise.reject("exists"));
+    const onDone = vi.fn();
+    render(
+      <NewProject
+        paper={null}
+        onCreate={vi.fn()}
+        onCreateFromPaper={vi.fn()}
+        onCreateTexFile={onCreateTexFile}
+        onDone={onDone}
+      />,
+    );
+    fireEvent.click(screen.getByLabelText("Một tệp .tex trên máy"));
+    const create = screen.getByRole("button", { name: "Tạo và chọn chỗ lưu…" }) as HTMLButtonElement;
+    fireEvent.click(create);
+    await vi.waitFor(() => expect(create.disabled).toBe(false));
+    expect(onCreateTexFile).not.toHaveBeenCalled();
+    fireEvent.click(create);
+    expect((await screen.findByRole("alert")).textContent).toContain("Đã có tệp tên này");
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("opens an existing .tex at the file picked", async () => {
+    const opened = { project: { ...meta, folder: "D:\\thesis" }, file: "intro.tex" };
+    const onDone = vi.fn();
+    render(
+      <NewProject
+        paper={null}
+        onCreate={vi.fn()}
+        onCreateFromPaper={vi.fn()}
+        onOpenTex={() => Promise.resolve(opened)}
+        onDone={onDone}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Mở tệp .tex có sẵn trên máy…" }));
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith(opened.project, "intro.tex"));
   });
 
   it("without an open paper offers no start choice", () => {

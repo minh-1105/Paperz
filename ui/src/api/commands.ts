@@ -22,6 +22,7 @@ import type {
   ReadEdits,
   PdfSpot,
   ProjectCompile,
+  OpenedTex,
   ProjectMeta,
   SearchResults,
   SectionView,
@@ -285,6 +286,32 @@ export function listProjects(): Promise<ProjectMeta[]> {
 /** Creates an empty project with a `main.tex` to start from. */
 export function newProject(name: string, engine: Engine): Promise<ProjectMeta> {
   return invoke("new_project", { name, engine });
+}
+
+/** Opens the `.tex` file at `path` where it is: its folder becomes a project (the one it
+ *  already is, if opened before) whose files are saved in place. Rejects `not_found`,
+ *  `invalid_path` (a folder of the library). */
+export function openTexFile(path: string): Promise<OpenedTex> {
+  return invoke("open_tex_file", { path });
+}
+
+/** Writes a new `.tex` at `path` from the project template and opens it like `openTexFile`.
+ *  Rejects `exists` rather than replace a file. */
+export function newTexFile(path: string, engine: Engine): Promise<OpenedTex> {
+  return invoke("new_tex_file", { path, engine });
+}
+
+/** Asks the user for a `.tex` file to open. */
+export async function pickTexFile(): Promise<string | null> {
+  const path = await open({ multiple: false, directory: false, filters: [{ name: "LaTeX", extensions: ["tex"] }] });
+  return typeof path === "string" ? path : null;
+}
+
+/** Asks the user where to write a new `.tex` file; `name` is the suggested file name. */
+export async function pickNewTexFile(name: string): Promise<string | null> {
+  const path = await save({ defaultPath: name, filters: [{ name: "LaTeX", extensions: ["tex"] }] });
+  if (!path) return null;
+  return /\.tex$/i.test(path) ? path : `${path}.tex`;
 }
 
 export function projectTree(projectId: string): Promise<FileEntry[]> {

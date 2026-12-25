@@ -27,7 +27,7 @@ use paperz_pipeline::config::LlmSettings;
 use paperz_pipeline::connect::AgentConnection;
 use paperz_pipeline::pdf::PageProgress;
 use paperz_pipeline::pdf_project::{FromPdf, ReadEdits};
-use paperz_pipeline::projects::{FromPaper, ProjectCompile};
+use paperz_pipeline::projects::{FromPaper, OpenedTex, ProjectCompile};
 use paperz_pipeline::source_project::FromSource;
 use paperz_pipeline::summary::ImportSummary;
 use paperz_pipeline::terminology::TermsReport;
@@ -65,6 +65,7 @@ struct Api {
     file_entry: FileEntry,
     project_compile: ProjectCompile,
     from_paper: FromPaper,
+    opened_tex: OpenedTex,
     from_source: FromSource,
     from_pdf: FromPdf,
     read_edits: ReadEdits,

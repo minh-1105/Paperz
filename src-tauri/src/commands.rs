@@ -31,9 +31,10 @@ use paperz_pipeline::pdf_project::{
     FromPdf, FromPdfError, ReadEdits, ReadEditsError, project_from_pdf, read_edits,
 };
 use paperz_pipeline::projects::{
-    FromPaper, FromPaperError, ProjectCompile, ProjectCompileError, ProjectSyncError,
-    compile_project as compile, new_project as create_project, project_from_paper,
-    sync_to_pdf as to_pdf, sync_to_source as to_source,
+    FromPaper, FromPaperError, OpenedTex, ProjectCompile, ProjectCompileError, ProjectSyncError,
+    compile_project as compile, new_project as create_project, new_tex_file as create_tex_file,
+    open_tex_file as open_tex, project_from_paper, sync_to_pdf as to_pdf,
+    sync_to_source as to_source,
 };
 use paperz_pipeline::source_project::{FromSource, FromSourceError, project_from_source};
 use paperz_pipeline::summary::ImportSummary;
@@ -747,6 +748,24 @@ pub async fn new_project(
     create_project(&state.projects, &name, engine).map_err(project_error)
 }
 
+/// Opens a `.tex` file the user picked where it is: its folder becomes a project (the one it
+/// already is, if opened before) whose files are written in place.
+#[tauri::command]
+pub async fn open_tex_file(state: State<'_, AppState>, path: String) -> Result<OpenedTex, String> {
+    open_tex(&state.projects, Path::new(&path)).map_err(project_error)
+}
+
+/// Writes a new `.tex` at the path the user chose (never over a file) and opens it as
+/// `open_tex_file` does.
+#[tauri::command]
+pub async fn new_tex_file(
+    state: State<'_, AppState>,
+    path: String,
+    engine: Engine,
+) -> Result<OpenedTex, String> {
+    create_tex_file(&state.projects, Path::new(&path), engine).map_err(project_error)
+}
+
 /// Gives a project another name.
 #[tauri::command]
 pub async fn rename_project(
@@ -760,7 +779,8 @@ pub async fn rename_project(
         .map_err(project_error)
 }
 
-/// Deletes a project with all its files; the UI asks the user first. A compile of it stops.
+/// Deletes a project with all its files (one opened from a folder on the machine: only the
+/// app's data, never that folder); the UI asks the user first. A compile of it stops.
 #[tauri::command]
 pub async fn delete_project(state: State<'_, AppState>, project_id: String) -> Result<(), String> {
     state

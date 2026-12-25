@@ -67,6 +67,9 @@
     "from_paper": {
       "$ref": "#/$defs/FromPaper"
     },
+    "opened_tex": {
+      "$ref": "#/$defs/OpenedTex"
+    },
     "from_source": {
       "$ref": "#/$defs/FromSource"
     },
@@ -115,6 +118,7 @@
     "file_entry",
     "project_compile",
     "from_paper",
+    "opened_tex",
     "from_source",
     "from_pdf",
     "read_edits",
@@ -2074,6 +2078,13 @@
           ],
           "description": "Where the original paper's PDF is, to compare with; only for a project in the\npaper's own layout.",
           "default": null
+        },
+        "folder": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The folder on the machine the project's files are in (absolute), for one opened from\ndisk; `None` when they are in the project's own folder in the library."
         }
       },
       "required": [
@@ -2252,6 +2263,23 @@
         "untranslated"
       ],
       "description": "A project made from a paper."
+    },
+    "OpenedTex": {
+      "type": "object",
+      "properties": {
+        "project": {
+          "$ref": "#/$defs/ProjectMeta"
+        },
+        "file": {
+          "type": "string",
+          "description": "The file to show, relative to the project's folder (`/` between parts)."
+        }
+      },
+      "required": [
+        "project",
+        "file"
+      ],
+      "description": "A `.tex` file on the machine, opened as a project ([`open_tex_file`], [`new_tex_file`])."
     },
     "FromSource": {
       "type": "object",

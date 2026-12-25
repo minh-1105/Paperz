@@ -142,6 +142,8 @@ fn main() -> anyhow::Result<()> {
             commands::set_compile_timeout,
             commands::list_projects,
             commands::new_project,
+            commands::open_tex_file,
+            commands::new_tex_file,
             commands::project_tree,
             commands::read_project_file,
             commands::write_project_file,

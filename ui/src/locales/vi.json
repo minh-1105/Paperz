@@ -184,7 +184,8 @@
     "visualEmpty": "Tệp này chưa có nội dung để xem.",
     "toLine": "Đến dòng {{line}} trong mã",
     "noProjectHint": "Tạo dự án trống, hoặc bắt đầu từ một paper đã dịch.",
-    "firstProject": "Tạo dự án"
+    "firstProject": "Tạo dự án",
+    "openTex": "Mở tệp .tex…"
   },
   "translate": {
     "run": "Dịch mục này",
@@ -240,7 +241,10 @@
       "ivory": "Giấy ngà",
       "night": "Đêm"
     },
-    "languages": { "vi": "Tiếng Việt", "en": "English" },
+    "languages": {
+      "vi": "Tiếng Việt",
+      "en": "English"
+    },
     "modelsHint": "Mỗi đoạn được dịch bằng model này, rồi được rà soát bằng model rà soát bên dưới. Đây là tên model, không phải API key; key nhập ở mục dưới.",
     "reviewModel": "Model rà soát",
     "reviewHint": "Model đọc lại từng đoạn đã dịch, sửa lỗi và đề xuất thuật ngữ mới cho bảng thuật ngữ (thuật ngữ chỉ được dùng sau khi bạn duyệt). Có thể chọn model mạnh hơn model dịch; để trống thì model dịch tự rà soát.",
@@ -406,14 +410,26 @@
       "placeHint": "Bản dịch thay chữ gốc ngay trong hình; chữ nào không đủ chỗ thì vào chú giải sau chú thích hình. Ô bảng không đủ chỗ thì giữ chữ gốc.",
       "key_onlyHint": "Hình giữ nguyên; mọi bản dịch nằm trong chú giải sau chú thích hình. Bảng vẫn dịch ngay trong ô.",
       "keepHint": "Hình và bảng giữ nguyên, chỉ dịch chú thích."
-    }
+    },
+    "where": "Lưu ở",
+    "inLibrary": "Trong thư viện PaperZ",
+    "onDisk": "Một tệp .tex trên máy",
+    "onDiskHint": "Bấm Tạo để chọn thư mục và tên tệp. PaperZ sửa và lưu ngay tệp đó; bản build và PDF xem trước nằm riêng trong dữ liệu của app. XeLaTeX và LuaLaTeX cần phông trong thư mục fonts/ bên cạnh, PaperZ thêm phông còn thiếu vào đó.",
+    "fileName": "Tên tệp",
+    "createFile": "Tạo và chọn chỗ lưu…",
+    "openTex": "Mở tệp .tex có sẵn trên máy…",
+    "texExists": "Đã có tệp tên này. Hãy chọn tên khác, hoặc mở tệp đó bằng Mở tệp .tex.",
+    "texMissing": "Không tìm thấy tệp hoặc thư mục này nữa.",
+    "texInLibrary": "Tệp này nằm trong một dự án của PaperZ. Hãy mở dự án đó trong danh sách Dự án."
   },
   "projects": {
     "deleteAsk": "Xoá dự án này cùng mọi tệp và PDF trong đó? Không hoàn tác được. Bài báo vẫn còn trong thư viện.",
     "label": "Dự án LaTeX",
     "new": "Dự án mới",
     "empty": "Chưa có dự án nào.",
-    "loadFailed": "Không đọc được danh sách dự án: {{message}}"
+    "loadFailed": "Không đọc được danh sách dự án: {{message}}",
+    "openTex": "Mở tệp .tex trên máy",
+    "deleteAskFolder": "Bỏ dự án này khỏi danh sách? Các tệp trong {{folder}} vẫn giữ nguyên."
   },
   "files": {
     "newFile": "Tệp mới",
