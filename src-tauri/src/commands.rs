@@ -748,6 +748,44 @@ pub async fn new_project(
     create_project(&state.projects, &name, engine).map_err(project_error)
 }
 
+/// A web or mail address a PDF link may open in the user's browser: `http`, `https` or
+/// `mailto`, without spaces or control characters, at most 2048 bytes.
+fn openable_link(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    let scheme_ok = ["http://", "https://", "mailto:"]
+        .iter()
+        .any(|s| lower.starts_with(s) && lower.len() > s.len());
+    scheme_ok && url.len() <= 2048 && !url.chars().any(|c| c.is_whitespace() || c.is_control())
+}
+
+/// Opens a link of a PDF in the user's default browser or mail program; rejects `not_link`
+/// for anything but an [`openable_link`]. PaperZ itself fetches nothing.
+#[tauri::command]
+pub async fn open_link(url: String) -> Result<(), String> {
+    if !openable_link(&url) {
+        return Err("not_link".to_owned());
+    }
+    #[cfg(windows)]
+    let mut command = {
+        let mut c = std::process::Command::new("rundll32");
+        c.args(["url.dll,FileProtocolHandler", &url]);
+        c
+    };
+    #[cfg(target_os = "macos")]
+    let mut command = {
+        let mut c = std::process::Command::new("open");
+        c.arg(&url);
+        c
+    };
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let mut command = {
+        let mut c = std::process::Command::new("xdg-open");
+        c.arg(&url);
+        c
+    };
+    command.spawn().map(|_| ()).map_err(message)
+}
+
 /// Opens a `.tex` file the user picked where it is: its folder becomes a project (the one it
 /// already is, if opened before) whose files are written in place.
 #[tauri::command]
@@ -1264,9 +1302,28 @@ mod tests {
     use paperz_pipeline::tex::compile::CompileError;
 
     use super::{
-        CANCELLED, compile_failure, config_error_code, edit_error, glossary_error, original_error,
-        project_error, until_cancelled,
+        CANCELLED, compile_failure, config_error_code, edit_error, glossary_error, openable_link,
+        original_error, project_error, until_cancelled,
     };
+
+    #[test]
+    fn only_web_and_mail_links_open() {
+        assert!(openable_link("https://arxiv.org/abs/1706.03762"));
+        assert!(openable_link("HTTP://example.org/a?b=c#d"));
+        assert!(openable_link("mailto:someone@example.org"));
+        for bad in [
+            "file:///C:/Windows/System32/calc.exe",
+            "javascript:alert(1)",
+            "https://",
+            "https://a b",
+            "https://a\nb",
+            "C:\\Windows\\notepad.exe",
+            "",
+        ] {
+            assert!(!openable_link(bad), "{bad}");
+        }
+        assert!(!openable_link(&format!("https://{}", "a".repeat(2050))));
+    }
 
     #[test]
     fn project_errors_become_codes() {

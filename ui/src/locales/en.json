@@ -528,6 +528,9 @@
     "saveZipFailed": "Could not save the zip: {{message}}",
     "pdfFailed": "Could not open the PDF: {{message}}",
     "page": "Page {{n}}",
+    "outline": "Contents",
+    "linkBack": "Back to where you were",
+    "linkTo": "Go to the linked place",
     "backToPdf": "Back to the PDF",
     "viewing": "Viewing {{name}}",
     "fileFailed": "Could not open the file: {{message}}"

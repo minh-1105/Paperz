@@ -125,6 +125,11 @@ export function translateSection(
 }
 
 /** Stops the running translation; its promise then rejects with `cancelled`. */
+/** Opens a web or mail link of a PDF in the user's browser or mail program. */
+export function openLink(url: string): Promise<void> {
+  return invoke("open_link", { url });
+}
+
 export function cancelTranslation(): Promise<void> {
   return invoke("cancel_translation");
 }

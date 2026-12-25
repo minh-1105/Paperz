@@ -13,7 +13,8 @@ import { useTranslation } from "react-i18next";
 import { Tooltip } from "../components/ui/tooltip-clean";
 import { Icon, type IconName } from "../shell/icons";
 import { PdfToolbar, type PdfTools } from "./PdfToolbar";
-import { loadPdf, type PdfDoc, type PdfPage } from "./pdfjs";
+import { openLink } from "../api/commands";
+import { loadPdf, type PdfDest, type PdfDoc, type PdfLink, type PdfOutlineItem, type PdfPage } from "./pdfjs";
 import { anchorAt, placeOf, scrollToAnchor, scrollToPlace, type PdfAnchor, type PdfPlace } from "./pdfPlace";
 
 /** Zoom levels the − and + buttons step through. */
@@ -37,6 +38,13 @@ export function zoomBy(scale: number, factor: number): number {
   const last = ZOOM_STEPS[ZOOM_STEPS.length - 1] ?? 1;
   return Math.round(Math.min(last, Math.max(first, scale * factor)) * 100) / 100;
 }
+
+/** How far the pointer may move between press and release for a click on a link to count. */
+const CLICK_SLOP = 4;
+/** Room left above a place a link leads to. */
+const JUMP_MARGIN = 8;
+/** How many places "back" remembers. */
+const TRAIL_LENGTH = 20;
 
 /** How much one notch of the wheel (deltaY 100) zooms: about 20%. */
 const WHEEL_ZOOM = 0.0018;
@@ -189,6 +197,15 @@ export function PdfPages({
 }: PagesProps) {
   const { t } = useTranslation();
   const [shown, setShown] = useState<{ pages: PdfPage[] } | null>(null);
+  /** The links of each page and the outline, read after the pages are shown. */
+  const [marks, setMarks] = useState<{ pages: PdfPage[]; links: PdfLink[][]; outline: PdfOutlineItem[] } | null>(
+    null,
+  );
+  /** Where links and outline entries were followed from, last one last. */
+  const [trail, setTrail] = useState<PdfPlace[]>([]);
+  const [outlineOpen, setOutlineOpen] = useState(false);
+  /** The pointer moved since the left button went down: the release ends a drag, not a click. */
+  const dragged = useRef(false);
   const [error, setError] = useState<{ bytes: Uint8Array; message: string } | null>(null);
   const [width, setWidth] = useState(0);
   const box = useRef<HTMLDivElement>(null);
@@ -217,6 +234,12 @@ export function PdfPages({
         current.current = doc;
         setShown({ pages });
         old?.destroy();
+        Promise.all([Promise.all(pages.map((p) => p.links())), doc.outline()]).then(
+          ([links, outline]) => {
+            if (live) setMarks({ pages, links, outline });
+          },
+          () => {},
+        );
       },
       (e: unknown) => {
         if (live) setError({ bytes, message: String(e) });
@@ -245,6 +268,8 @@ export function PdfPages({
     if (!el) return;
     /** The pointer's last position while the left button is held down on the pages. */
     let drag: { x: number; y: number } | null = null;
+    /** Where the left button went down. */
+    let from = { x: 0, y: 0 };
     const down = (e: globalThis.MouseEvent) => {
       if (e.button !== 0) return;
       // A press on the box's own scroll bars scrolls as usual.
@@ -255,11 +280,14 @@ export function PdfPages({
       // No text selection or dragged picture: the pages move instead.
       e.preventDefault();
       drag = { x: e.clientX, y: e.clientY };
+      from = drag;
+      dragged.current = false;
       el.dataset.dragging = "true";
     };
     const move = (e: globalThis.MouseEvent) => {
       if (!drag) return;
       if ((e.buttons & 1) === 0) return up();
+      if (Math.hypot(e.clientX - from.x, e.clientY - from.y) > CLICK_SLOP) dragged.current = true;
       el.scrollLeft -= e.clientX - drag.x;
       el.scrollTop -= e.clientY - drag.y;
       drag = { x: e.clientX, y: e.clientY };
@@ -387,6 +415,41 @@ export function PdfPages({
     };
   }, [pointRef, shown, scale]);
 
+  /** Follows a place in this PDF: remembered for "back", then scrolled to like the user's
+   *  own scroll, so a linked PDF follows. */
+  const jump = async (dest: PdfDest) => {
+    const doc = current.current;
+    const to = doc ? await doc.resolve(dest) : null;
+    const el = box.current;
+    const wrap = to && el?.querySelector<HTMLElement>(`[data-page="${to.page}"]`);
+    if (!el || !to || !wrap) return;
+    const at = placeOf(el);
+    if (at) setTrail((t) => [...t.slice(1 - TRAIL_LENGTH), at]);
+    el.scrollTop = Math.max(0, wrap.offsetTop + (to.top ?? 0) * scale - JUMP_MARGIN);
+  };
+
+  const follow = (target: { url?: string | null; dest?: PdfDest | null }) => {
+    if (target.url) openLink(target.url).catch(() => {});
+    else if (target.dest) void jump(target.dest);
+  };
+
+  const back = () => {
+    const el = box.current;
+    const last = trail.at(-1);
+    if (!el || !last) return;
+    setTrail((t) => t.slice(0, -1));
+    scrollToPlace(el, last);
+  };
+
+  const clickLink = (link: PdfLink) => (e: MouseEvent<HTMLElement>) => {
+    e.preventDefault();
+    if (dragged.current) return;
+    follow(link);
+  };
+
+  const links = marks && marks.pages === shown?.pages ? marks.links : null;
+  const outline = marks && marks.pages === shown?.pages ? marks.outline : [];
+
   const pick = (page: number) => (e: MouseEvent<HTMLDivElement>) => {
     if (!onPick) return;
     const rect = e.currentTarget.getBoundingClientRect();
@@ -394,21 +457,104 @@ export function PdfPages({
   };
 
   return (
-    <div className="pdf-pages" ref={box} onScroll={moved}>
-      {failed && (
-        <p className="notice" role="alert">
-          {t("compile.pdfFailed", { message: failed })}
-        </p>
-      )}
-      {shown?.pages.map((page, i) => (
-        <div key={i} className="pdf-page-wrap" data-page={i + 1} onDoubleClick={pick(i + 1)}>
-          <PageCanvas page={page} scale={scale} n={i + 1} />
-          {target && target.spot.page === i + 1 && (
-            <SyncMark key={target.seq} spot={target.spot} scale={scale} pageWidth={page.width} />
+    <div className="pdf-frame">
+      <div className="pdf-pages" ref={box} onScroll={moved}>
+        {failed && (
+          <p className="notice" role="alert">
+            {t("compile.pdfFailed", { message: failed })}
+          </p>
+        )}
+        {shown?.pages.map((page, i) => (
+          <div key={i} className="pdf-page-wrap" data-page={i + 1} onDoubleClick={pick(i + 1)}>
+            <PageCanvas page={page} scale={scale} n={i + 1} />
+            {links?.[i]?.map((link, k) => (
+              <a
+                key={k}
+                className="pdf-link"
+                href={link.url ?? "#"}
+                title={link.url ?? undefined}
+                aria-label={link.url ?? t("compile.linkTo")}
+                draggable={false}
+                onClick={clickLink(link)}
+                onDoubleClick={(e) => e.stopPropagation()}
+                style={{
+                  left: `${link.x * scale}px`,
+                  top: `${link.y * scale}px`,
+                  width: `${link.width * scale}px`,
+                  height: `${link.height * scale}px`,
+                }}
+              />
+            ))}
+            {target && target.spot.page === i + 1 && (
+              <SyncMark key={target.seq} spot={target.spot} scale={scale} pageWidth={page.width} />
+            )}
+          </div>
+        ))}
+      </div>
+      {(trail.length > 0 || outline.length > 0) && (
+        <div className="pdf-float">
+          {trail.length > 0 && (
+            <Tooltip content={t("compile.linkBack")} side="bottom">
+              <button type="button" className="ibtn" aria-label={t("compile.linkBack")} onClick={back}>
+                <Icon name="back" size={14} />
+              </button>
+            </Tooltip>
+          )}
+          {outline.length > 0 && (
+            <Tooltip content={t("compile.outline")} side="bottom">
+              <button
+                type="button"
+                className="ibtn"
+                aria-label={t("compile.outline")}
+                aria-expanded={outlineOpen}
+                onClick={() => setOutlineOpen((o) => !o)}
+              >
+                <Icon name="contents" size={14} />
+              </button>
+            </Tooltip>
           )}
         </div>
-      ))}
+      )}
+      {outlineOpen && outline.length > 0 && (
+        <nav
+          className="pdf-outline"
+          aria-label={t("compile.outline")}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setOutlineOpen(false);
+          }}
+        >
+          <OutlineList
+            items={outline}
+            onPick={(item) => {
+              setOutlineOpen(false);
+              follow(item);
+            }}
+          />
+        </nav>
+      )}
     </div>
+  );
+}
+
+/** The outline's entries, each under the one it belongs to. */
+function OutlineList({
+  items,
+  onPick,
+}: {
+  items: PdfOutlineItem[];
+  onPick: (item: PdfOutlineItem) => void;
+}) {
+  return (
+    <ul>
+      {items.map((item, k) => (
+        <li key={k}>
+          <button type="button" disabled={!item.dest && !item.url} onClick={() => onPick(item)}>
+            {item.title}
+          </button>
+          {item.items.length > 0 && <OutlineList items={item.items} onPick={onPick} />}
+        </li>
+      ))}
+    </ul>
   );
 }
 

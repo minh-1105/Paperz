@@ -143,6 +143,7 @@ fn main() -> anyhow::Result<()> {
             commands::list_projects,
             commands::new_project,
             commands::open_tex_file,
+            commands::open_link,
             commands::new_tex_file,
             commands::project_tree,
             commands::read_project_file,

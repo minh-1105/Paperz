@@ -1,24 +1,42 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../i18n";
 import type { PdfSpot } from "../api/generated";
+import { openLink } from "../api/commands";
 import { PdfView } from "./PdfView";
+import type { PdfLink, PdfOutlineItem } from "./pdfjs";
 
 const renderPage = vi.fn(() => ({ done: Promise.resolve(), cancel: () => {} }));
+const pdf = vi.hoisted(() => ({
+  links: [] as PdfLink[],
+  outline: [] as PdfOutlineItem[],
+  resolve: vi.fn(() => Promise.resolve<{ page: number; top: number | null } | null>({ page: 2, top: 100 })),
+}));
 vi.mock("./pdfjs", () => ({
   loadPdf: vi.fn(() =>
     Promise.resolve({
       pageCount: 2,
-      page: () =>
+      page: (n: number) =>
         Promise.resolve({
           width: 600,
           height: 800,
           render: renderPage,
+          links: () => Promise.resolve(n === 1 ? pdf.links : []),
         }),
+      outline: () => Promise.resolve(pdf.outline),
+      resolve: pdf.resolve,
       destroy: () => {},
     }),
   ),
 }));
+vi.mock("../api/commands", () => ({ openLink: vi.fn(() => Promise.resolve()) }));
+
+beforeEach(() => {
+  pdf.links = [];
+  pdf.outline = [];
+  pdf.resolve.mockClear();
+  vi.mocked(openLink).mockClear();
+});
 
 const spot: PdfSpot = { page: 2, x: 100, y: 200, h: 90, v: 210, width: 300, height: 10 };
 
@@ -56,5 +74,64 @@ describe("PdfView", () => {
     act(() => changes.forEach((l) => l()));
     expect(renderPage.mock.calls.length).toBeGreaterThan(before);
     vi.unstubAllGlobals();
+  });
+
+  it("puts a link over its box on the page and follows it to a place in the PDF", async () => {
+    pdf.links = [{ x: 10, y: 20, width: 30, height: 12, dest: "sec:intro" }];
+    render(<PdfView bytes={new Uint8Array([1])} />);
+    const link = await screen.findByRole("link", { name: "Đi tới chỗ được liên kết" });
+    expect(link.closest("[data-page]")?.getAttribute("data-page")).toBe("1");
+    expect(link.style.left).toBe("10px");
+    expect(link.style.top).toBe("20px");
+    expect(link.style.width).toBe("30px");
+    expect(screen.queryByRole("button", { name: "Quay lại chỗ trước" })).toBeNull();
+    fireEvent.click(link);
+    expect(pdf.resolve).toHaveBeenCalledWith("sec:intro");
+    fireEvent.click(await screen.findByRole("button", { name: "Quay lại chỗ trước" }));
+    expect(screen.queryByRole("button", { name: "Quay lại chỗ trước" })).toBeNull();
+  });
+
+  it("opens a web link outside the app, not in the PDF", async () => {
+    pdf.links = [{ x: 0, y: 0, width: 50, height: 10, url: "https://arxiv.org/abs/1706.03762" }];
+    render(<PdfView bytes={new Uint8Array([1])} />);
+    fireEvent.click(await screen.findByRole("link", { name: "https://arxiv.org/abs/1706.03762" }));
+    expect(openLink).toHaveBeenCalledWith("https://arxiv.org/abs/1706.03762");
+    expect(pdf.resolve).not.toHaveBeenCalled();
+  });
+
+  it("does not follow a link at the end of a drag", async () => {
+    pdf.links = [{ x: 0, y: 0, width: 50, height: 10, dest: [0] }];
+    render(<PdfView bytes={new Uint8Array([1])} />);
+    const link = await screen.findByRole("link", { name: "Đi tới chỗ được liên kết" });
+    fireEvent.mouseDown(link, { button: 0, clientX: 10, clientY: 10 });
+    fireEvent.mouseMove(window, { buttons: 1, clientX: 10, clientY: 60 });
+    fireEvent.mouseUp(window);
+    fireEvent.click(link);
+    expect(pdf.resolve).not.toHaveBeenCalled();
+  });
+
+  it("lists the outline, nested, and goes to the entry picked", async () => {
+    pdf.outline = [
+      { title: "1 Introduction", dest: "s1", items: [{ title: "1.1 Background", dest: "s11", items: [] }] },
+      { title: "2 Method", dest: "s2", items: [] },
+    ];
+    render(<PdfView bytes={new Uint8Array([1])} />);
+    const toggle = await screen.findByRole("button", { name: "Mục lục" });
+    expect(screen.queryByRole("navigation", { name: "Mục lục" })).toBeNull();
+    fireEvent.click(toggle);
+    const nav = screen.getByRole("navigation", { name: "Mục lục" });
+    const background = screen.getByRole("button", { name: "1.1 Background" });
+    expect(background.closest("ul")?.parentElement?.closest("li")?.textContent).toContain("1 Introduction");
+    expect(nav).toBeTruthy();
+    fireEvent.click(background);
+    expect(pdf.resolve).toHaveBeenCalledWith("s11");
+    expect(screen.queryByRole("navigation", { name: "Mục lục" })).toBeNull();
+  });
+
+  it("has no outline button for a PDF without one", async () => {
+    render(<PdfView bytes={new Uint8Array([1])} />);
+    await screen.findByRole("img", { name: "Trang 2" });
+    await act(async () => {});
+    expect(screen.queryByRole("button", { name: "Mục lục" })).toBeNull();
   });
 });

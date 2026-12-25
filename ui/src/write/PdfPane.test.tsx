@@ -12,7 +12,9 @@ vi.mock("./pdfjs", () => ({
   loadPdf: vi.fn(() =>
     Promise.resolve({
       pageCount: 2,
-      page: () => Promise.resolve({ width: 100, height: 140, render: render1 }),
+      page: () => Promise.resolve({ width: 100, height: 140, render: render1, links: () => Promise.resolve([]) }),
+      outline: () => Promise.resolve([]),
+      resolve: () => Promise.resolve(null),
       destroy: vi.fn(),
     }),
   ),
