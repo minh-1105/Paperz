@@ -36,10 +36,10 @@ describe("Rail", () => {
     expect(onPanel).toHaveBeenCalledWith("contents");
   });
 
-  it("names Ctrl+P on the Library button, keeping its name", () => {
+  it("keeps the Library button's name, without claiming quick open's key as its own", () => {
     render(<Rail mode="read" panel="contents" panelOpen onPanel={vi.fn()} {...settings} />);
     const library = screen.getByRole("button", { name: "Thư viện" });
-    expect(library.getAttribute("aria-keyshortcuts")).toBe("Control+P");
+    expect(library.getAttribute("aria-keyshortcuts")).toBeNull();
   });
 
   it("shows Project files in write mode", () => {

@@ -116,6 +116,38 @@ describe("QuickOpen", () => {
     expect(optionNames()[0]).toContain("notes.tex");
   });
 
+  it("selects the first row again when other projects' files arrive", async () => {
+    let answer: (tree: FileEntry[]) => void = () => {};
+    const loadTree = vi.fn(
+      () =>
+        new Promise<FileEntry[]>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const { box } = setup(
+      [
+        { kind: "file", id: "notes.tex", projectId: "other" },
+        { kind: "paper", id: "p2" },
+      ],
+      loadTree,
+    );
+    fireEvent.keyDown(box, { key: "ArrowDown" });
+    await act(async () => answer([file("notes.tex")]));
+    const options = screen.getAllByRole("option");
+    expect(options[0]?.textContent).toContain("notes.tex");
+    expect(options[0]?.getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("one Esc closes quick open and not a menu still listening", () => {
+    const menu = vi.fn();
+    document.addEventListener("keydown", menu, true);
+    const { onClose, box } = setup();
+    fireEvent.keyDown(box, { key: "Escape" });
+    document.removeEventListener("keydown", menu, true);
+    expect(onClose).toHaveBeenCalled();
+    expect(menu).not.toHaveBeenCalled();
+  });
+
   it("keeps the rest of the list when a project cannot be read", async () => {
     const loadTree = vi.fn(() => Promise.reject(new Error("gone")));
     setup(

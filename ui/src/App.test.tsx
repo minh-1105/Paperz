@@ -9,6 +9,7 @@ import {
   newProject,
   readProjectFile,
   readProjectBytes,
+  projectTree,
   writeProjectFile,
   compileProject,
   newProjectFromPaper,
@@ -597,6 +598,124 @@ describe("App", () => {
     const list = await screen.findByRole("listbox", { name: "Mở nhanh" });
     const first = (await within(list).findAllByRole("option"))[0];
     expect(first?.textContent).toContain("main.tex");
+  });
+
+  it("Ctrl+P works on any keyboard layout, by the key's place", () => {
+    render(<App />);
+    fireEvent.keyDown(window, { key: "з", code: "KeyP", ctrlKey: true });
+    expect(screen.getByRole("combobox", { name: "Mở nhanh" })).toBeTruthy();
+  });
+
+  it("opening a file in a folder from quick open shows that folder open in Files", async () => {
+    projects = [thesis];
+    tree = [
+      { path: "main.tex", kind: "file", size: 5 },
+      { path: "sec", kind: "dir", size: 0 },
+      { path: "sec/intro.tex", kind: "file", size: 5 },
+    ];
+    localStorage.setItem("paperz.shell", JSON.stringify({ mode: "write", panel: "files", panelOpen: true }));
+    localStorage.setItem(
+      "paperz.project",
+      JSON.stringify({ projectId: "luan-van", file: "main.tex", open: [] }),
+    );
+    render(<App />);
+    await screen.findByRole("button", { name: "main.tex" });
+    fireEvent.keyDown(window, { key: "p", ctrlKey: true });
+    const box = screen.getByRole("combobox", { name: "Mở nhanh" });
+    fireEvent.change(box, { target: { value: "intro" } });
+    await screen.findByRole("option", { name: /intro\.tex/ });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(readProjectFile).toHaveBeenCalledWith("luan-van", "sec/intro.tex"));
+    expect(JSON.parse(localStorage.getItem("paperz.project") ?? "{}").open).toContain("sec");
+  });
+
+  it("forgets recent files of a project that is gone", async () => {
+    projects = [thesis];
+    localStorage.setItem(
+      "paperz.recent",
+      JSON.stringify([{ kind: "file", id: "x.tex", projectId: "gone" }]),
+    );
+    await openPaper();
+    await waitFor(() =>
+      expect(JSON.parse(localStorage.getItem("paperz.recent") ?? "[]")).toEqual([
+        { kind: "paper", id: "d1" },
+      ]),
+    );
+  });
+
+  it("an answer for a project opened earlier does not pull you back from where you went since", async () => {
+    const other: ProjectMeta = { ...thesis, id: "other", name: "Other" };
+    projects = [thesis, other];
+    localStorage.setItem(
+      "paperz.recent",
+      JSON.stringify([{ kind: "file", id: "notes.tex", projectId: "other" }]),
+    );
+    const answers: ((t: FileEntry[]) => void)[] = [];
+    vi.mocked(projectTree).mockImplementation((id) =>
+      id === "other"
+        ? new Promise<FileEntry[]>((resolve) => void answers.push(resolve))
+        : Promise.resolve(tree),
+    );
+    onTestFinished(() => void vi.mocked(projectTree).mockImplementation(() => Promise.resolve(tree)));
+    render(<App />);
+    await screen.findByRole("button", { name: "Thư viện" });
+    const box = () => screen.getByRole("combobox", { name: "Mở nhanh" });
+    fireEvent.keyDown(window, { key: "p", ctrlKey: true });
+    fireEvent.change(box(), { target: { value: "other" } });
+    await screen.findByRole("option", { name: /Other/ });
+    fireEvent.keyDown(box(), { key: "Enter" });
+    fireEvent.keyDown(window, { key: "p", ctrlKey: true });
+    fireEvent.change(box(), { target: { value: "attention" } });
+    await screen.findByRole("option", { name: /Attention Is All You Need/ });
+    fireEvent.keyDown(box(), { key: "Enter" });
+    expect(await screen.findByText("Recurrent models.")).toBeTruthy();
+    await act(async () => answers.forEach((answer) => answer([{ path: "notes.tex", kind: "file", size: 1 }])));
+    expect(savedShell().mode).toBe("read");
+    expect(readProjectFile).not.toHaveBeenCalledWith("other", "notes.tex");
+  });
+
+  it("a picture of another project is not shown when saving the open file fails", async () => {
+    const other: ProjectMeta = { ...thesis, id: "other", name: "Other" };
+    projects = [thesis, other];
+    tree = [{ path: "main.tex", kind: "file", size: 5 }];
+    vi.mocked(readProjectFile).mockResolvedValue("\\section{A}");
+    vi.mocked(writeProjectFile).mockRejectedValue(new Error("disk full"));
+    vi.mocked(readProjectBytes).mockReset().mockResolvedValue(new Uint8Array());
+    vi.mocked(projectTree).mockImplementation((id) =>
+      Promise.resolve(id === "other" ? [{ path: "fig.png", kind: "file", size: 1 }] : tree),
+    );
+    onTestFinished(() => void vi.mocked(projectTree).mockImplementation(() => Promise.resolve(tree)));
+    localStorage.setItem(
+      "paperz.recent",
+      JSON.stringify([{ kind: "file", id: "fig.png", projectId: "other" }]),
+    );
+    localStorage.setItem("paperz.shell", JSON.stringify({ mode: "write", panel: "files", panelOpen: true }));
+    localStorage.setItem(
+      "paperz.project",
+      JSON.stringify({ projectId: "luan-van", file: "main.tex", open: [] }),
+    );
+    render(<App />);
+    const content = await vi.waitFor(() => {
+      const el = document.querySelector(".cm-content");
+      if (!el) throw new Error("no editor");
+      return el as HTMLElement;
+    });
+    await waitFor(() => expect(content.textContent).toContain("section"));
+    const view = EditorView.findFromDOM(content);
+    act(() => view?.dispatch({ changes: { from: view.state.doc.length, insert: " B" } }));
+    fireEvent.keyDown(window, { key: "p", ctrlKey: true });
+    const box = screen.getByRole("combobox", { name: "Mở nhanh" });
+    fireEvent.change(box, { target: { value: "fig" } });
+    await screen.findByRole("option", { name: /fig\.png/ });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(writeProjectFile).toHaveBeenCalled());
+    await act(async () => {});
+    expect(readProjectBytes).not.toHaveBeenCalled();
+    expect(JSON.parse(localStorage.getItem("paperz.recent") ?? "[]")[0]).not.toEqual({
+      kind: "file",
+      id: "fig.png",
+      projectId: "other",
+    });
   });
 
   it("Escape in quick open leaves Settings open", () => {

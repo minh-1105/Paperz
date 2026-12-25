@@ -4,7 +4,6 @@ import type { FileEntry } from "../api/generated";
 import { Icon, type IconName } from "./icons";
 import { buildItems, rankItems, type QuickItem, type QuickSources } from "./quickList";
 import type { RecentEntry } from "./recent";
-import { useDismiss } from "./useDismiss";
 
 interface Props {
   sources: Omit<QuickSources, "otherTrees">;
@@ -46,7 +45,24 @@ export function QuickOpen({ sources, current, loadTree, onOpen, onClose }: Props
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
   const [otherTrees, setOtherTrees] = useState<Record<string, FileEntry[]>>({});
-  useDismiss(box, onClose);
+  // Esc closes this box only: caught on the window before the document's listeners (menus,
+  // the App's own Escape) can hear it. A press outside closes it too.
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      onClose();
+    };
+    const press = (e: PointerEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) onClose();
+    };
+    window.addEventListener("keydown", key, true);
+    document.addEventListener("pointerdown", press);
+    return () => {
+      window.removeEventListener("keydown", key, true);
+      document.removeEventListener("pointerdown", press);
+    };
+  }, [onClose]);
 
   // Focus goes back where it was when quick open closes. Taken at the first render: by the
   // time effects run, the box's input has it.
@@ -70,7 +86,10 @@ export function QuickOpen({ sources, current, loadTree, onOpen, onClose }: Props
     for (const id of others) {
       loadTree(id).then(
         (tree) => {
-          if (live) setOtherTrees((trees) => ({ ...trees, [id]: tree }));
+          if (!live) return;
+          setOtherTrees((trees) => ({ ...trees, [id]: tree }));
+          // The list changed under the pick: start from its first row again.
+          setSelected(0);
         },
         () => {
           // A project that cannot be read only leaves its files out.

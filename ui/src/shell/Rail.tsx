@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Tooltip } from "../components/ui/tooltip-clean";
 import { Icon, type IconName } from "./icons";
+import { quickOpenKey } from "./keys";
 import type { Mode, PanelId } from "./layout";
 
 /** Clicking the icon of the open panel closes it; any other icon opens its panel. */
@@ -13,7 +14,7 @@ export function railClick(
 }
 
 /** The Library button's tooltip also names quick open (Ctrl+P), which finds the same things. */
-const QUICK = { tip: "shell.libraryQuick", keys: "Control+P" };
+const QUICK = { tip: "shell.libraryQuick" };
 
 const ENTRIES: Record<
   Mode,
@@ -65,14 +66,13 @@ export function Rail({
         return (
           <Tooltip
             key={entry.id}
-            content={entry.shortcut ? t(entry.shortcut.tip) : label}
+            content={entry.shortcut ? t(entry.shortcut.tip, { key: quickOpenKey() }) : label}
             side="right"
           >
             <button
               type="button"
               aria-pressed={panelOpen && panel === entry.id}
               aria-label={label}
-              aria-keyshortcuts={entry.shortcut?.keys}
               onClick={() => onPanel(entry.id)}
             >
               <Icon name={entry.icon} size={18} />

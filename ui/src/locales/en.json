@@ -152,7 +152,7 @@
     "swap": "Swap original / translation",
     "tools": "Tools",
     "library": "Library",
-    "libraryQuick": "Library (Ctrl+P: quick open)",
+    "libraryQuick": "Library ({{key}}: quick open)",
     "contents": "Contents",
     "files": "Project files",
     "resizePanel": "Resize side panel",

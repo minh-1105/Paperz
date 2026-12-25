@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 // Read as text: vite.config.ts lets tests load styles.css.
 import css from "../styles.css?raw";
+import main from "../main.tsx?raw";
 
 /** The declarations of the first rule whose selector is exactly `selector`. */
 function rule(selector: string): string {
@@ -8,6 +9,12 @@ function rule(selector: string): string {
   if (at === -1) return "";
   return css.slice(at, css.indexOf("}", at));
 }
+
+describe("bundled weights", () => {
+  it("bundles Be Vietnam Pro 500, the weight affectUI items ask for", () => {
+    expect(main).toContain('"@fontsource/be-vietnam-pro/500.css"');
+  });
+});
 
 describe("quick open and editor styles", () => {
   it("marks the selected quick open row by shape, not only by colour", () => {
