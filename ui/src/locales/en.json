@@ -331,6 +331,17 @@
     "proposeFailed": "Could not propose terms: {{message}}",
     "agentNote": "The agent only proposes. A term enters the glossary once you approve it."
   },
+  "quickOpen": {
+    "label": "Quick open",
+    "placeholder": "Find a paper, project, file or section",
+    "none": "Nothing found",
+    "kind": {
+      "paper": "Paper",
+      "project": "Project",
+      "file": "File",
+      "section": "Section"
+    }
+  },
   "search": {
     "placeholder": "Search the library…",
     "label": "Search the library",

@@ -1841,6 +1841,96 @@ select.input {
   text-decoration: underline;
 }
 
+/* Quick open (Ctrl+P): a box over the panes; nothing under it moves. */
+.quick-open {
+  position: fixed;
+  top: 12vh;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  width: min(560px, calc(100vw - 32px));
+  background: var(--paper);
+  border: var(--edge);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-menu);
+  padding: 6px;
+  animation: menu-in 0.14s var(--ease);
+}
+
+.quick-input {
+  width: 100%;
+  height: 34px;
+  border: var(--field);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  padding: 0 10px;
+  font: inherit;
+  font-size: 14px;
+}
+
+.quick-input::placeholder {
+  color: var(--placeholder);
+}
+
+.quick-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.quick-list:empty {
+  display: none;
+}
+
+.quick-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 8px;
+  border-radius: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.quick-row.on {
+  background: var(--wash-strong);
+}
+
+.quick-row .icon {
+  flex: none;
+  color: var(--muted);
+}
+
+.quick-name {
+  flex: none;
+  max-width: 70%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.quick-name mark {
+  background: none;
+  color: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.quick-detail {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.quick-none {
+  margin: 8px;
+}
+
 /* TeX in Settings: programs found get a check, missing ones a dash (shape, not colour). */
 .tex-install {
   margin: 0;

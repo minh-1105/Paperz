@@ -331,6 +331,17 @@
     "proposeFailed": "Không đề xuất được: {{message}}",
     "agentNote": "Tác tử chỉ đề xuất. Thuật ngữ chỉ vào bảng khi bạn duyệt."
   },
+  "quickOpen": {
+    "label": "Mở nhanh",
+    "placeholder": "Tìm bài báo, dự án, tệp hoặc mục",
+    "none": "Không tìm thấy",
+    "kind": {
+      "paper": "Bài báo",
+      "project": "Dự án",
+      "file": "Tệp",
+      "section": "Mục"
+    }
+  },
   "search": {
     "placeholder": "Tìm trong thư viện…",
     "label": "Tìm trong thư viện",
