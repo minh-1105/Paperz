@@ -91,7 +91,7 @@ The script is [`install.ps1`](install.ps1) in this repository; read it before ru
 - If a translation breaks the compile, PaperZ finds the blocks at fault (up to five) and leaves them in English, so the rest of the paper still compiles.
 - Before a paper's own LaTeX source is compiled, PaperZ checks that it runs no Lua code and reads no files outside the project. Shell escape is always off, and each compile stops at the time limit set in Settings (60 seconds by default).
 
-## Screenshots
+## What it looks like
 
 The bilingual reader, block by block, with the contents of the paper on the left:
 
@@ -105,7 +105,7 @@ Making the translated PDF, with the missing blocks translated first:
 
 ![The New LaTeX project form, with the option to translate the 2 missing blocks first, then make the PDF](docs/screenshots/translate-first.png)
 
-<sub>Paper in the screenshots: [*Representations as Language: An Information-Theoretic Framework for Interpretability*](https://arxiv.org/abs/2406.02449) by Henry Conklin and Kenny Smith, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); the Vietnamese translation was made with PaperZ.</sub>
+<sub>Paper shown: [*Representations as Language: An Information-Theoretic Framework for Interpretability*](https://arxiv.org/abs/2406.02449) by Henry Conklin and Kenny Smith, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); the Vietnamese translation was made with PaperZ.</sub>
 
 ## Using the glossary and the notes
 
