@@ -82,6 +82,8 @@ The script is [`install.ps1`](install.ps1) in this repository; read it before ru
 - The translated PDF and the original side by side while you read, scrolling together page by page. Each side zooms on its own: its − and + buttons, or Ctrl and the mouse wheel over it; drag with the left button to move the pages.
 - Save a paper as an XLIFF 2.1 file to translate or review it in another translation tool, then read the file back. Formulas and citations travel as tags that cannot be deleted; for a PDF paper the file also carries where each block sits on its page.
 - A built-in LaTeX workspace: file tree, editor and PDF preview.
+- Open a `.tex` file on your computer and edit it where it is, or write a new one wherever you save it. Builds and the preview stay in PaperZ's data, so the folder gets no build files, and removing the project from the list leaves your files alone.
+- Ctrl+P opens any paper, project, file or section by typing part of its name.
 
 **Compile**
 - Pick pdfLaTeX, XeLaTeX or LuaLaTeX for each project, then press **Compile** or Ctrl+Enter. The open file is saved first. Auto compile, which runs 1.5 seconds after you stop typing, is off until you turn it on.
