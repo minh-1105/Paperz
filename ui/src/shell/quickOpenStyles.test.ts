@@ -1,0 +1,20 @@
+import { describe, expect, it } from "vitest";
+// Read as text: vite.config.ts lets tests load styles.css.
+import css from "../styles.css?raw";
+
+/** The declarations of the first rule whose selector is exactly `selector`. */
+function rule(selector: string): string {
+  const at = css.indexOf(`\n${selector} {`);
+  if (at === -1) return "";
+  return css.slice(at, css.indexOf("}", at));
+}
+
+describe("quick open and editor styles", () => {
+  it("marks the selected quick open row by shape, not only by colour", () => {
+    expect(rule(".quick-row.on")).toMatch(/outline:|box-shadow:|border/);
+  });
+
+  it("keeps LaTeX source in plain glyphs, without the mono font's ligatures", () => {
+    expect(rule(".latex-editor .cm-scroller")).toContain("font-variant-ligatures: none");
+  });
+});

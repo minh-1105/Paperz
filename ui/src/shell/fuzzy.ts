@@ -30,7 +30,8 @@ const range = (from: number, length: number) => Array.from({ length }, (_, i) =>
 /** How well `query` matches `text`: as typed at the start of a word (best), as typed
  *  anywhere, or its letters in order (spaces dropped); `null` when none. */
 export function fuzzyMatch(query: string, text: string): Match | null {
-  const q = fold(query.trim());
+  // Some Vietnamese keyboards type letter and marks apart (NFD); names are composed (NFC).
+  const q = fold(query.normalize("NFC").trim());
   if (q === "") return { score: 0, marks: [] };
   const t = fold(text);
 

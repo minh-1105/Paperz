@@ -129,6 +129,43 @@ describe("QuickOpen", () => {
     expect(optionNames()[0]).toContain("Phương pháp mới");
   });
 
+  it("gives focus back to where it was when it closes", () => {
+    render(<button type="button">editor</button>);
+    const editor = screen.getByRole("button", { name: "editor" });
+    editor.focus();
+    const view = render(
+      <QuickOpen
+        sources={sources()}
+        current={null}
+        loadTree={() => Promise.resolve([])}
+        onOpen={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(document.activeElement).toBe(screen.getByRole("combobox"));
+    view.unmount();
+    expect(document.activeElement).toBe(editor);
+  });
+
+  it("scrolls the selected row into view", () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const { box } = setup();
+    fireEvent.change(box, { target: { value: "e" } });
+    scroll.mockClear();
+    fireEvent.keyDown(box, { key: "ArrowUp" });
+    const options = screen.getAllByRole("option");
+    expect(scroll).toHaveBeenCalledWith({ block: "nearest" });
+    expect(scroll.mock.contexts.at(-1)).toBe(options[options.length - 1]);
+  });
+
+  it("does not open a row on the Enter that ends a word being composed", () => {
+    const { onOpen, box } = setup();
+    fireEvent.change(box, { target: { value: "phuong" } });
+    fireEvent.keyDown(box, { key: "Enter", isComposing: true });
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
   it("says when nothing matches", () => {
     const { box } = setup();
     fireEvent.change(box, { target: { value: "zzzz" } });

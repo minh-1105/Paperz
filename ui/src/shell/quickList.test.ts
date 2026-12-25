@@ -93,6 +93,15 @@ describe("buildItems", () => {
   });
 });
 
+describe("buildItems with decomposed text", () => {
+  it("composes names, so marks fall on the letters shown", () => {
+    const nfd = "Phương pháp".normalize("NFD");
+    const items = buildItems(sources({ papers: [paper("p9", nfd)], projects: [], openPaper: null }));
+    expect(items[0]?.name).toBe("Phương pháp");
+    expect(rankItems(items, "phap", [], null)[0]?.marks).toEqual([7, 8, 9, 10]);
+  });
+});
+
 describe("rankItems", () => {
   it("with no query lists recent first without the open item, then files, then sections", () => {
     const recent: RecentEntry[] = [

@@ -1897,6 +1897,8 @@ select.input {
 
 .quick-row.on {
   background: var(--wash-strong);
+  outline: 1px solid var(--ink);
+  outline-offset: -1px;
 }
 
 .quick-row .icon {
@@ -2091,6 +2093,8 @@ select.input {
 .latex-editor .cm-scroller {
   font-family: var(--mono);
   line-height: 1.55;
+  /* LaTeX source in plain glyphs: JetBrains Mono would draw -- or <= as one sign. */
+  font-variant-ligatures: none;
 }
 
 .latex-editor .cm-gutters {

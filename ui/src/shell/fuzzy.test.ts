@@ -45,6 +45,11 @@ describe("fuzzyMatch", () => {
     expect(loose?.marks).not.toContain(9);
   });
 
+  it("matches a query typed with combining marks (NFD) against composed text", () => {
+    const m = fuzzyMatch("pháp".normalize("NFD"), "Phương pháp mới");
+    expect(m?.marks).toEqual([7, 8, 9, 10]);
+  });
+
   it("matches everything with an empty query", () => {
     expect(fuzzyMatch("  ", "Anything")).toEqual({ score: 0, marks: [] });
   });

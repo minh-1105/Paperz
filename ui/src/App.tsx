@@ -809,9 +809,11 @@ export function App() {
         ? { kind: "paper", id: docId }
         : null
       : projectId
-        ? project.file
-          ? { kind: "file", id: project.file, projectId }
-          : { kind: "project", id: projectId }
+        ? viewingPath
+          ? { kind: "file", id: viewingPath, projectId }
+          : project.file
+            ? { kind: "file", id: project.file, projectId }
+            : { kind: "project", id: projectId }
         : null;
   /** Opens a search hit: its paper and section in read mode, its block outlined. */
   const openHit = (hit: SearchHit) => {

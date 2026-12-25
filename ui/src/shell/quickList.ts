@@ -44,7 +44,16 @@ function fileItem(projectId: string, path: string): QuickItem {
   };
 }
 
+/** Names and details are composed (NFC), so match indices are those of the text shown. */
 export function buildItems(s: QuickSources): QuickItem[] {
+  return collect(s).map((item) => ({
+    ...item,
+    name: item.name.normalize("NFC"),
+    detail: item.detail.normalize("NFC"),
+  }));
+}
+
+function collect(s: QuickSources): QuickItem[] {
   const titles = new Map(s.papers.map((p) => [p.doc_id, p.title]));
   const items: QuickItem[] = s.papers.map((p) => ({
     kind: "paper",

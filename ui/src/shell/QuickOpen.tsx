@@ -48,13 +48,15 @@ export function QuickOpen({ sources, current, loadTree, onOpen, onClose }: Props
   const [otherTrees, setOtherTrees] = useState<Record<string, FileEntry[]>>({});
   useDismiss(box, onClose);
 
-  // Focus goes back where it was when quick open closes.
-  useEffect(() => {
-    const before = document.activeElement;
-    return () => {
+  // Focus goes back where it was when quick open closes. Taken at the first render: by the
+  // time effects run, the box's input has it.
+  const [before] = useState(() => document.activeElement);
+  useEffect(
+    () => () => {
       if (before instanceof HTMLElement && before.isConnected) before.focus();
-    };
-  }, []);
+    },
+    [before],
+  );
 
   // Other projects' trees, once, to know which of their recent files still exist.
   const { recent, openProject } = sources;
@@ -87,6 +89,11 @@ export function QuickOpen({ sources, current, loadTree, onOpen, onClose }: Props
     [sources, otherTrees, query, current],
   );
   const shown = rows.length === 0 ? -1 : Math.min(selected, rows.length - 1);
+  const optionId = (i: number) => `${listId}-${i}`;
+  useEffect(() => {
+    if (shown < 0) return;
+    document.getElementById(`${listId}-${shown}`)?.scrollIntoView?.({ block: "nearest" });
+  }, [shown, listId]);
 
   const open = (item: QuickItem) => {
     onOpen(item);
@@ -94,7 +101,8 @@ export function QuickOpen({ sources, current, loadTree, onOpen, onClose }: Props
   };
 
   const key = (e: React.KeyboardEvent) => {
-    if (rows.length === 0) return;
+    // The Enter that ends a word in a composing keyboard (Telex) is not a pick.
+    if (rows.length === 0 || e.nativeEvent.isComposing) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       const step = e.key === "ArrowDown" ? 1 : -1;
@@ -106,7 +114,6 @@ export function QuickOpen({ sources, current, loadTree, onOpen, onClose }: Props
     }
   };
 
-  const optionId = (i: number) => `${listId}-${i}`;
   return (
     <div className="quick-open" ref={box} role="dialog" aria-label={t("quickOpen.label")}>
       <input

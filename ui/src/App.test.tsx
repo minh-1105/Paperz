@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import "./i18n";
 import {
   approveTerm,
@@ -8,6 +8,7 @@ import {
   searchLibrary,
   newProject,
   readProjectFile,
+  readProjectBytes,
   writeProjectFile,
   compileProject,
   newProjectFromPaper,
@@ -564,6 +565,38 @@ describe("App", () => {
     expect(first?.textContent).toContain("Attention Is All You Need");
     fireEvent.keyDown(box(), { key: "Enter" });
     await waitFor(() => expect(savedShell().mode).toBe("read"));
+  });
+
+  it("while an image is previewed, Ctrl+P then Enter goes back to the file being written", async () => {
+    projects = [thesis];
+    tree = [
+      { path: "main.tex", kind: "file", size: 5 },
+      { path: "fig.png", kind: "file", size: 5 },
+    ];
+    vi.mocked(readProjectBytes).mockResolvedValue(new Uint8Array());
+    const urls = { create: URL.createObjectURL, revoke: URL.revokeObjectURL };
+    URL.createObjectURL = () => "blob:fig";
+    URL.revokeObjectURL = () => {};
+    onTestFinished(() => {
+      URL.createObjectURL = urls.create;
+      URL.revokeObjectURL = urls.revoke;
+    });
+    render(<App />);
+    fireEvent.click(screen.getByRole("radio", { name: "Viết LaTeX" }));
+    const box = () => screen.getByRole("combobox", { name: "Mở nhanh" });
+    const pick = async (query: string, name: RegExp) => {
+      fireEvent.keyDown(window, { key: "p", ctrlKey: true });
+      fireEvent.change(box(), { target: { value: query } });
+      await screen.findByRole("option", { name });
+      fireEvent.keyDown(box(), { key: "Enter" });
+    };
+    await pick("luan", /Luận văn/);
+    await waitFor(() => expect(readProjectFile).toHaveBeenCalledWith("luan-van", "main.tex"));
+    await pick("fig", /fig\.png/);
+    fireEvent.keyDown(window, { key: "p", ctrlKey: true });
+    const list = await screen.findByRole("listbox", { name: "Mở nhanh" });
+    const first = (await within(list).findAllByRole("option"))[0];
+    expect(first?.textContent).toContain("main.tex");
   });
 
   it("Escape in quick open leaves Settings open", () => {
