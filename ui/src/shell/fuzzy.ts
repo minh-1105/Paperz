@@ -12,7 +12,7 @@ function foldChar(c: string): string {
 /** `text` lower-cased, without marks, `đ` → `d`; as long as `text`, index for index. */
 export function fold(text: string): string {
   let out = "";
-  for (let i = 0; i < text.length; i++) out += foldChar(text[i]);
+  for (let i = 0; i < text.length; i++) out += foldChar(text.charAt(i));
   return out;
 }
 
@@ -36,7 +36,7 @@ export function fuzzyMatch(query: string, text: string): Match | null {
 
   let inside = -1;
   for (let at = t.indexOf(q); at !== -1; at = t.indexOf(q, at + 1)) {
-    if (at === 0 || !isWordChar(t[at - 1])) {
+    if (at === 0 || !isWordChar(t.charAt(at - 1))) {
       return { score: 3 * TIER - Math.min(TIER - 1, at), marks: range(at, q.length) };
     }
     if (inside === -1) inside = at;
@@ -54,6 +54,8 @@ export function fuzzyMatch(query: string, text: string): Match | null {
     marks.push(at);
     from = at + 1;
   }
-  const spread = marks[marks.length - 1] - marks[0] + 1 - marks.length;
-  return { score: TIER - Math.min(TIER - 1, marks[0] + spread), marks };
+  // `letters` is not empty, so neither is `marks`.
+  const first = marks[0] ?? 0;
+  const spread = (marks[marks.length - 1] ?? first) - first + 1 - marks.length;
+  return { score: TIER - Math.min(TIER - 1, first + spread), marks };
 }
