@@ -79,6 +79,9 @@ interface Props {
   gotoLine?: { line: number; seq: number };
   /** The file's name, for screen readers. */
   label: string;
+  /** No change gets in (the original's file of a pair); it can still be read and searched.
+   *  Read when the editor opens, as `value` is. */
+  readOnly?: boolean;
 }
 
 /** The LaTeX source editor (CodeMirror 6): line numbers that follow wrapped lines, undo,
@@ -93,6 +96,7 @@ export function LatexEditor({
   marks = NO_MARKS,
   gotoLine,
   label,
+  readOnly = false,
 }: Props) {
   const { t } = useTranslation();
   const host = useRef<HTMLDivElement>(null);
@@ -154,6 +158,9 @@ export function LatexEditor({
             }
           }),
           EditorView.contentAttributes.of({ "aria-label": t("write.editorOf", { name: label }) }),
+          EditorState.readOnly.of(readOnly),
+          // Also what the readOnly facet lets through: commands, a paste, a drop.
+          EditorState.changeFilter.of(() => !readOnly),
         ],
       }),
     });

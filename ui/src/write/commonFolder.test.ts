@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commonFolder, parentFolder, relativeIn } from "./commonFolder";
+import { commonFolder, parentFolder, relativeIn, samePath } from "./commonFolder";
 
 describe("parentFolder", () => {
   it("drops the file name, on either kind of separator", () => {
@@ -45,5 +45,14 @@ describe("relativeIn", () => {
     expect(relativeIn("D:\\work", "d:\\Work\\en\\a.tex")).toBe("en/a.tex");
     expect(relativeIn("D:\\", "D:\\en/a.tex")).toBe("en/a.tex");
     expect(relativeIn("D:\\work", "D:\\work")).toBe("");
+  });
+});
+
+describe("samePath", () => {
+  it("compares Windows paths without case or separator kind, others as written", () => {
+    expect(samePath("D:\\work\\VI/main.tex", "d:/WORK/vi/MAIN.tex")).toBe(true);
+    expect(samePath("D:\\work\\VI/main.tex", "D:\\work\\EN\\main.tex")).toBe(false);
+    expect(samePath("/home/a/Main.tex", "/home/a/main.tex")).toBe(false);
+    expect(samePath("/home/a//main.tex", "/home/a/main.tex")).toBe(true);
   });
 });

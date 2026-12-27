@@ -47,6 +47,20 @@ describe("ProjectFiles", () => {
     expect(screen.getByRole("button", { name: "main.tex" }).getAttribute("aria-pressed")).toBe("true");
   });
 
+  it("marks the original's entries read-only and offers no rename or delete for them", () => {
+    const value: FileEntry[] = [
+      { path: "x_en.tex", kind: "file", size: 5, read_only: true },
+      { path: "x_vi.tex", kind: "file", size: 5, read_only: false },
+    ];
+    render(<ProjectFiles {...props({ tree: { status: "done", value }, file: "x_vi.tex" })} />);
+    expect(within(row("x_en.tex")).getByRole("img", { name: "chỉ đọc" })).toBeTruthy();
+    expect(within(row("x_vi.tex")).queryByRole("img", { name: "chỉ đọc" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Đổi tên x_en.tex" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Xoá x_en.tex" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Đổi tên x_vi.tex" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Xoá x_vi.tex" })).toBeTruthy();
+  });
+
   it("marks the open file when it has unsaved edits", () => {
     render(<ProjectFiles {...props({ dirty: true })} />);
     expect(within(row("main.tex")).getByRole("img", { name: "chưa lưu" })).toBeTruthy();

@@ -504,9 +504,9 @@ export async function projectOriginal(projectId: string): Promise<Uint8Array> {
 }
 
 /** Builds the original on disk of a pair again, changed or not, and returns that build.
- *  Rejects with a code (`original_missing`, `no_tex`, `does_not_compile`, `timed_out`,
- *  `tool_missing:<program>`, `refused:<file>:<line>`, or `cancelled` when a newer request for
- *  the original started). */
+ *  Rejects with a code (`original_missing`, `original_too_large`, `no_tex`, `does_not_compile`,
+ *  `timed_out`, `tool_missing:<program>`, `refused:<file>:<line>`, or `cancelled` when a newer
+ *  request for the original started). */
 export async function rebuildProjectOriginal(projectId: string): Promise<Uint8Array> {
   return new Uint8Array(await invoke<ArrayBuffer>("rebuild_project_original", { projectId }));
 }

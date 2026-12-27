@@ -20,6 +20,7 @@ const LEVELS: Record<string, OutlineItem["level"]> = {
 };
 const HEADING = /\\(part|chapter|section|subsection|subsubsection|paragraph)\*?\s*(?:\[[^\]]*\])?\s*\{/g;
 const LABEL = /\\label\s*\{([^{}]*)\}/;
+const LABELS = new RegExp(LABEL.source, "g");
 
 /** The headings from `\part` to `\paragraph` (starred or with a short title too), in
  *  order; headings in comments are left out. The title is the text in braces, nested braces
@@ -36,7 +37,10 @@ export function outline(text: string): OutlineItem[] {
       const next = matches[i + 1];
       // A label belongs to the last heading before it, so the search stops at the next one.
       const label = labelIn(line.slice(start, next?.index)) ?? (next ? null : labelBelow(lines, index));
-      items.push({ level, title: braced(line, start).trim(), line: index + 1, label });
+      const text = braced(line, start);
+      // A label inside the title is no part of it (and is found above as the label).
+      const title = LABEL.test(text) ? text.replace(LABELS, "").replace(/\s+/g, " ") : text;
+      items.push({ level, title: title.trim(), line: index + 1, label });
     });
   });
   return items;
@@ -66,7 +70,13 @@ function labelIn(text: string): string | null {
 /** The label that starts the first line after `index` that has text. A `\label` further in
  *  belongs to what comes before it there (an equation, a figure). */
 function labelBelow(lines: string[], index: number): string | null {
-  const below = lines.slice(index + 1).find((line) => line.trim() !== "") ?? "";
+  let below = "";
+  for (let i = index + 1; i < lines.length; i++) {
+    if (lines[i]?.trim()) {
+      below = lines[i] ?? "";
+      break;
+    }
+  }
   if (!below.trimStart().startsWith("\\label")) return null;
   const [beforeHeading = ""] = below.split(new RegExp(HEADING.source), 1);
   return labelIn(beforeHeading);

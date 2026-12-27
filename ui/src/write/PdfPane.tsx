@@ -155,6 +155,10 @@ export function PdfPane(props: Props) {
     setAttempt((n) => n + 1);
   };
   const choose = (next: PdfChoice) => {
+    // A pair's original is checked again each time it comes into view: it may have changed.
+    // Not while it is being rebuilt: a new request would stop that.
+    const again = pair && wanted && view === "translated" && next !== "translated";
+    if (again && current?.state.status !== "loading") reloadOriginal();
     setView(next);
     if (next !== "translated") setWanted(true);
     savePdfChoice(project.id, next);

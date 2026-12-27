@@ -16,7 +16,7 @@ import { PdfToolbar, type PdfTools } from "./PdfToolbar";
 import { openLink } from "../api/commands";
 import { loadPdf, type PdfDest, type PdfDoc, type PdfLink, type PdfOutlineItem, type PdfPage } from "./pdfjs";
 import { anchorAt, placeOf, scrollToAnchor, scrollToPlace, type PdfAnchor, type PdfPlace } from "./pdfPlace";
-import { nthBookmark } from "./sectionLink";
+import { firstBookmark } from "./sectionLink";
 
 /** Zoom levels the − and + buttons step through. */
 export const ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
@@ -73,11 +73,13 @@ export interface PdfMemory {
   jumpSeq?: number;
 }
 
-/** A bookmark to go to: the `nth` (from 0) with this title; a new `seq` asks again. */
+/** A bookmark to go to: the `nth` (from 0) with this title, else the first of `also` that
+ *  has one; a new `seq` asks again. */
 export interface PdfJump {
   title: string;
   nth: number;
   seq: number;
+  also?: { title: string; nth: number }[];
 }
 
 /** For keeping two PDFs together. */
@@ -467,7 +469,7 @@ export function PdfPages({
   useEffect(() => {
     if (!jump || jump.seq === memoryRef.current.jumpSeq || !marks || marks.pages !== shown?.pages) return;
     memoryRef.current.jumpSeq = jump.seq;
-    const item = nthBookmark(marks.outline, jump.title, jump.nth);
+    const item = firstBookmark(marks.outline, [jump, ...(jump.also ?? [])]);
     if (item?.dest) follow(item);
     else onJumpMissed?.();
     // `follow` and `onJumpMissed` are new on every render: only a new jump or outline counts.

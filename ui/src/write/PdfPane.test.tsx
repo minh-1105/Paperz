@@ -561,6 +561,27 @@ describe("PdfPane with a folder project", () => {
     expect(screen.queryByRole("button", { name: "Biên dịch lại bản gốc" })).toBeNull();
   });
 
+  it("checks a pair's original again each time it is shown", async () => {
+    const original = vi.fn().mockResolvedValue(new Uint8Array([2]));
+    mount({ status: "idle" }, api({ original }), { project: pair });
+    fireEvent.click(choice("Bản gốc"));
+    await screen.findByRole("img", { name: "Trang 1" });
+    expect(original).toHaveBeenCalledTimes(1);
+    fireEvent.click(choice("Song song"));
+    fireEvent.click(choice("Bản dịch"));
+    expect(original).toHaveBeenCalledTimes(1);
+    fireEvent.click(choice("Song song"));
+    await vi.waitFor(() => expect(original).toHaveBeenCalledTimes(2));
+  });
+
+  it("says when the original's folder is too large to build", async () => {
+    mount({ status: "idle" }, api({ original: vi.fn().mockRejectedValue("original_too_large") }), {
+      project: pair,
+    });
+    fireEvent.click(choice("Bản gốc"));
+    expect(await screen.findByText(/quá lớn/)).toBeTruthy();
+  });
+
   it("asks for the folder again when the original is gone, then reads it again", async () => {
     const original = vi.fn().mockRejectedValueOnce("original_missing").mockResolvedValue(new Uint8Array([2]));
     const onChooseAgain = vi.fn().mockResolvedValue(true);

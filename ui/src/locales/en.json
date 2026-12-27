@@ -452,6 +452,8 @@
     "deleteDirAsk": "Delete the folder {{name}} and everything in it?",
     "cancel": "Cancel",
     "unsaved": "unsaved",
+    "readOnly": "read-only",
+    "readOnlyFile": "The original's file: read-only, it cannot be edited.",
     "outline": "File outline",
     "outlineCollapse": "Collapse the outline",
     "outlineExpand": "Expand the outline",
@@ -583,6 +585,7 @@
   "compare": {
     "sectionNotFound": "This section was not found in the original.",
     "chooseAgainFar": "This file is not on the same drive (or network share) as the translation, so they were not paired. The stored pair is unchanged.",
+    "chooseAgainSelf": "The file you chose is the translation itself, so it cannot be its original. The stored pair is unchanged.",
     "originalMissing": "The original is no longer on this computer.",
     "chooseAgain": "Choose again…",
     "rebuildOriginal": "Compile the original again",
@@ -609,6 +612,7 @@
       "no_tex": "The original is made from the paper's source, which needs TeX, and this machine has none.",
       "does_not_compile": "The paper's own source does not compile on this machine.",
       "timed_out": "Making the original took longer than allowed. You can raise the limit in Settings.",
+      "original_too_large": "The original's folder is too large to copy and build (over 2000 files or 200 MB).",
       "tool_missing": "The TeX on this machine has no {{program}}.",
       "refused": "The source runs Lua or reads files outside it ({{where}}).",
       "other": "{{message}}"

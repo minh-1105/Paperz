@@ -252,7 +252,7 @@ function SideZoom({ zoom }: { zoom: ReturnType<typeof useZoom> }) {
   return <ZoomBar zoom={zoom.zoom} scale={zoom.scale} onZoom={zoom.setZoom} />;
 }
 
-const REASONS = ["paper_missing", "no_tex", "does_not_compile", "timed_out"] as const;
+const REASONS = ["paper_missing", "no_tex", "does_not_compile", "timed_out", "original_too_large"] as const;
 
 /** The reason there is no original, from the command's code. */
 function why(code: string, t: ReturnType<typeof useTranslation>["t"]): string {

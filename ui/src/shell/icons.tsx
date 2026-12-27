@@ -48,9 +48,14 @@ export type IconName =
   | "statusOk"
   | "statusFailed"
   | "statusTimedOut"
-  | "statusInfo";
+  | "statusInfo"
+  | "lock";
 
 const PATHS: Record<IconName, React.ReactNode> = {
+  // Iconoir: lock
+  lock: (
+    <path d="M16 12h1.4a.6.6 0 0 1 .6.6v6.8a.6.6 0 0 1-.6.6H6.6a.6.6 0 0 1-.6-.6v-6.8a.6.6 0 0 1 .6-.6H8m8 0V8c0-1.33-.8-4-4-4S8 6.67 8 8v4m8 0H8" />
+  ),
   search: (
     <>
       <circle cx="11" cy="11" r="6.5" />

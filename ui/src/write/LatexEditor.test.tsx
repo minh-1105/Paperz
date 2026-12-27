@@ -33,6 +33,19 @@ describe("LatexEditor", () => {
     expect(onChange).toHaveBeenLastCalledWith("\\section{A}\ntext!");
   });
 
+  it("opens a read-only file that cannot be edited", () => {
+    const onChange = vi.fn();
+    render(<LatexEditor value="text" onChange={onChange} onSave={vi.fn()} label="x_en.tex" readOnly />);
+    const content = document.querySelector(".cm-content") as HTMLElement;
+    const view = EditorView.findFromDOM(content);
+    expect(view?.state.readOnly).toBe(true);
+    expect(content.getAttribute("aria-readonly")).toBe("true");
+    // No change gets in, whatever makes it; the text can still be read, searched and copied.
+    view?.dispatch({ changes: { from: 0, insert: "x" }, userEvent: "input.type" });
+    expect(view?.state.doc.toString()).toBe("text");
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it("saves on Ctrl+S", () => {
     const { onSave, content } = mount();
     fireEvent.keyDown(content, { key: "s", code: "KeyS", ctrlKey: true });

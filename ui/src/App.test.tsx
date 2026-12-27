@@ -704,6 +704,54 @@ describe("App", () => {
     expect(syncProjectOriginal).not.toHaveBeenCalled();
   });
 
+  it("a heading without a bookmark or a SyncTeX place moves the original to the heading before it", async () => {
+    projects = [{ ...thesis, original_pdf: "disk", disk_original: { tex: "D:\\work\\EN\\main.tex" } }];
+    tree = [{ path: "main.tex", kind: "file", size: 5 }];
+    vi.mocked(readProjectFile).mockResolvedValue("\\section{Một}\n\\subsection*{Bài tập}");
+    vi.mocked(readOriginalTex).mockReset().mockResolvedValue("\\section{One}\n\\subsection*{Exercises}");
+    vi.mocked(syncProjectOriginal).mockReset().mockResolvedValue(null);
+    vi.mocked(projectOriginal).mockReset().mockResolvedValue(new Uint8Array([1]));
+    const resolve = vi.fn(() => Promise.resolve(null));
+    vi.mocked(loadPdf).mockResolvedValue({
+      pageCount: 0,
+      page: () => Promise.reject(new Error("no pages")),
+      outline: () => Promise.resolve([{ title: "One", dest: "one", items: [] }]),
+      resolve,
+      destroy: () => {},
+    });
+    localStorage.setItem("paperz.pdfView", JSON.stringify({ "luan-van": "original" }));
+    localStorage.setItem("paperz.shell", JSON.stringify({ mode: "write", panel: "files", panelOpen: true }));
+    localStorage.setItem(
+      "paperz.project",
+      JSON.stringify({ projectId: "luan-van", file: "main.tex", open: [] }),
+    );
+    render(<App />);
+    await waitFor(() => expect(projectOriginal).toHaveBeenCalled());
+    fireEvent.click(await screen.findByRole("button", { name: "Bài tập" }));
+    await waitFor(() => expect(syncProjectOriginal).toHaveBeenCalledWith("luan-van", 2));
+    await waitFor(() => expect(resolve).toHaveBeenCalledWith("one"));
+    expect(screen.queryByText("Không tìm thấy mục này trong bản gốc.")).toBeNull();
+  });
+
+  it("opens a file of the original read-only", async () => {
+    projects = [{ ...thesis, original_pdf: "disk", disk_original: { tex: "D:\\work\\x_en.tex" } }];
+    tree = [
+      { path: "x_en.tex", kind: "file", size: 5, read_only: true },
+      { path: "main.tex", kind: "file", size: 5 },
+    ];
+    vi.mocked(readProjectFile).mockResolvedValue("\\section{One}");
+    localStorage.setItem("paperz.shell", JSON.stringify({ mode: "write", panel: "files", panelOpen: true }));
+    localStorage.setItem(
+      "paperz.project",
+      JSON.stringify({ projectId: "luan-van", file: "x_en.tex", open: [] }),
+    );
+    render(<App />);
+    await vi.waitFor(() =>
+      expect(document.querySelector(".cm-content")?.getAttribute("aria-readonly")).toBe("true"),
+    );
+    expect(screen.getByText("Tệp của bản gốc: chỉ đọc, không sửa được.")).toBeTruthy();
+  });
+
   it("a heading of a chapter file does not move the original: only the main file's do", async () => {
     projects = [{ ...thesis, original_pdf: "disk", disk_original: { tex: "D:\\work\\EN\\main.tex" } }];
     tree = [{ path: "ch.tex", kind: "file", size: 5 }];
@@ -1277,14 +1325,22 @@ describe("App", () => {
     it("says why the chosen original could not be opened", async () => {
       const again = await withOriginalGone();
       vi.mocked(openFolderProject).mockRejectedValue("invalid_path");
-      vi.mocked(pickTexFile).mockResolvedValueOnce("D:\\work\\VI\\main.tex");
+      vi.mocked(pickTexFile).mockResolvedValueOnce("D:\\work\\VI\\old.tex");
       fireEvent.click(again);
       expect(await screen.findByText(/nằm trong một dự án của PaperZ/)).toBeTruthy();
       expect(openFolderProject).toHaveBeenCalledWith("D:\\work\\VI", {
         translation: "main.tex",
-        original: "main.tex",
+        original: "old.tex",
         use_existing_pdf: true,
       });
+    });
+
+    it("refuses the translation itself as its original, without asking the app", async () => {
+      const again = await withOriginalGone();
+      vi.mocked(pickTexFile).mockResolvedValueOnce("d:/WORK/vi/MAIN.tex");
+      fireEvent.click(again);
+      expect(await screen.findByText(/chính là bản dịch/)).toBeTruthy();
+      expect(openFolderProject).not.toHaveBeenCalled();
     });
 
     it("says when the folder has no .tex", async () => {

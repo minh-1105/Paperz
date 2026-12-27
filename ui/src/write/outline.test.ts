@@ -25,6 +25,13 @@ describe("outline", () => {
     expect(outline(text).map((i) => i.label)).toEqual([null, "s:b", "s:c"]);
   });
 
+  it("leaves a \\label inside the title out of it, and takes it as the label", () => {
+    expect(outline("\\section{A\\label{x}}\n\\subsection{B \\label{y} C}")).toEqual([
+      { level: 2, title: "A", line: 1, label: "x" },
+      { level: 3, title: "B C", line: 2, label: "y" },
+    ]);
+  });
+
   it("keeps an unclosed title to the end of its line", () => {
     expect(outline("\\section{Half\nrest}")).toEqual([{ level: 2, title: "Half", line: 1, label: null }]);
   });

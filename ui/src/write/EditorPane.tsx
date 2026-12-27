@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { Blank } from "../shell/Blank";
+import { projectErrorText } from "./NewProject";
 import { LatexEditor } from "./LatexEditor";
 import { VisualView } from "./VisualView";
 import type { OpenFile } from "./useOpenFile";
@@ -19,7 +20,11 @@ interface Props {
   visual?: boolean;
   /** In the visual view, a block was clicked. */
   onLine?: (line: number) => void;
+  /** The file is the original's: it opens read-only, so it is never unsaved. */
+  readOnly?: boolean;
 }
+
+const noChange = () => {};
 
 /** The open file in the editor, or why it is not there. */
 export function EditorPane({
@@ -32,6 +37,7 @@ export function EditorPane({
   onCursor,
   visual = false,
   onLine,
+  readOnly = false,
 }: Props) {
   const { t } = useTranslation();
   if (!path) return <Blank icon="files" title={t("write.pickFile")} />;
@@ -57,13 +63,17 @@ export function EditorPane({
     <div className="editor-pane">
       {file.saveError && (
         <p className="notice" role="alert">
-          {t("files.saveFailed", { message: file.saveError })}
+          {t("files.saveFailed", {
+            message: file.saveError === "read_only" ? projectErrorText(t, file.saveError) : file.saveError,
+          })}
         </p>
       )}
+      {readOnly && <p className="muted editor-note">{t("files.readOnlyFile")}</p>}
       <LatexEditor
-        key={`${projectId}/${path}`}
+        key={`${projectId}/${path}/${readOnly ? "ro" : "rw"}`}
         value={text.value}
-        onChange={file.edit}
+        readOnly={readOnly}
+        onChange={readOnly ? noChange : file.edit}
         onSave={() => void file.save()}
         gotoLine={gotoLine?.path === path ? gotoLine : undefined}
         onCompile={onCompile}

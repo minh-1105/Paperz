@@ -2144,6 +2144,11 @@ select.input {
   margin: 6px 8px;
 }
 
+.editor-pane .editor-note {
+  margin: 4px 8px;
+  font-size: 12px;
+}
+
 .latex-editor {
   flex: 1;
   min-height: 0;
@@ -2258,6 +2263,13 @@ select.input {
 
 .tree-item .chev.open {
   transform: none;
+}
+
+.tree-item .read-only {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  color: var(--muted);
 }
 
 .tree-item .unsaved {

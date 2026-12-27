@@ -185,7 +185,7 @@
     "toLine": "Đến dòng {{line}} trong mã",
     "noProjectHint": "Tạo dự án trống, hoặc bắt đầu từ một paper đã dịch.",
     "firstProject": "Tạo dự án",
-    "openTex": "Mở tệp .tex…"
+    "openTex": "Mở file .tex…"
   },
   "translate": {
     "run": "Dịch mục này",
@@ -418,7 +418,7 @@
     "fileName": "Tên tệp",
     "createFile": "Tạo và chọn chỗ lưu…",
     "openTex": "Mở tệp .tex có sẵn trên máy…",
-    "texExists": "Đã có tệp tên này. Hãy chọn tên khác, hoặc mở tệp đó bằng Mở tệp .tex.",
+    "texExists": "Đã có tệp tên này. Hãy chọn tên khác, hoặc mở tệp đó bằng Mở file .tex….",
     "texMissing": "Không tìm thấy tệp hoặc thư mục này nữa.",
     "texInLibrary": "Tệp này nằm trong một dự án của PaperZ. Hãy mở dự án đó trong danh sách Dự án."
   },
@@ -452,6 +452,8 @@
     "deleteDirAsk": "Xoá thư mục {{name}} và mọi thứ trong đó?",
     "cancel": "Huỷ",
     "unsaved": "chưa lưu",
+    "readOnly": "chỉ đọc",
+    "readOnlyFile": "Tệp của bản gốc: chỉ đọc, không sửa được.",
     "outline": "Dàn ý tệp",
     "outlineCollapse": "Thu gọn dàn ý",
     "outlineExpand": "Mở dàn ý",
@@ -583,6 +585,7 @@
   "compare": {
     "sectionNotFound": "Không tìm thấy mục này trong bản gốc.",
     "chooseAgainFar": "Tệp này không cùng ổ đĩa (hoặc thư mục chia sẻ) với bản dịch nên chưa ghép được. Cặp đang lưu vẫn giữ nguyên.",
+    "chooseAgainSelf": "Tệp vừa chọn chính là bản dịch, nên không thể làm bản gốc của nó. Cặp đang lưu vẫn giữ nguyên.",
     "originalMissing": "Không tìm thấy bản gốc trên máy nữa.",
     "chooseAgain": "Chọn lại…",
     "rebuildOriginal": "Biên dịch lại bản gốc",
@@ -609,6 +612,7 @@
       "no_tex": "Cần TeX để dựng bản gốc từ mã nguồn của bài, mà máy này chưa có.",
       "does_not_compile": "Mã nguồn gốc của bài không biên dịch được trên máy này.",
       "timed_out": "Dựng bản gốc quá thời gian cho phép. Có thể tăng thời gian trong Cài đặt.",
+      "original_too_large": "Thư mục của bản gốc quá lớn để chép ra và dựng lại (hơn 2000 tệp hoặc 200 MB).",
       "tool_missing": "Bản TeX trên máy không có {{program}}.",
       "refused": "Mã nguồn chạy Lua hoặc đọc tệp bên ngoài ({{where}}).",
       "other": "{{message}}"

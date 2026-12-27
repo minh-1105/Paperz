@@ -107,13 +107,13 @@ import { OverwriteBar } from "./read/OverwriteBar";
 import { SetAsidePanel } from "./read/SetAsidePanel";
 import { GlossaryPanel } from "./panels/GlossaryPanel";
 import { SearchPanel } from "./panels/SearchPanel";
-import { commonFolder, parentFolder, relativeIn } from "./write/commonFolder";
+import { commonFolder, parentFolder, relativeIn, samePath } from "./write/commonFolder";
 import { NewProject, projectErrorText, texErrorText } from "./write/NewProject";
 import { OpenFolder } from "./write/OpenFolder";
 import { EditorPane } from "./write/EditorPane";
 import { currentHeading, outline } from "./write/outline";
 import type { PdfJump } from "./write/PdfView";
-import { headingKey, matchSections } from "./write/sectionLink";
+import { earlierKeys, headingKey, matchSections } from "./write/sectionLink";
 import { ProjectFiles } from "./write/ProjectFiles";
 import { LanguageSection } from "./settings/LanguageSection";
 import { ThemeSection } from "./settings/ThemeSection";
@@ -581,9 +581,19 @@ export function App() {
   };
   // A heading of a pair's translation also moves the original, while the PDF pane shows it.
   const originalShown = useRef(false);
-  // The last heading picked, and its place in the original for when bookmarks lack it.
+  // The last heading picked, its place in the original for when bookmarks lack it, and the
+  // headings before it there, for when SyncTeX does not know that place either.
   const sectionSeq = useRef(0);
-  const sectionAt = useRef<{ seq: number; projectId: string; line: number } | null>(null);
+  const sectionAt = useRef<{
+    seq: number;
+    projectId: string;
+    line: number;
+    earlier: { title: string; nth: number }[];
+    /** Set once it went to a heading before it: why SyncTeX did not help (its error). */
+    fellBack?: { why: unknown };
+  } | null>(null);
+  // Each jump asked of the original, the first one for a heading or one before it.
+  const jumpSeq = useRef(0);
   const [originalJump, setOriginalJump] = useState<PdfJump | null>(null);
   const [originalTarget, setOriginalTarget] = useState<{ spot: PdfSpot; seq: number } | null>(null);
   const onOriginalShown = useCallback((shown: boolean) => {
@@ -622,23 +632,43 @@ export function App() {
       sectionNotFound();
       return;
     }
-    sectionAt.current = { seq, projectId: id, line: heading.line };
-    setOriginalJump({ ...headingKey(originalItems, match), seq });
+    const earlier = earlierKeys(originalItems, match);
+    sectionAt.current = { seq, projectId: id, line: heading.line, earlier };
+    setOriginalJump({ ...headingKey(originalItems, match), seq: ++jumpSeq.current });
   };
   const onJumpMissed = () => {
     const at = sectionAt.current;
     if (!at || at.seq !== sectionSeq.current) return;
+    // Not even a heading before it has a bookmark.
+    const nothing = (e?: unknown) => {
+      // On purpose: a TeX without synctex says so, rather than "not found".
+      if (String(e) === "no_synctex") syncFailed(e);
+      else sectionNotFound();
+    };
+    if (at.fellBack) {
+      nothing(at.fellBack.why);
+      return;
+    }
+    // A heading with no bookmark (starred, a \paragraph) and no SyncTeX place goes to the
+    // nearest heading before it that has a bookmark.
+    const fallBack = (why?: unknown) => {
+      const [first, ...rest] = at.earlier;
+      if (!first) {
+        nothing(why);
+        return;
+      }
+      sectionAt.current = { ...at, fellBack: { why } };
+      setOriginalJump({ ...first, also: rest, seq: ++jumpSeq.current });
+    };
     syncProjectOriginal(at.projectId, at.line).then(
       (spot) => {
         if (at.seq !== sectionSeq.current) return;
         if (spot) setOriginalTarget({ spot, seq: at.seq });
-        else sectionNotFound();
+        else fallBack();
       },
       (e: unknown) => {
         if (at.seq !== sectionSeq.current) return;
-        // On purpose: a TeX without synctex says so, rather than "not found".
-        if (String(e) === "no_synctex") syncFailed(e);
-        else sectionNotFound();
+        fallBack(e);
       },
     );
   };
@@ -1218,6 +1248,7 @@ export function App() {
     return async () => {
       const picked = await pickTexFile();
       if (!picked) return false;
+      if (samePath(`${folder}/${main_file}`, picked)) throw "choose_again_self";
       const shared = commonFolder(folder, parentFolder(picked));
       if (!shared) throw "choose_again_far";
       const inside = relativeIn(shared, folder);
@@ -1501,6 +1532,10 @@ export function App() {
                   projectId={projectId}
                   path={project.file}
                   file={openFile}
+                  readOnly={
+                    tree.status === "done" &&
+                    tree.value.some((e) => e.path === project.file && e.read_only === true)
+                  }
                   gotoLine={gotoLine}
                   onCompile={compile.compile}
                   marks={errorLines}

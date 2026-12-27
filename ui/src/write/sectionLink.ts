@@ -4,18 +4,37 @@
 import type { OutlineItem } from "./outline";
 import type { PdfOutlineItem } from "./pdfjs";
 
-/** A title as compared: TeX commands, braces and math `$` removed (`\texorpdfstring` read
- *  as its bookmark text), whitespace collapsed, lower case. */
+/** A title as compared, a heading's in TeX or a bookmark's as hyperref wrote it: TeX
+ *  commands and braces removed (`\texorpdfstring` read as its bookmark text), math kept as
+ *  its plain letters only (no commands, `^`, `_`), as are Greek letters and math signs, all
+ *  dashes (`--`, `---`, `–`, `—`) one `-`, whitespace collapsed, lower case. */
 export function normalTitle(s: string): string {
-  return bookmarkText(s)
+  return withoutMath(bookmarkText(s))
     .replace(/\\\\|~/g, " ")
-    .replace(/(?<!\\)\$/g, "")
     .replace(/\\[a-zA-Z]+\*?/g, "")
     .replace(/\\(.)/g, "$1")
     .replace(/[{}]/g, "")
+    .replace(/[\u0370-\u03ff\u2200-\u22ff]/g, "")
+    .replace(/-{2,3}|[\u2013\u2014]/g, "-")
     .replace(/\s+/g, " ")
     .trim()
     .toLowerCase();
+}
+
+/** `s` with each `$…$` replaced by its letters as hyperref keeps them: without commands, so
+ *  `$\mu$P` leaves `P`, and without `^` and `_`. An escaped `\$` is no math. */
+function withoutMath(s: string): string {
+  return s.replace(/(?<!\\)\$((?:[^$\\]|\\.)*)(?<!\\)\$/g, (_, math: string) =>
+    math.replace(/\\[a-zA-Z]+\s*/g, "").replace(/[\^_{}]/g, ""),
+  );
+}
+
+/** `title` (a normal one) without the number hyperref may put first: `2.1 `, `II `. */
+function withoutNumber(title: string): string {
+  return title.replace(
+    /^(?:\d+(?:\.\d+)*|(?=[mdclxvi])m{0,3}(?:cm|cd|d?c{0,3})(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3}))\.?\s+/,
+    "",
+  );
 }
 
 /** `s` with each `\texorpdfstring{A}{B}` replaced by B, what hyperref puts in the bookmark. */
@@ -80,12 +99,57 @@ export function headingKey(items: OutlineItem[], index: number): { title: string
   return { title, nth };
 }
 
-/** The `nth` (from 0) bookmark in reading order with this title. */
+/** The `nth` (from 0) bookmark in reading order with this title; when none has it, with
+ *  this title after a number (a numbered part's `II Deep Learning`). */
 export function nthBookmark(outline: PdfOutlineItem[], title: string, nth: number): PdfOutlineItem | null {
+  return nthIn(titled(outline), title, nth);
+}
+
+/** The first of `keys` that has a bookmark, as [`nthBookmark`] finds it. */
+export function firstBookmark(
+  outline: PdfOutlineItem[],
+  keys: { title: string; nth: number }[],
+): PdfOutlineItem | null {
+  const marks = titled(outline);
+  for (const key of keys) {
+    const item = nthIn(marks, key.title, key.nth);
+    if (item) return item;
+  }
+  return null;
+}
+
+/** The [`headingKey`]s of the headings before `items[index]`, the nearest first: where to go
+ *  for a heading with no bookmark of its own (starred, or a `\paragraph`). */
+export function earlierKeys(items: OutlineItem[], index: number): { title: string; nth: number }[] {
+  const seen = new Map<string, number>();
+  return items
+    .slice(0, Math.max(0, index))
+    .map((item) => {
+      const title = normalTitle(item.title);
+      const nth = seen.get(title) ?? 0;
+      seen.set(title, nth + 1);
+      return { title, nth };
+    })
+    .reverse();
+}
+
+interface Titled {
+  item: PdfOutlineItem;
+  title: string;
+}
+
+/** Every bookmark in reading order, with its normal title. */
+function titled(outline: PdfOutlineItem[]): Titled[] {
   const flat = (items: PdfOutlineItem[]): PdfOutlineItem[] =>
     items.flatMap((item) => [item, ...flat(item.items)]);
+  return flat(outline).map((item) => ({ item, title: normalTitle(item.title) }));
+}
+
+function nthIn(marks: Titled[], title: string, nth: number): PdfOutlineItem | null {
   const wanted = normalTitle(title);
-  return flat(outline).filter((item) => normalTitle(item.title) === wanted)[nth] ?? null;
+  const same = marks.filter((b) => b.title === wanted);
+  const found = same.length > 0 ? same : marks.filter((b) => withoutNumber(b.title) === wanted);
+  return found[nth]?.item ?? null;
 }
 
 /** The bookmark of `originalItems[index]`. */

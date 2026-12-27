@@ -209,6 +209,8 @@ export function ProjectFiles(props: Props) {
             const renaming = editing?.kind === "rename" && editing.path === entry.path;
             const deleting = editing?.kind === "delete" && editing.path === entry.path;
             const name = nameOf(entry.path);
+            // The original's: shown with a lock, and nothing here changes it.
+            const readOnly = entry.read_only === true;
             return (
               <li key={entry.path} data-path={entry.path}>
                 <div className="tree-row" style={{ paddingLeft: depthPad(depth) }}>
@@ -241,6 +243,11 @@ export function ProjectFiles(props: Props) {
                       )}
                       <Icon name={isDir ? "folder" : name.endsWith(".tex") ? "tex" : "files"} size={14} />
                       <span className="t">{name}</span>
+                      {readOnly && (
+                        <span className="read-only" role="img" aria-label={t("files.readOnly")}>
+                          <Icon name="lock" size={12} />
+                        </span>
+                      )}
                       {!isDir && entry.path === file && dirty && (
                         <span className="unsaved" role="img" aria-label={t("files.unsaved")}>
                           •
@@ -248,7 +255,7 @@ export function ProjectFiles(props: Props) {
                       )}
                     </button>
                   )}
-                  {!renaming && !deleting && (
+                  {!renaming && !deleting && !readOnly && (
                     <span className="tree-acts">
                       <button
                         type="button"

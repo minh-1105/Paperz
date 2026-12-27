@@ -23,6 +23,17 @@ export function commonFolder(a: string, b: string): string | null {
   return shared === "" || /^[a-z]:$/i.test(shared) ? shared + separator : shared;
 }
 
+/** Whether two absolute paths name the same file as written: separators of either kind,
+ *  and without case for Windows paths (as in [`commonFolder`]). */
+export function samePath(a: string, b: string): boolean {
+  const windows = /\\|^[a-z]:/i.test(a);
+  const plain = (path: string) => {
+    const parts = path.replace(/[\\/]+$/, "").split(/[\\/]+/).join("/");
+    return windows ? parts.toLowerCase() : parts;
+  };
+  return plain(a) === plain(b);
+}
+
 /** `path`, which is inside `folder`, relative to it with `/` between parts. */
 export function relativeIn(folder: string, path: string): string {
   return path.slice(folder.length).split(/[\\/]/).filter(Boolean).join("/");
