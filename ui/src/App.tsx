@@ -40,6 +40,9 @@ import {
   openTexFile,
   pickTexFile,
   pickFolder,
+  projectExistingPdf,
+  rebuildProjectOriginal,
+  savePdfToFolder,
   scanFolder,
   openFolderProject,
   projectTree,
@@ -102,6 +105,7 @@ import { OverwriteBar } from "./read/OverwriteBar";
 import { SetAsidePanel } from "./read/SetAsidePanel";
 import { GlossaryPanel } from "./panels/GlossaryPanel";
 import { SearchPanel } from "./panels/SearchPanel";
+import { commonFolder, parentFolder } from "./write/commonFolder";
 import { NewProject, projectErrorText, texErrorText } from "./write/NewProject";
 import { OpenFolder } from "./write/OpenFolder";
 import { EditorPane } from "./write/EditorPane";
@@ -197,6 +201,9 @@ const PDF_PANE_API: PdfPaneApi = {
   preview: projectPreview,
   original: projectOriginal,
   readBytes: readProjectBytes,
+  existing: projectExistingPdf,
+  saveToFolder: savePdfToFolder,
+  rebuildOriginal: rebuildProjectOriginal,
   texFound: () => texSettings().then((s) => Boolean(s.status.install)),
   savePdf: async (projectId, name) => {
     const dest = await pickSavePdf(name);
@@ -1120,9 +1127,7 @@ export function App() {
     });
   /** A folder on the machine: its only `.tex` is opened at once, several are asked about.
    *  Rejects with an error code, `no_tex` when it has none. */
-  const openFolder = async () => {
-    const path = await pickFolder();
-    if (!path) return;
+  const openFolderAt = async (path: string) => {
     const scan = await scanFolder(path);
     const [first, ...others] = scan.candidates;
     if (!first) throw "no_tex";
@@ -1136,6 +1141,17 @@ export function App() {
     }
     setFolder({ path, scan });
     setScreen("openFolder");
+  };
+  const openFolder = async () => {
+    const path = await pickFolder();
+    if (path) await openFolderAt(path);
+  };
+  /** For a pair whose original is gone: the folder both sides came from, opened again; the
+   *  folder is asked for when they share none. */
+  const chooseAgain = ({ folder, disk_original }: ProjectMeta) => {
+    if (!folder || !disk_original) return undefined;
+    const shared = commonFolder(folder, parentFolder(disk_original.tex));
+    return () => (shared ? openFolderAt(shared) : openFolder());
   };
   const startProject = () => {
     setNewFromPaper(false);
@@ -1438,6 +1454,7 @@ export function App() {
                     }}
                     onOpenAt={openAt}
                     onSettings={() => setScreen("settings")}
+                    onChooseAgain={chooseAgain(projectMeta)}
                     viewing={viewingPath}
                     onBack={() => setViewing(null)}
                     syncTarget={syncTarget}

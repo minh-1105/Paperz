@@ -5,9 +5,10 @@ import { Tooltip } from "../components/ui/tooltip-clean";
 import { Blank } from "../shell/Blank";
 import { Icon } from "../shell/icons";
 import { useDismiss } from "../shell/useDismiss";
-import { useAsync } from "../useAsync";
+import { useAsync, type AsyncState } from "../useAsync";
 import { CompileLog } from "./CompileLog";
 import { useLogShown } from "./logShown";
+import { texErrorText } from "./NewProject";
 import { useOverlayEdits } from "./overlayEdits";
 import { PdfToolbar, type PdfTools, type ToolStatus } from "./PdfToolbar";
 import { PdfView, type PagePoint } from "./PdfView";
@@ -28,6 +29,12 @@ export interface PdfPaneApi {
   savePdf: (projectId: string, name: string) => Promise<boolean>;
   /** The same for a zip of the project's sources with the PDF. */
   saveZip: (projectId: string, name: string) => Promise<boolean>;
+  /** The PDF already in a folder project's folder, or `null`. */
+  existing: (projectId: string) => Promise<Uint8Array | null>;
+  /** Writes the last good PDF into the project's folder; resolves its path there. */
+  saveToFolder: (projectId: string) => Promise<string>;
+  /** Builds a pair's original again; rejects like `original`, or with `cancelled`. */
+  rebuildOriginal: (projectId: string) => Promise<Uint8Array>;
 }
 
 const IMAGE_TYPES: Record<string, string> = {
@@ -83,17 +90,25 @@ interface Props {
   /** For a project in a paper's own layout: saves what the user changed in `main.tex` as the
    *  paper's translations (units in `overwrite` replace ones changed in PaperZ since). */
   onReadEdits?: (overwrite: string[]) => Promise<ReadEdits>;
+  /** For a pair whose original is gone: opens its folder again. */
+  onChooseAgain?: () => Promise<void>;
 }
 
 /** Write mode's right pane: compile controls, the compiled PDF (the last good one stays after
- *  a failed compile), the log, or a project image or PDF. A project in a paper's own layout
- *  can show the original too. Give it the project's id as `key`: its view is per project. */
+ *  a failed compile), the log, or a project image or PDF. A folder project shows the PDF its
+ *  folder has until the first compile. A project in a paper's own layout, or with an original
+ *  on disk, can show the original too. Give it the project's id as `key`: its view is per project. */
 export function PdfPane(props: Props) {
   const { t } = useTranslation();
   const { api, project, compile, viewing } = props;
   const [preview] = useAsync(
     () => api.preview(project.id),
     `preview:${project.id}:${compile.previewVersion}`,
+  );
+  const useExisting = project.use_existing_pdf === true;
+  const [existing] = useAsync(
+    () => (useExisting ? api.existing(project.id) : Promise.resolve(null)),
+    `existing:${project.id}:${useExisting}`,
   );
   const [tex] = useAsync(api.texFound, "tex");
   const comparable = Boolean(project.original_pdf);
@@ -103,10 +118,32 @@ export function PdfPane(props: Props) {
   // Asked for once it is first looked at, then kept: making it can take a compile.
   const [wanted, setWanted] = useState(view !== "translated");
   const [attempt, setAttempt] = useState(0);
-  const [original] = useAsync<Uint8Array | null>(
+  const pair = project.disk_original;
+  const [loaded] = useAsync<Uint8Array | null>(
     () => (wanted ? api.original(project.id) : Promise.resolve(null)),
-    `original:${project.id}:${wanted ? attempt : "no"}`,
+    `original:${project.id}:${pair?.tex ?? ""}:${wanted ? attempt : "no"}`,
   );
+  // A rebuild of the original, which then stands for what was loaded from the same files.
+  const [rebuilt, setRebuilt] = useState<{ tex: string; state: AsyncState<Uint8Array> } | null>(null);
+  const current = rebuilt && rebuilt.tex === pair?.tex ? rebuilt : null;
+  const original: AsyncState<Uint8Array | null> = current?.state ?? loaded;
+  const rebuild = () => {
+    const tex = pair?.tex ?? "";
+    const set = (state: AsyncState<Uint8Array>) => setRebuilt({ tex, state });
+    set({ status: "loading" });
+    api.rebuildOriginal(project.id).then(
+      (value) => set({ status: "done", value }),
+      (e: unknown) => {
+        // A newer request for the original stopped this one; that one answers.
+        if (String(e) === "cancelled") setRebuilt(current);
+        else set({ status: "failed", message: String(e) });
+      },
+    );
+  };
+  const reloadOriginal = () => {
+    setRebuilt(null);
+    setAttempt((n) => n + 1);
+  };
   const choose = (next: PdfChoice) => {
     setView(next);
     if (next !== "translated") setWanted(true);
@@ -120,16 +157,32 @@ export function PdfPane(props: Props) {
     if (view === "original") setView("translated");
   }
   const [saveError, setSaveError] = useState<string | null>(null);
+  // The file last written into the project's folder, and the compile it came from.
+  const [saved, setSaved] = useState<{ name: string; result: unknown } | null>(null);
   const { run } = compile;
   const result = run.status === "done" ? run.result : run.status === "running" ? run.last : null;
   const noTex = (run.status === "error" && run.code === "no_tex") ||
     (run.status === "idle" && tex.status === "done" && !tex.value);
   const bytes = preview.status === "done" ? preview.value : null;
+  // The folder's own PDF, only while there is no preview.
+  const found = preview.status === "done" && preview.value === null && existing.status === "done"
+    ? existing.value
+    : null;
+  const shown = bytes ?? found;
+  const shownView = props.narrow && view === "both" ? "translated" : view;
 
   const log = useLogShown(result);
   const edits = useOverlayEdits(comparable ? props.onReadEdits : undefined, props.onOpenAt);
-  const save = (kind: "pdf" | "zip") => {
+  const save = (kind: SaveKind) => {
     setSaveError(null);
+    setSaved(null);
+    if (kind === "folder") {
+      api.saveToFolder(project.id).then(
+        (path) => setSaved({ name: path.slice(path.lastIndexOf("/") + 1), result }),
+        (e: unknown) => setSaveError(texErrorText(t, String(e))),
+      );
+      return;
+    }
     const saving = kind === "pdf"
       ? api.savePdf(project.id, `${project.name}.pdf`)
       : api.saveZip(project.id, `${project.name}.zip`);
@@ -137,6 +190,13 @@ export function PdfPane(props: Props) {
       setSaveError(t(kind === "pdf" ? "compile.saveFailed" : "compile.saveZipFailed", { message: String(e) })),
     );
   };
+
+  const chooseAgain = props.onChooseAgain && (() => {
+    setSaveError(null);
+    props.onChooseAgain?.().then(reloadOriginal, (e: unknown) =>
+      setSaveError(texErrorText(t, String(e))),
+    );
+  });
 
   const empty = preview.status !== "loading" && !noTex && (
     <Blank icon="tex" title={run.status === "idle" ? t("compile.never") : t("compile.noPdfYet")} />
@@ -208,6 +268,18 @@ export function PdfPane(props: Props) {
         fold: 3,
       },
       ...(edits.button ? [edits.button] : []),
+      ...(pair && shownView !== "translated"
+        ? [
+            {
+              id: "rebuild",
+              icon: "exportAgain" as const,
+              label: t("compare.rebuildOriginal"),
+              disabled: original.status === "loading",
+              onClick: rebuild,
+              fold: 5 as const,
+            },
+          ]
+        : []),
     ],
     status: compileStatus(run, bytes !== null, t),
     end: (
@@ -224,7 +296,15 @@ export function PdfPane(props: Props) {
             <Icon name="log" />
           </button>
         </Tooltip>
-        <SaveMenu hasPdf={bytes !== null} onSave={save} />
+        <SaveMenu
+          hasPdf={bytes !== null}
+          folder={
+            project.folder
+              ? { ready: run.status === "done" && run.result.status === "success" && run.result.preview }
+              : null
+          }
+          onSave={save}
+        />
       </>
     ),
     below: (
@@ -233,6 +313,16 @@ export function PdfPane(props: Props) {
         {props.note && (
           <p className="compile-status" role="status">
             {props.note}
+          </p>
+        )}
+        {found && shownView !== "original" && (
+          <p className="compile-status" role="status">
+            {t("pdf.existing")}
+          </p>
+        )}
+        {saved && saved.result === result && run.status === "done" && (
+          <p className="compile-status" role="status">
+            {t("save.toFolderDone", { name: saved.name })}
           </p>
         )}
         {saveError && (
@@ -251,20 +341,22 @@ export function PdfPane(props: Props) {
       <div className="pdf-body">
         {comparable ? (
           <PdfViews
-            view={props.narrow && view === "both" ? "translated" : view}
+            view={shownView}
             onView={choose}
             narrow={props.narrow}
-            translated={bytes}
+            translated={shown}
             empty={empty}
             original={original}
-            onRetry={() => setAttempt((n) => n + 1)}
+            onRetry={reloadOriginal}
+            pageLinked={!pair}
+            onChooseAgain={chooseAgain}
             wide={props.wide}
             onWide={props.onWide}
             tools={tools}
             {...sync}
           />
         ) : (
-          <PdfView bytes={bytes} empty={empty} tools={tools} {...sync} />
+          <PdfView bytes={shown} empty={empty} tools={tools} {...sync} />
         )}
       </div>
       {result && log.shown && <CompileLog result={result} onOpen={props.onOpenAt} />}
@@ -272,8 +364,21 @@ export function PdfPane(props: Props) {
   );
 }
 
-/** Save: the PDF alone, or the project as a zip with its sources and the PDF. */
-function SaveMenu({ hasPdf, onSave }: { hasPdf: boolean; onSave: (kind: "pdf" | "zip") => void }) {
+type SaveKind = "pdf" | "zip" | "folder";
+/** A folder project: whether its last compile made a PDF to write into the folder. */
+type FolderSave = { ready: boolean } | null;
+
+/** Save: the PDF alone, the project as a zip with its sources and the PDF, or for a folder
+ *  project the PDF into its folder. */
+function SaveMenu({
+  hasPdf,
+  folder,
+  onSave,
+}: {
+  hasPdf: boolean;
+  folder: FolderSave;
+  onSave: (kind: SaveKind) => void;
+}) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const area = useRef<HTMLDivElement>(null);
@@ -282,7 +387,7 @@ function SaveMenu({ hasPdf, onSave }: { hasPdf: boolean; onSave: (kind: "pdf" | 
     setOpen(false);
     button.current?.focus();
   }, []);
-  const pick = (kind: "pdf" | "zip") => {
+  const pick = (kind: SaveKind) => {
     setOpen(false);
     onSave(kind);
   };
@@ -301,19 +406,23 @@ function SaveMenu({ hasPdf, onSave }: { hasPdf: boolean; onSave: (kind: "pdf" | 
           <Icon name="download" />
         </button>
       </Tooltip>
-      {open && <SaveItems hasPdf={hasPdf} onPick={pick} onClose={close} area={area} />}
+      {open && (
+        <SaveItems hasPdf={hasPdf} folder={folder} onPick={pick} onClose={close} area={area} />
+      )}
     </div>
   );
 }
 
 function SaveItems({
   hasPdf,
+  folder,
   onPick,
   onClose,
   area,
 }: {
   hasPdf: boolean;
-  onPick: (kind: "pdf" | "zip") => void;
+  folder: FolderSave;
+  onPick: (kind: SaveKind) => void;
   onClose: () => void;
   area: RefObject<HTMLDivElement | null>;
 }) {
@@ -329,6 +438,12 @@ function SaveItems({
         <Icon name="zip" />
         {t("compile.saveZip")}
       </button>
+      {folder && (
+        <button type="button" role="menuitem" disabled={!folder.ready} onClick={() => onPick("folder")}>
+          <Icon name="folder" />
+          {t("save.toFolder")}
+        </button>
+      )}
     </div>
   );
 }

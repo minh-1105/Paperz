@@ -571,7 +571,18 @@
     "more": "More",
     "menu": "More tools"
   },
+  "pdf": {
+    "existing": "Existing PDF, not compiled yet"
+  },
+  "save": {
+    "toFolder": "Save into the folder",
+    "toFolderDone": "Saved {{name}} into the folder.",
+    "readOnly": "Not written: the original is read-only."
+  },
   "compare": {
+    "originalMissing": "The original is no longer on this computer.",
+    "chooseAgain": "Choose again…",
+    "rebuildOriginal": "Compile the original again",
     "noPdf": "This paper has no translated PDF yet",
     "noPdfHint": "Export the translated PDF to see it beside the original, page by page.",
     "made": "Translated PDF made {{time}}; anything translated since is not in it",

@@ -35,18 +35,25 @@ interface Props {
   tools?: PdfTools;
   /** The window is too narrow for both: that choice is off. */
   narrow?: boolean;
+  /** Whether a page of one side is the same page of the other: the two can then scroll
+   *  together. Not so for an original from disk, typeset on its own. */
+  pageLinked?: boolean;
+  /** The original's files are no longer on disk: picks their folder again. */
+  onChooseAgain?: () => void;
 }
 
 /** The PDF of a project in a paper's own layout: the translation, the original, or both,
- *  original left. Each has its own zoom (buttons, or Ctrl + wheel over it; dragging with the left button moves it); both scroll to
- *  the same place on the page together unless unlinked. Changing the view keeps the page.
+ *  original left. Each has its own zoom (buttons, or Ctrl + wheel over it; dragging with the left button moves it); with
+ *  `pageLinked` both scroll to the same place on the page together unless unlinked. Changing
+ *  the view keeps the page.
  *  Side by side, each side's name and zoom sit over its pages. */
 export function PdfViews(props: Props) {
   const { t } = useTranslation();
-  const { view, translated, original, tools = {} } = props;
+  const { view, translated, original, tools = {}, pageLinked = true } = props;
   const originalZoom = useZoom();
   const translatedZoom = useZoom();
-  const [linked, setLinked] = useState(true);
+  const [linkOn, setLinked] = useState(true);
+  const linked = pageLinked && linkOn;
   const memory = useRef<PdfMemory>({ place: null, seq: null });
   const left = useRef<PdfPagesHandle>(null);
   const right = useRef<PdfPagesHandle>(null);
@@ -60,13 +67,17 @@ export function PdfViews(props: Props) {
 
   const own: ToolButton[] = both
     ? [
-        {
-          id: "link",
-          icon: "link",
-          label: t("compare.linked"),
-          pressed: linked,
-          onClick: () => link(!linked),
-        },
+        ...(pageLinked
+          ? [
+              {
+                id: "link",
+                icon: "link" as const,
+                label: t("compare.linked"),
+                pressed: linked,
+                onClick: () => link(!linked),
+              },
+            ]
+          : []),
         ...(props.onWide
           ? [
               {
@@ -134,6 +145,17 @@ export function PdfViews(props: Props) {
                 onPlace={(place) => linked && right.current?.goTo(place)}
                 handleRef={left}
                 memoryRef={memory}
+              />
+            ) : original.status === "failed" && original.message === "original_missing" &&
+              props.onChooseAgain ? (
+              <Blank
+                icon="read"
+                title={t("compare.originalMissing")}
+                action={
+                  <button type="button" className="btn" onClick={props.onChooseAgain}>
+                    {t("compare.chooseAgain")}
+                  </button>
+                }
               />
             ) : original.status === "failed" ? (
               <Blank

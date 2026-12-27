@@ -45,6 +45,9 @@ function api(over: Partial<PdfPaneApi> = {}): PdfPaneApi {
     texFound: vi.fn().mockResolvedValue(true),
     savePdf: vi.fn().mockResolvedValue(true),
     saveZip: vi.fn().mockResolvedValue(true),
+    existing: vi.fn().mockResolvedValue(null),
+    saveToFolder: vi.fn().mockResolvedValue("main.pdf"),
+    rebuildOriginal: vi.fn().mockResolvedValue(new Uint8Array([3])),
     ...over,
   };
 }
@@ -63,24 +66,34 @@ function mount(
     project?: ProjectMeta;
     syncTarget?: Target;
     onReadEdits?: (overwrite: string[]) => Promise<ReadEdits>;
+    onChooseAgain?: () => Promise<void>;
   } = {},
 ) {
   const compile: Compile = { run, previewVersion: 0, compile: vi.fn() };
   const handlers = { onEngine: vi.fn(), onAuto: vi.fn(), onOpenAt: vi.fn(), onSettings: vi.fn(), onBack: vi.fn() };
-  const pane = (syncTarget?: Target) => (
+  const pane = (syncTarget?: Target, now: Compile = compile) => (
     <PdfPane
       api={a}
       project={extra.project ?? project}
-      compile={compile}
+      compile={now}
       auto={false}
       viewing={extra.viewing ?? null}
       syncTarget={syncTarget}
       onReadEdits={extra.onReadEdits}
+      onChooseAgain={extra.onChooseAgain}
       {...handlers}
     />
   );
   const { rerender } = render(pane(extra.syncTarget));
-  return { compile, handlers, api: a, jump: (to: Target) => rerender(pane(to)) };
+  return {
+    compile,
+    handlers,
+    api: a,
+    jump: (to: Target) => rerender(pane(to)),
+    /** A compile that ended since: its answer and the new preview version. */
+    compiled: (next: CompileRun, previewVersion: number) =>
+      rerender(pane(extra.syncTarget, { ...compile, run: next, previewVersion })),
+  };
 }
 
 describe("PdfPane", () => {
@@ -385,6 +398,159 @@ describe("PdfPane", () => {
     expect(toggle.getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(toggle);
     expect(handlers.onAuto).toHaveBeenCalledWith(true);
+  });
+});
+
+/** A folder project with its original beside it. */
+const pair: ProjectMeta = {
+  ...project,
+  folder: "D:\\paper\\VI",
+  original_pdf: "disk",
+  disk_original: { tex: "D:\\paper\\EN\\main.tex" },
+};
+const ok: ProjectCompile = { ...failed, status: "success", messages: [] };
+const item = (name: string) => screen.getByRole("menuitem", { name }) as HTMLButtonElement;
+const openSave = () => fireEvent.click(screen.getByRole("button", { name: "Lưu" }));
+const note = "PDF có sẵn, chưa biên dịch";
+
+describe("PdfPane with a folder project", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("shows the folder's PDF until a compile makes a preview", async () => {
+    const preview = vi.fn().mockResolvedValueOnce(null).mockResolvedValue(new Uint8Array([9]));
+    const existing = vi.fn().mockResolvedValue(new Uint8Array([8]));
+    const { compiled } = mount({ status: "idle" }, api({ preview, existing }), {
+      project: { ...project, folder: "D:\\paper", use_existing_pdf: true },
+    });
+    expect(await screen.findByRole("img", { name: "Trang 1" })).toBeTruthy();
+    expect(screen.getByText(note)).toBeTruthy();
+    expect(existing).toHaveBeenCalledWith("paper");
+    expect(screen.queryByText(/Chưa có bản PDF/)).toBeNull();
+    openSave();
+    expect(item("PDF").disabled).toBe(true);
+    openSave();
+
+    compiled({ status: "done", result: ok }, 1);
+    await vi.waitFor(() => expect(screen.queryByText(note)).toBeNull());
+    expect(await screen.findByRole("img", { name: "Trang 1" })).toBeTruthy();
+    openSave();
+    expect(item("PDF").disabled).toBe(false);
+  });
+
+  it("does not ask for the folder's PDF unless the project uses it", async () => {
+    const { api: a } = mount({ status: "idle" }, api({ preview: vi.fn().mockResolvedValue(null) }), {
+      project: { ...project, folder: "D:\\paper" },
+    });
+    await screen.findByText("Chưa có bản PDF. Bấm Biên dịch hoặc Ctrl+Enter.");
+    expect(a.existing).not.toHaveBeenCalled();
+    expect(screen.queryByText(note)).toBeNull();
+  });
+
+  it("has no link toggle for a disk original", async () => {
+    localStorage.setItem(PDF_VIEW_KEY, JSON.stringify({ paper: "both" }));
+    mount({ status: "idle" }, api(), { project: pair });
+    await screen.findByRole("region", { name: "Bản gốc" });
+    expect(screen.queryByRole("button", { name: "Cuộn cùng nhau" })).toBeNull();
+  });
+
+  it("offers saving into the folder only after a good compile", async () => {
+    mount({ status: "done", result: failed }, api(), { project: pair });
+    await screen.findByRole("img", { name: "Trang 1" });
+    openSave();
+    expect(item("Lưu vào thư mục").disabled).toBe(true);
+    expect(item("PDF").disabled).toBe(false);
+    cleanup();
+    mount({ status: "running", last: ok }, api(), { project: pair });
+    openSave();
+    expect(item("Lưu vào thư mục").disabled).toBe(true);
+    cleanup();
+    mount({ status: "idle" });
+    openSave();
+    expect(screen.queryByRole("menuitem", { name: "Lưu vào thư mục" })).toBeNull();
+  });
+
+  it("saves into the folder and says which file it wrote", async () => {
+    const { api: a, compiled } = mount({ status: "done", result: ok }, api({
+      saveToFolder: vi.fn().mockResolvedValue("sub/paper.pdf"),
+    }), { project: pair });
+    openSave();
+    fireEvent.click(item("Lưu vào thư mục"));
+    expect(a.saveToFolder).toHaveBeenCalledWith("paper");
+    expect(await screen.findByText("Đã lưu paper.pdf vào thư mục.")).toBeTruthy();
+    expect(screen.queryByRole("menu")).toBeNull();
+    compiled({ status: "running", last: ok }, 0);
+    expect(screen.queryByText("Đã lưu paper.pdf vào thư mục.")).toBeNull();
+  });
+
+  it("says why it could not save into the folder", async () => {
+    mount({ status: "done", result: ok }, api({ saveToFolder: vi.fn().mockRejectedValue("read_only") }), {
+      project: pair,
+    });
+    openSave();
+    fireEvent.click(item("Lưu vào thư mục"));
+    expect((await screen.findByRole("alert")).textContent).toContain("chỉ đọc");
+  });
+
+  it("builds the original again and shows that build", async () => {
+    let finish: (bytes: Uint8Array) => void = () => {};
+    const rebuildOriginal = vi.fn(() => new Promise<Uint8Array>((resolve) => (finish = resolve)));
+    const { api: a } = mount({ status: "idle" }, api({ rebuildOriginal }), { project: pair });
+    expect(screen.queryByRole("button", { name: "Biên dịch lại bản gốc" })).toBeNull();
+    fireEvent.click(choice("Bản gốc"));
+    await screen.findByRole("img", { name: "Trang 1" });
+    const rebuild = () => screen.getByRole("button", { name: "Biên dịch lại bản gốc" }) as HTMLButtonElement;
+    fireEvent.click(rebuild());
+    expect(rebuildOriginal).toHaveBeenCalledWith("paper");
+    expect(rebuild().disabled).toBe(true);
+    expect(screen.getByText("Đang chuẩn bị bản gốc…")).toBeTruthy();
+    finish(new Uint8Array([3]));
+    expect(await screen.findByRole("img", { name: "Trang 1" })).toBeTruthy();
+    expect(rebuild().disabled).toBe(false);
+    expect(a.original).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps quiet about a cancelled rebuild, and says why one failed", async () => {
+    const rebuildOriginal = vi.fn().mockRejectedValueOnce("cancelled").mockRejectedValue("does_not_compile");
+    mount({ status: "idle" }, api({ rebuildOriginal }), { project: pair });
+    fireEvent.click(choice("Bản gốc"));
+    await screen.findByRole("img", { name: "Trang 1" });
+    const rebuild = () => screen.getByRole("button", { name: "Biên dịch lại bản gốc" }) as HTMLButtonElement;
+    fireEvent.click(rebuild());
+    await vi.waitFor(() => expect(rebuild().disabled).toBe(false));
+    expect(screen.queryByText("Không có bản gốc")).toBeNull();
+    expect(await screen.findByRole("img", { name: "Trang 1" })).toBeTruthy();
+    fireEvent.click(rebuild());
+    expect(await screen.findByText("Không có bản gốc")).toBeTruthy();
+    expect(screen.getByText(/không biên dịch được trên máy này/)).toBeTruthy();
+  });
+
+  it("has no rebuild for a paper's original", async () => {
+    mount({ status: "idle" }, api(), { project: translatedPaper });
+    fireEvent.click(choice("Bản gốc"));
+    await screen.findByRole("img", { name: "Trang 1" });
+    expect(screen.queryByRole("button", { name: "Biên dịch lại bản gốc" })).toBeNull();
+  });
+
+  it("asks for the folder again when the original is gone, then reads it again", async () => {
+    const original = vi.fn().mockRejectedValueOnce("original_missing").mockResolvedValue(new Uint8Array([2]));
+    const onChooseAgain = vi.fn().mockResolvedValue(undefined);
+    mount({ status: "idle" }, api({ original }), { project: pair, onChooseAgain });
+    fireEvent.click(choice("Bản gốc"));
+    expect(await screen.findByText("Không tìm thấy bản gốc trên máy nữa.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Chọn lại…" }));
+    expect(onChooseAgain).toHaveBeenCalled();
+    expect(await screen.findByRole("img", { name: "Trang 1" })).toBeTruthy();
+  });
+
+  it("says why choosing again failed", async () => {
+    const onChooseAgain = vi.fn().mockRejectedValue("no_tex");
+    mount({ status: "idle" }, api({ original: vi.fn().mockRejectedValue("original_missing") }), {
+      project: pair,
+      onChooseAgain,
+    });
+    fireEvent.click(choice("Bản gốc"));
+    fireEvent.click(await screen.findByRole("button", { name: "Chọn lại…" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Không tìm thấy file .tex");
   });
 });
 

@@ -191,6 +191,9 @@ vi.mock("./api/commands", () => ({
   projectPreview: () => Promise.resolve(null),
   paperPdf: () => Promise.resolve(null),
   projectOriginal: vi.fn(),
+  projectExistingPdf: () => Promise.resolve(null),
+  savePdfToFolder: vi.fn(),
+  rebuildProjectOriginal: vi.fn(),
   appVersion: () => Promise.resolve("0.1.1"),
   checkUpdate: () => Promise.resolve(null),
   downloadUpdate: vi.fn(),
@@ -1153,6 +1156,28 @@ describe("App", () => {
         original: null,
         use_existing_pdf: true,
       });
+    });
+
+    it("reads the folder both came from again when the original is gone", async () => {
+      vi.mocked(scanFolder).mockResolvedValue(scanned("main.tex"));
+      vi.mocked(projectOriginal).mockRejectedValue("original_missing");
+      vi.mocked(openFolderProject).mockImplementation(() => {
+        projects = [
+          {
+            ...thesis,
+            folder: "D:\\work\\VI",
+            original_pdf: "disk",
+            disk_original: { tex: "D:\\work\\EN\\main.tex" },
+          },
+        ];
+        return Promise.resolve({ project: thesis, file: "main.tex" });
+      });
+      localStorage.setItem("paperz.pdfView", JSON.stringify({ "luan-van": "original" }));
+      await fromBlankScreen();
+      await opened();
+      fireEvent.click(await screen.findByRole("button", { name: "Chọn lại…" }));
+      await vi.waitFor(() => expect(scanFolder).toHaveBeenLastCalledWith("D:\\work"));
+      expect(pickFolder).toHaveBeenCalledTimes(1);
     });
 
     it("says when the folder has no .tex", async () => {

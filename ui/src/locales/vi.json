@@ -571,7 +571,18 @@
     "more": "Thêm",
     "menu": "Các nút khác"
   },
+  "pdf": {
+    "existing": "PDF có sẵn, chưa biên dịch"
+  },
+  "save": {
+    "toFolder": "Lưu vào thư mục",
+    "toFolderDone": "Đã lưu {{name}} vào thư mục.",
+    "readOnly": "Không ghi được: bản gốc chỉ đọc."
+  },
   "compare": {
+    "originalMissing": "Không tìm thấy bản gốc trên máy nữa.",
+    "chooseAgain": "Chọn lại…",
+    "rebuildOriginal": "Biên dịch lại bản gốc",
     "noPdf": "Bài này chưa có PDF dịch",
     "noPdfHint": "Xuất PDF dịch để xem PDF gốc và PDF dịch cạnh nhau, cùng trang.",
     "made": "PDF dịch tạo lúc {{time}}; bản dịch thêm sau đó chưa có trong này",
