@@ -312,6 +312,58 @@ fn opening_again_keeps_the_project_and_updates_the_original() {
 }
 
 #[test]
+fn opening_the_translation_alone_keeps_the_pair() {
+    let (_library, projects, dir) = pair_setup();
+    let first = ok(open_folder_project(
+        &projects,
+        dir.path(),
+        &FolderChoice {
+            use_existing_pdf: true,
+            ..choice("VI/a_vi.tex", Some("EN/a_en.tex"))
+        },
+    ))
+    .project;
+
+    let again = ok(open_folder_project(
+        &projects,
+        &dir.path().join("VI"),
+        &choice("a_vi.tex", None),
+    ))
+    .project;
+    assert_eq!(again.id, first.id);
+    assert_eq!(again.disk_original, first.disk_original);
+    assert_eq!(again.original_pdf, Some(OriginalPdf::Disk));
+    assert!(again.use_existing_pdf);
+    assert_eq!(ok(projects.meta(&first.id)), first);
+}
+
+#[test]
+fn swapped_sides_in_one_folder_open_the_other_way_round() {
+    let library = ok(tempfile::tempdir());
+    let projects = Projects::new(library.path());
+    let dir = ok(tempfile::tempdir());
+    write(dir.path(), "x_en.tex", ENGLISH);
+    write(dir.path(), "x_vi.tex", VIETNAMESE);
+    let first = ok(open_folder_project(
+        &projects,
+        dir.path(),
+        &choice("x_vi.tex", Some("x_en.tex")),
+    ))
+    .project;
+
+    let swapped = ok(open_folder_project(
+        &projects,
+        dir.path(),
+        &choice("x_en.tex", Some("x_vi.tex")),
+    ))
+    .project;
+    assert_eq!(swapped.id, first.id);
+    assert_eq!(swapped.main_file, "x_en.tex");
+    let tex = swapped.disk_original.map(|o| o.tex).unwrap_or_default();
+    assert!(Path::new(&tex).ends_with("x_vi.tex"), "{tex}");
+}
+
+#[test]
 fn the_same_file_on_both_sides_is_refused() {
     let (_library, projects, dir) = pair_setup();
     let mut originals = vec!["VI/a_vi.tex"];

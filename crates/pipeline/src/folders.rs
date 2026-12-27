@@ -128,8 +128,9 @@ pub fn scan_folder(folder: &Path) -> Result<FolderScan, ProjectError> {
 /// Opens what was chosen in `folder` as a project: the translation's folder, compiling the
 /// translation ([`Projects::open_folder`]). With an original the project is a pair, named
 /// after `folder` when it is new; the original is recorded with its PDF when that is beside
-/// it. Both files must be `.tex` files inside `folder`, and not the same one. Nothing is
-/// written to `folder`.
+/// it. Without an original, a project that already is a pair keeps its original and its
+/// PDF setting. Both files must be `.tex` files inside `folder`, and not the same one.
+/// Nothing is written to `folder`.
 pub fn open_folder_project(
     projects: &Projects,
     folder: &Path,
@@ -168,7 +169,23 @@ pub fn open_folder_project(
     });
     let name = original.as_ref().map(|_| name_of(&folder));
     let project = projects.open_folder(parent, &file, engine, name.as_deref())?;
-    let project = projects.set_disk_original(&project.id, original, choice.use_existing_pdf)?;
+    let Some(original) = original else {
+        // Opening the translation alone keeps the pair it is in.
+        if project.disk_original.is_some() {
+            return Ok(OpenedTex { project, file });
+        }
+        let project = projects.set_disk_original(&project.id, None, choice.use_existing_pdf)?;
+        return Ok(OpenedTex { project, file });
+    };
+    let project =
+        projects.set_disk_original(&project.id, Some(original), choice.use_existing_pdf)?;
+    // A translation that was the old original's file could not become the main file
+    // before; with the new original recorded it can.
+    let project = if project.main_file == file {
+        project
+    } else {
+        projects.open_folder(parent, &file, engine, None)?
+    };
     Ok(OpenedTex { project, file })
 }
 

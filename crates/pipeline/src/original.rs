@@ -54,6 +54,18 @@ const STAMP_FILE: &str = "stamp.json";
 const STAMPED: [&str; 5] = ["tex", "bib", "sty", "cls", "bst"];
 /// The most files a [`Stamp`] is made of.
 const MAX_STAMPED: usize = 2000;
+/// The most of an original's folder copied to build it.
+const MAX_COPIED: Caps = Caps {
+    files: MAX_STAMPED,
+    bytes: 200 * 1024 * 1024,
+};
+
+/// How much of a folder may be copied.
+#[derive(Debug, Clone, Copy)]
+struct Caps {
+    files: usize,
+    bytes: u64,
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum OriginalError {
@@ -81,6 +93,8 @@ pub enum OriginalError {
     Compile(#[from] CompileError),
     #[error("the original is no longer at {0}")]
     OriginalMissing(String),
+    #[error("the original's folder is too large to copy and build")]
+    TooLarge,
     #[error(transparent)]
     Sync(#[from] SyncError),
 }
@@ -103,7 +117,7 @@ pub async fn original_pdf(
     let meta = projects.meta(id)?;
     if meta.original_pdf == Some(OriginalPdf::Disk) {
         let original = disk_original(&meta)?;
-        return match shown_disk_pdf(projects, &meta, original)? {
+        return match shown_disk_pdf(projects, &meta, original).await? {
             Some((_, pdf)) => Ok(fs::read(pdf)?),
             None => build_disk(projects, tex, &meta, original, timeout).await,
         };
@@ -176,7 +190,7 @@ pub async fn sync_original(
     let Some(main) = Path::new(&original.tex).file_name() else {
         return Err(OriginalError::OriginalMissing(original.tex.clone()));
     };
-    let Some((folder, pdf)) = shown_disk_pdf(projects, &meta, original)? else {
+    let Some((folder, pdf)) = shown_disk_pdf(projects, &meta, original).await? else {
         return Ok(None);
     };
     if !pdf.with_extension("synctex.gz").is_file() {
@@ -199,12 +213,13 @@ fn disk_original(meta: &ProjectMeta) -> Result<&DiskOriginal, OriginalError> {
 
 /// The PDF that shows for the original on disk of `meta`, after the folder its source was
 /// compiled in: the build in [`DISK_DIR`] while its stamp is current, else the original's
-/// own PDF when the project uses that; `None` when it is to be built. Needs no TeX.
-fn shown_disk_pdf(
+/// own PDF when the project uses that (`<stem>.pdf` beside it, made since pairing or not,
+/// else the one recorded); `None` when it is to be built. Needs no TeX.
+async fn shown_disk_pdf(
     projects: &Projects,
     meta: &ProjectMeta,
     original: &DiskOriginal,
-) -> io::Result<Option<(PathBuf, PathBuf)>> {
+) -> Result<Option<(PathBuf, PathBuf)>, OriginalError> {
     let source = Path::new(&original.tex);
     let work = disk_dir(projects, &meta.id)?;
     let built = work.join(pdf_name(source));
@@ -213,12 +228,18 @@ fn shown_disk_pdf(
         .and_then(|json| serde_json::from_slice(&json).ok());
     if let Some(kept) = kept
         && built.is_file()
-        && kept == stamp(source, &skipped(meta, source))?
     {
-        return Ok(Some((work.join(DISK_SOURCE), built)));
+        let (source, skip) = (source.to_path_buf(), skipped(meta, source));
+        if kept == blocking(move || stamp(&source, &skip)).await?? {
+            return Ok(Some((work.join(DISK_SOURCE), built)));
+        }
     }
-    let own = original.pdf.as_ref().filter(|_| meta.use_existing_pdf);
-    let own = own.map(PathBuf::from).filter(|pdf| pdf.is_file());
+    if !meta.use_existing_pdf {
+        return Ok(None);
+    }
+    let own = std::iter::once(source.with_extension("pdf"))
+        .chain(original.pdf.as_ref().map(PathBuf::from))
+        .find(|pdf| pdf.is_file());
     Ok(own
         .zip(source.parent())
         .map(|(pdf, dir)| (dir.to_path_buf(), pdf)))
@@ -255,18 +276,23 @@ fn stamp(source: &Path, skip: &[PathBuf]) -> io::Result<Stamp> {
     let mut left = MAX_STAMPED;
     // A file has a parent.
     let folder = source.parent().unwrap_or(source);
-    walk_original(folder, skip, &mut |entry| {
-        let stamped = entry
-            .path()
+    walk_original(folder, skip, &mut |path, is_dir| {
+        let stamped = path
             .extension()
             .and_then(|e| e.to_str())
             .is_some_and(|e| STAMPED.iter().any(|s| e.eq_ignore_ascii_case(s)));
-        if !stamped || entry.file_type()?.is_dir() || left == 0 {
+        if !stamped || is_dir || left == 0 {
             return Ok(());
         }
         left -= 1;
-        let meta = entry.metadata()?;
-        let modified = meta.modified()?.duration_since(UNIX_EPOCH);
+        // Left out, as an unreadable folder is.
+        let Ok(meta) = fs::metadata(path) else {
+            return Ok(());
+        };
+        let Ok(modified) = meta.modified() else {
+            return Ok(());
+        };
+        let modified = modified.duration_since(UNIX_EPOCH);
         let millis = modified.map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
         made.newest = made.newest.max(millis);
         made.size = made.size.saturating_add(meta.len());
@@ -287,16 +313,36 @@ fn skipped(meta: &ProjectMeta, source: &Path) -> Vec<PathBuf> {
 }
 
 /// Visits the files and folders of an original's folder, by name, a folder before what is
-/// in it. Names starting with `.`, links and the paths in `skip` are left out.
+/// in it, with whether it is a folder. Names starting with `.`, links, the paths in `skip`
+/// and what cannot be read (a subfolder without access) are left out.
 fn walk_original(
     folder: &Path,
     skip: &[PathBuf],
-    visit: &mut impl FnMut(&fs::DirEntry) -> io::Result<()>,
+    visit: &mut impl FnMut(&Path, bool) -> io::Result<()>,
 ) -> io::Result<()> {
-    let mut entries = fs::read_dir(folder)?.collect::<io::Result<Vec<_>>>()?;
+    walk_in(folder, skip, visit, true)
+}
+
+fn walk_in(
+    folder: &Path,
+    skip: &[PathBuf],
+    visit: &mut impl FnMut(&Path, bool) -> io::Result<()>,
+    top: bool,
+) -> io::Result<()> {
+    let entries = match fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(error) if !top => {
+            tracing::warn!(folder = %folder.display(), %error, "left out a folder of the original");
+            return Ok(());
+        }
+        Err(error) => return Err(error),
+    };
+    let mut entries: Vec<_> = entries.filter_map(Result::ok).collect();
     entries.sort_by_key(fs::DirEntry::file_name);
     for entry in entries {
-        let kind = entry.file_type()?;
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
         let path = entry.path();
         if entry.file_name().to_string_lossy().starts_with('.')
             || !(kind.is_dir() || kind.is_file())
@@ -304,12 +350,68 @@ fn walk_original(
         {
             continue;
         }
-        visit(&entry)?;
+        visit(&path, kind.is_dir())?;
         if kind.is_dir() {
-            walk_original(&path, skip, visit)?;
+            walk_in(&path, skip, visit, false)?;
         }
     }
     Ok(())
+}
+
+/// Copies `folder`, the original's (less `skip`), to [`DISK_SOURCE`] in `work`, after
+/// removing all of `work`; returns that copy. A folder of more than `caps`
+/// is [`OriginalError::TooLarge`], and then `work` is left as it was.
+fn copy_original(
+    folder: &Path,
+    skip: &[PathBuf],
+    work: &Path,
+    caps: Caps,
+) -> Result<PathBuf, OriginalError> {
+    let mut found: Vec<(PathBuf, bool)> = Vec::new();
+    let (mut files, mut bytes) = (0usize, 0u64);
+    let mut over = false;
+    let walked = walk_original(folder, skip, &mut |path, is_dir| {
+        if !is_dir {
+            files += 1;
+            bytes = bytes.saturating_add(fs::metadata(path).map_or(0, |m| m.len()));
+            if files > caps.files || bytes > caps.bytes {
+                over = true;
+                return Err(io::Error::other("over the caps"));
+            }
+        }
+        found.push((path.to_path_buf(), is_dir));
+        Ok(())
+    });
+    if over {
+        return Err(OriginalError::TooLarge);
+    }
+    walked?;
+    // All of it: the stamp says nothing of another original's PDF left here.
+    remove_dir(work)?;
+    let copy = work.join(DISK_SOURCE);
+    fs::create_dir_all(&copy)?;
+    for (path, is_dir) in found {
+        // Every visited path is under `folder`.
+        let target = copy.join(path.strip_prefix(folder).map_err(io::Error::other)?);
+        if is_dir {
+            fs::create_dir_all(target)?;
+        } else if let Err(error) = fs::copy(&path, target) {
+            if error.kind() != io::ErrorKind::PermissionDenied {
+                return Err(error.into());
+            }
+            tracing::warn!(file = %path.display(), %error, "left out a file of the original");
+        }
+    }
+    Ok(copy)
+}
+
+/// Runs `work`, which reads or writes files, away from the async threads.
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, OriginalError> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|e| OriginalError::Io(io::Error::other(e)))
 }
 
 /// Builds the original in [`DISK_DIR`], in place of what was there.
@@ -329,23 +431,18 @@ async fn build_disk(
     let work = disk_dir(projects, &meta.id)?;
     let stamp_file = work.join(STAMP_FILE);
     // Taken before the copy, so a change made while TeX runs is built next time.
-    let now = stamp(source, &skip)?;
+    let now = {
+        let (source, skip) = (source.to_path_buf(), skip.clone());
+        blocking(move || stamp(&source, &skip)).await??
+    };
     let tex = tex.ok_or(OriginalError::NoTex)?;
-    // All of it: the stamp says nothing of another original's PDF left here.
-    remove_dir(&work)?;
-    let copy = work.join(DISK_SOURCE);
-    fs::create_dir_all(&copy)?;
-    walk_original(folder, &skip, &mut |entry| {
-        let path = entry.path();
-        // Every visited path is under `folder`.
-        let target = copy.join(path.strip_prefix(folder).map_err(io::Error::other)?);
-        if entry.file_type()?.is_dir() {
-            fs::create_dir_all(target)
-        } else {
-            fs::copy(path, target).map(drop)
-        }
-    })?;
-    let findings = check_dir(&copy)?;
+    let (folder, work_dir) = (folder.to_path_buf(), work.clone());
+    let (copy, findings) = blocking(move || -> Result<_, OriginalError> {
+        let copy = copy_original(&folder, &skip, &work_dir, MAX_COPIED)?;
+        let findings = check_dir(&copy)?;
+        Ok((copy, findings))
+    })
+    .await??;
     if !findings.is_empty() {
         return Err(OriginalError::Refused(findings));
     }
@@ -583,6 +680,98 @@ mod tests {
         ok(fs::write(work.join("x_en.synctex.gz"), "data"));
         let spot = sync_original(&projects, &tex, &meta.id, 1).await;
         assert!(matches!(spot, Err(OriginalError::Sync(_))), "{spot:?}");
+    }
+
+    #[tokio::test]
+    async fn a_pdf_made_after_pairing_shows() {
+        let (home, projects, dir, meta) = side_by_side();
+        let original = meta
+            .disk_original
+            .clone()
+            .map(|o| DiskOriginal { pdf: None, ..o });
+        let meta = ok(projects.set_disk_original(&meta.id, original, true));
+        ok(fs::write(dir.path().join("x_en.pdf"), "%PDF later"));
+        assert_eq!(shown(&projects, &meta.id).await, b"%PDF later");
+        let tex = no_programs(home.path());
+        ok(fs::write(dir.path().join("x_en.synctex.gz"), "data"));
+        let spot = sync_original(&projects, &tex, &meta.id, 1).await;
+        assert!(matches!(spot, Err(OriginalError::Sync(_))), "{spot:?}");
+    }
+
+    /// A folder with `main.tex`, `a.sty` and `figures/b.png`, 4 bytes each, and a build
+    /// folder that holds an old build.
+    fn three_files() -> (tempfile::TempDir, PathBuf, PathBuf) {
+        let dir = ok(tempfile::tempdir());
+        let folder = dir.path().join("en");
+        ok(fs::create_dir_all(folder.join("figures")));
+        for name in ["main.tex", "a.sty", "figures/b.png"] {
+            ok(fs::write(folder.join(name), "abcd"));
+        }
+        let work = dir.path().join("work");
+        ok(fs::create_dir_all(&work));
+        ok(fs::write(work.join("main.pdf"), "%PDF old"));
+        (dir, folder, work)
+    }
+
+    #[test]
+    fn a_folder_over_the_caps_is_too_large_and_not_copied() {
+        let (_dir, folder, work) = three_files();
+        for caps in [
+            Caps {
+                files: 2,
+                bytes: u64::MAX,
+            },
+            Caps {
+                files: 10,
+                bytes: 11,
+            },
+        ] {
+            let result = copy_original(&folder, &[], &work, caps);
+            assert!(matches!(result, Err(OriginalError::TooLarge)), "{result:?}");
+            assert!(work.join("main.pdf").is_file(), "the old build stays");
+            assert!(!work.join(DISK_SOURCE).exists());
+        }
+        let copy = ok(copy_original(
+            &folder,
+            &[],
+            &work,
+            Caps {
+                files: 3,
+                bytes: 12,
+            },
+        ));
+        assert!(!work.join("main.pdf").exists());
+        for name in ["main.tex", "a.sty", "figures/b.png"] {
+            assert_eq!(ok(fs::read(copy.join(name))), b"abcd");
+        }
+    }
+
+    #[test]
+    fn the_copy_caps_are_two_thousand_files_and_200_mib() {
+        assert_eq!(MAX_COPIED.files, MAX_STAMPED);
+        assert_eq!(MAX_COPIED.bytes, 200 * 1024 * 1024);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_unreadable_subfolder_is_left_out() {
+        use std::os::unix::fs::PermissionsExt;
+        let (_dir, folder, work) = three_files();
+        let locked = folder.join("locked");
+        ok(fs::create_dir(&locked));
+        ok(fs::write(locked.join("c.tex"), "x"));
+        ok(fs::set_permissions(
+            &locked,
+            fs::Permissions::from_mode(0o000),
+        ));
+        let stamped = stamp(&folder.join("main.tex"), &[]);
+        let copied = copy_original(&folder, &[], &work, MAX_COPIED);
+        ok(fs::set_permissions(
+            &locked,
+            fs::Permissions::from_mode(0o755),
+        ));
+        assert_eq!(ok(stamped).size, 8);
+        assert!(ok(copied).join("main.tex").is_file());
     }
 
     #[tokio::test]
