@@ -2187,6 +2187,11 @@
           "format": "uint64",
           "minimum": 0,
           "description": "Bytes; 0 for a folder."
+        },
+        "read_only": {
+          "type": "boolean",
+          "description": "Part of the original of a pair project: the file commands refuse to change it.",
+          "default": false
         }
       },
       "required": [

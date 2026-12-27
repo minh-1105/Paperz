@@ -728,6 +728,7 @@ fn project_error(error: ProjectError) -> String {
         ProjectError::Exists(_) => "exists".to_owned(),
         ProjectError::NotText(_) => "not_text".to_owned(),
         ProjectError::TooLarge(_) => "too_large".to_owned(),
+        ProjectError::ReadOnly(_) => "read_only".to_owned(),
         other => message(other),
     }
 }
@@ -1337,6 +1338,7 @@ mod tests {
         assert_eq!(code(ProjectError::NotText("a".into())), "not_text");
         assert_eq!(code(ProjectError::TooLarge("a".into())), "too_large");
         assert_eq!(code(ProjectError::NotFound("a".into())), "not_found");
+        assert_eq!(code(ProjectError::ReadOnly("a".into())), "read_only");
     }
 
     #[test]

@@ -12,6 +12,10 @@
 //! or (following links) ends up outside the project folder. Nothing here overwrites a file the
 //! user did not ask to write: create, rename and import refuse or number around a name that
 //! is taken.
+//!
+//! The original of a pair project ([`ProjectMeta::disk_original`]) is only ever read: its
+//! `.tex` and PDF, and its folder when that is one of its own inside the project folder,
+//! are refused by every file command that would change them.
 
 use std::fs;
 use std::io::{self, Write};
@@ -145,6 +149,9 @@ pub struct FileEntry {
     pub kind: EntryKind,
     /// Bytes; 0 for a folder.
     pub size: u64,
+    /// Part of the original of a pair project: the file commands refuse to change it.
+    #[serde(default)]
+    pub read_only: bool,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -161,6 +168,8 @@ pub enum ProjectError {
     NotText(String),
     #[error("{0:?} is too large")]
     TooLarge(String),
+    #[error("{0:?} belongs to the original and is read only")]
+    ReadOnly(String),
     #[error("file error: {0}")]
     Io(#[from] io::Error),
     #[error("project.json: {0}")]
@@ -410,6 +419,15 @@ impl Projects {
         let dir = self.files_dir(id)?;
         let mut out = Vec::new();
         walk(&dir, "", &mut out)?;
+        let protected = self.protected(&self.meta(id)?);
+        if !protected.is_empty() {
+            // The walk follows no folder links, so the real folder plus a path is enough.
+            let root = compare_key(&dir);
+            for entry in &mut out {
+                let path = fold_case(&root.join(&entry.path));
+                entry.read_only = protected.iter().any(|p| path.starts_with(p));
+            }
+        }
         Ok(out)
     }
 
@@ -551,6 +569,7 @@ impl Projects {
     /// Replaces (or creates) a text file, atomically. Its folder must exist.
     pub fn write_text(&self, id: &str, path: &str, text: &str) -> Result<(), ProjectError> {
         let file = self.resolve(id, path)?;
+        self.guard(id, &file, path)?;
         if file.is_dir() {
             return Err(ProjectError::Exists(path.to_owned()));
         }
@@ -576,6 +595,7 @@ impl Projects {
     /// Creates an empty file; refuses a name that is taken.
     pub fn create_file(&self, id: &str, path: &str) -> Result<(), ProjectError> {
         let file = self.resolve(id, path)?;
+        self.guard(id, &file, path)?;
         fs::OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -591,6 +611,7 @@ impl Projects {
     /// Creates a folder; refuses a name that is taken.
     pub fn create_dir(&self, id: &str, path: &str) -> Result<(), ProjectError> {
         let dir = self.resolve(id, path)?;
+        self.guard(id, &dir, path)?;
         fs::create_dir(&dir).map_err(|e| match e.kind() {
             io::ErrorKind::AlreadyExists => ProjectError::Exists(path.to_owned()),
             io::ErrorKind::NotFound => ProjectError::NotFound(path.to_owned()),
@@ -602,6 +623,8 @@ impl Projects {
     pub fn rename(&self, id: &str, from: &str, to: &str) -> Result<(), ProjectError> {
         let source = self.resolve(id, from)?;
         let target = self.resolve(id, to)?;
+        self.guard_tree(id, &source, from)?;
+        self.guard_tree(id, &target, to)?;
         if fs::symlink_metadata(&source).is_err() {
             return Err(ProjectError::NotFound(from.to_owned()));
         }
@@ -618,6 +641,7 @@ impl Projects {
     /// Deletes a file, or a folder with everything in it.
     pub fn delete(&self, id: &str, path: &str) -> Result<(), ProjectError> {
         let target = self.resolve(id, path)?;
+        self.guard_tree(id, &target, path)?;
         let meta = fs::symlink_metadata(&target).map_err(|e| not_found(e, path))?;
         if meta.is_dir() {
             fs::remove_dir_all(&target)?;
@@ -643,6 +667,14 @@ impl Projects {
         if !folder.is_dir() {
             return Err(ProjectError::NotFound(dir.to_owned()));
         }
+        let protected = self.protected(&self.meta(id)?);
+        let is_protected = |path: &Path| {
+            let path = compare_key(path);
+            protected.iter().any(|p| path.starts_with(p))
+        };
+        if is_protected(&folder) {
+            return Err(ProjectError::ReadOnly(dir.to_owned()));
+        }
         let name = source
             .file_name()
             .and_then(|n| n.to_str())
@@ -664,6 +696,14 @@ impl Projects {
                 format!("{dir}/{candidate}")
             };
             let target = self.resolve(id, &rel)?;
+            if is_protected(&target) {
+                // A name the original has is taken; one it lost must not come back.
+                if fs::symlink_metadata(&target).is_err() {
+                    return Err(ProjectError::ReadOnly(rel));
+                }
+                n += 1;
+                continue;
+            }
             match fs::OpenOptions::new()
                 .write(true)
                 .create_new(true)
@@ -678,12 +718,61 @@ impl Projects {
                         path: rel,
                         kind: EntryKind::File,
                         size,
+                        read_only: false,
                     });
                 }
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => n += 1,
                 Err(e) => return Err(e.into()),
             }
         }
+    }
+
+    /// What the file commands must not change in `meta`'s project: the original's `.tex`
+    /// and PDF, and the original's folder when it is one of its own strictly inside the
+    /// project folder. As [`compare_key`]s; empty without an original.
+    fn protected(&self, meta: &ProjectMeta) -> Vec<PathBuf> {
+        let Some(original) = &meta.disk_original else {
+            return Vec::new();
+        };
+        let tex = Path::new(&original.tex);
+        let mut out: Vec<PathBuf> = std::iter::once(tex)
+            .chain(original.pdf.as_deref().map(Path::new))
+            .map(compare_key)
+            .collect();
+        let dir = match &meta.folder {
+            Some(folder) => PathBuf::from(folder),
+            None => self.dir(&meta.id),
+        };
+        if let Some(own) = tex.parent().map(compare_key) {
+            let dir = compare_key(&dir);
+            if own != dir && own.starts_with(&dir) {
+                out.push(own);
+            }
+        }
+        out
+    }
+
+    /// Refuses `target` (`path` of project `id`, resolved) when it is protected or inside a
+    /// protected folder.
+    fn guard(&self, id: &str, target: &Path, path: &str) -> Result<(), ProjectError> {
+        let target = compare_key(target);
+        let protected = self.protected(&self.meta(id)?);
+        if protected.iter().any(|p| target.starts_with(p)) {
+            return Err(ProjectError::ReadOnly(path.to_owned()));
+        }
+        Ok(())
+    }
+
+    /// [`Projects::guard`] for a move or a delete, which also takes everything under
+    /// `target`: refuses a folder that holds something protected.
+    fn guard_tree(&self, id: &str, target: &Path, path: &str) -> Result<(), ProjectError> {
+        self.guard(id, target, path)?;
+        let target = compare_key(target);
+        let protected = self.protected(&self.meta(id)?);
+        if protected.iter().any(|p| p.starts_with(&target)) {
+            return Err(ProjectError::ReadOnly(path.to_owned()));
+        }
+        Ok(())
     }
 
     /// The folder of project `id`, which must be a valid id of an existing project.
@@ -779,6 +868,32 @@ fn display_path(path: &Path) -> String {
     }
 }
 
+/// `path` in the form protected paths are compared in: links and `.`/`..` followed as far
+/// as it exists (the missing rest is kept as written, so a deleted file still matches), and
+/// without letter case on Windows.
+fn compare_key(path: &Path) -> PathBuf {
+    let real = path.ancestors().find_map(|existing| {
+        let real = fs::canonicalize(existing).ok()?;
+        let rest = path.strip_prefix(existing).ok()?;
+        // Joining an empty path would add a separator.
+        Some(if rest.as_os_str().is_empty() {
+            real
+        } else {
+            real.join(rest)
+        })
+    });
+    fold_case(real.as_deref().unwrap_or(path))
+}
+
+/// `path` without letter case where the file system ignores it (Windows).
+fn fold_case(path: &Path) -> PathBuf {
+    if cfg!(windows) {
+        PathBuf::from(path.to_string_lossy().to_lowercase())
+    } else {
+        path.to_path_buf()
+    }
+}
+
 /// A file or folder name that is the same on every system: not empty, not `.`/`..`, no
 /// characters Windows forbids, no trailing dot or space.
 fn valid_name(name: &str) -> bool {
@@ -831,6 +946,7 @@ fn walk(dir: &Path, prefix: &str, out: &mut Vec<FileEntry>) -> Result<(), Projec
                 EntryKind::File
             },
             size,
+            read_only: false,
         });
         if is_dir {
             walk(&dir.join(&name), &path, out)?;

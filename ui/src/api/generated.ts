@@ -1035,6 +1035,10 @@ kind: EntryKind
  * Bytes; 0 for a folder.
  */
 size: number
+/**
+ * Part of the original of a pair project: the file commands refuse to change it.
+ */
+read_only?: boolean
 }
 /**
  * What the write pane shows after a compile.

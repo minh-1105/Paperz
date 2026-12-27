@@ -771,3 +771,180 @@ fn old_project_json_reads_without_the_new_fields() {
     assert_eq!(meta.disk_original, None);
     assert!(!meta.use_existing_pdf);
 }
+
+/// A pair project over `paper/` with `x_vi.tex`, and its original `x_en.tex`/`x_en.pdf`
+/// beside it.
+fn pair_setup() -> (tempfile::TempDir, Projects, std::path::PathBuf, String) {
+    let dir = ok(tempfile::tempdir());
+    let projects = Projects::new(dir.path().join("projects"));
+    let paper = dir.path().join("paper");
+    ok(std::fs::create_dir(&paper));
+    for (name, text) in [("x_vi.tex", "vi"), ("x_en.tex", "en"), ("x_en.pdf", "%PDF")] {
+        ok(std::fs::write(paper.join(name), text));
+    }
+    let id = ok(projects.open_folder(&paper, "x_vi.tex", Engine::PdfLatex, None)).id;
+    let original = DiskOriginal {
+        tex: paper.join("x_en.tex").display().to_string(),
+        pdf: Some(paper.join("x_en.pdf").display().to_string()),
+    };
+    ok(projects.set_disk_original(&id, Some(original), false));
+    (dir, projects, paper, id)
+}
+
+/// A pair project over `paper/main.tex`, its original being `paper/en/main.tex`.
+fn nested_pair_setup() -> (tempfile::TempDir, Projects, std::path::PathBuf, String) {
+    let dir = ok(tempfile::tempdir());
+    let projects = Projects::new(dir.path().join("projects"));
+    let paper = dir.path().join("paper");
+    ok(std::fs::create_dir_all(paper.join("en")));
+    ok(std::fs::write(paper.join("main.tex"), "vi"));
+    ok(std::fs::write(paper.join("en/main.tex"), "en"));
+    let id = ok(projects.open_folder(&paper, "main.tex", Engine::PdfLatex, None)).id;
+    let original = DiskOriginal {
+        tex: paper.join("en/main.tex").display().to_string(),
+        pdf: None,
+    };
+    ok(projects.set_disk_original(&id, Some(original), false));
+    (dir, projects, paper, id)
+}
+
+fn read_only<T: std::fmt::Debug>(result: Result<T, ProjectError>) {
+    assert!(
+        matches!(result, Err(ProjectError::ReadOnly(_))),
+        "{result:?}"
+    );
+}
+
+fn text_of(path: std::path::PathBuf) -> String {
+    ok(std::fs::read_to_string(path))
+}
+
+fn marked(projects: &Projects, id: &str) -> Vec<(String, bool)> {
+    ok(projects.tree(id))
+        .into_iter()
+        .map(|e| (e.path, e.read_only))
+        .collect()
+}
+
+#[test]
+fn the_original_files_cannot_be_written() {
+    let (_dir, projects, paper, id) = pair_setup();
+    read_only(projects.write_text(&id, "x_en.tex", "changed"));
+    read_only(projects.rename(&id, "x_en.tex", "y.tex"));
+    read_only(projects.rename(&id, "x_vi.tex", "x_en.tex"));
+    read_only(projects.delete(&id, "x_en.pdf"));
+    read_only(projects.create_file(&id, "x_en.pdf"));
+    assert_eq!(text_of(paper.join("x_en.tex")), "en");
+    assert_eq!(text_of(paper.join("x_en.pdf")), "%PDF");
+    assert_eq!(text_of(paper.join("x_vi.tex")), "vi");
+    assert!(!paper.join("y.tex").exists());
+    ok(projects.write_text(&id, "x_vi.tex", "new"));
+    assert_eq!(text_of(paper.join("x_vi.tex")), "new");
+}
+
+#[test]
+fn a_deleted_original_is_not_recreated() {
+    let (dir, projects, paper, id) = pair_setup();
+    ok(std::fs::remove_file(paper.join("x_en.pdf")));
+    read_only(projects.create_file(&id, "x_en.pdf"));
+    read_only(projects.create_dir(&id, "x_en.pdf"));
+    read_only(projects.rename(&id, "x_vi.tex", "x_en.pdf"));
+    let source = dir.path().join("x_en.pdf");
+    ok(std::fs::write(&source, "other"));
+    read_only(projects.import_file(&id, &source, ""));
+    assert!(!paper.join("x_en.pdf").exists());
+}
+
+#[test]
+fn an_import_numbers_around_the_original() {
+    let (dir, projects, paper, id) = pair_setup();
+    let source = dir.path().join("x_en.tex");
+    ok(std::fs::write(&source, "other"));
+    assert_eq!(
+        ok(projects.import_file(&id, &source, "")).path,
+        "x_en (2).tex"
+    );
+    assert_eq!(text_of(paper.join("x_en.tex")), "en");
+}
+
+#[cfg(windows)]
+#[test]
+fn another_letter_case_is_still_the_original() {
+    let (_dir, projects, paper, id) = pair_setup();
+    read_only(projects.write_text(&id, "X_EN.TEX", "changed"));
+    read_only(projects.delete(&id, "X_en.pdf"));
+    ok(std::fs::remove_file(paper.join("x_en.pdf")));
+    read_only(projects.create_file(&id, "X_EN.PDF"));
+}
+
+#[test]
+fn the_original_folder_inside_the_project_is_read_only() {
+    let (dir, projects, paper, id) = nested_pair_setup();
+    let source = dir.path().join("figure.png");
+    ok(std::fs::write(&source, "png"));
+    read_only(projects.create_file(&id, "en/new.tex"));
+    read_only(projects.create_dir(&id, "en/sub"));
+    read_only(projects.delete(&id, "en"));
+    read_only(projects.rename(&id, "en", "english"));
+    read_only(projects.rename(&id, "main.tex", "en/moved.tex"));
+    read_only(projects.import_file(&id, &source, "en"));
+    assert_eq!(text_of(paper.join("en/main.tex")), "en");
+    let inside: Vec<_> = ok(std::fs::read_dir(paper.join("en"))).collect();
+    assert_eq!(inside.len(), 1);
+    ok(projects.write_text(&id, "main.tex", "new"));
+    assert_eq!(text_of(paper.join("main.tex")), "new");
+}
+
+#[test]
+fn a_folder_holding_the_original_is_not_moved_or_deleted() {
+    let (_dir, projects, paper, id) = nested_pair_setup();
+    ok(std::fs::create_dir_all(paper.join("source/en")));
+    ok(std::fs::write(paper.join("source/en/main.tex"), "en"));
+    let original = DiskOriginal {
+        tex: paper.join("source/en/main.tex").display().to_string(),
+        pdf: None,
+    };
+    ok(projects.set_disk_original(&id, Some(original), false));
+    read_only(projects.delete(&id, "source"));
+    read_only(projects.rename(&id, "source", "old"));
+    assert_eq!(text_of(paper.join("source/en/main.tex")), "en");
+    ok(projects.create_file(&id, "source/notes.tex"));
+}
+
+#[test]
+fn tree_marks_the_original_read_only() {
+    let entry = |path: &str, read_only| (path.to_owned(), read_only);
+    let (_dir, projects, _paper, id) = pair_setup();
+    assert_eq!(
+        marked(&projects, &id),
+        [
+            entry("x_en.pdf", true),
+            entry("x_en.tex", true),
+            entry("x_vi.tex", false),
+        ]
+    );
+    let (_dir, projects, _paper, id) = nested_pair_setup();
+    assert_eq!(
+        marked(&projects, &id),
+        [
+            entry("en", true),
+            entry("en/main.tex", true),
+            entry("main.tex", false),
+        ]
+    );
+}
+
+#[test]
+fn without_an_original_nothing_is_read_only() {
+    let (dir, projects, mine) = folder_setup();
+    let id = ok(projects.open_folder(&mine, "main.tex", Engine::PdfLatex, None)).id;
+    let source = dir.path().join("figure.png");
+    ok(std::fs::write(&source, "png"));
+    assert!(marked(&projects, &id).iter().all(|(_, ro)| !ro));
+    ok(projects.write_text(&id, "main.tex", "new"));
+    ok(projects.create_file(&id, "chapters/two.tex"));
+    ok(projects.create_dir(&id, "figures"));
+    ok(projects.import_file(&id, &source, "figures"));
+    ok(projects.rename(&id, "chapters", "parts"));
+    ok(projects.delete(&id, "parts"));
+}
