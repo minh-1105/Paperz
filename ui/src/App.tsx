@@ -513,7 +513,7 @@ export function App() {
   // SyncTeX: the editor's cursor line, the PDF's visible point, the place to show.
   const cursorLine = useRef(1);
   // The line of the outline heading the cursor is under: it changes only when the cursor
-  // moves under another heading, so typing does not redraw the app.
+  // moves under another heading, so moving the cursor within one does not redraw the app.
   const [headingLine, setHeadingLine] = useState<number | null>(null);
   const markHeading = (line: number) => {
     const index = currentHeading(fileOutline, line);

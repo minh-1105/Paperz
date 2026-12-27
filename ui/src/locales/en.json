@@ -454,7 +454,7 @@
     "outlineExpand": "Expand the outline",
     "outlineFold": "Fold {{name}}",
     "outlineUnfold": "Unfold {{name}}",
-    "outlineResize": "Resize the outline",
+    "outlineResize": "Files and outline split",
     "empty": "The project has no files yet.",
     "loadFailed": "Could not read the project's files: {{message}}",
     "invalidPath": "This name cannot be used (no / \\ : * ? \" < > |, not starting with .paperz).",

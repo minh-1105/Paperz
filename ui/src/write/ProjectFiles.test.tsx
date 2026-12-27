@@ -99,7 +99,7 @@ describe("ProjectFiles", () => {
   it("stacks the tree and the outline with a separator, at the stored split", () => {
     localStorage.setItem("paperz.filesOutlineSplit", "0.7");
     render(<ProjectFiles {...props({ outline: headings })} />);
-    const handle = screen.getByRole("separator", { name: "Đổi chiều cao dàn ý" });
+    const handle = screen.getByRole("separator", { name: "Chia khung tệp và dàn ý" });
     expect(handle.getAttribute("aria-orientation")).toBe("horizontal");
     expect(handle.getAttribute("aria-valuenow")).toBe("70");
     expect(screen.getByRole("button", { name: "main.tex" })).toBeTruthy();
