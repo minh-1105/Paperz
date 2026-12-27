@@ -468,7 +468,8 @@
     "failed": "Could not do that: {{message}}",
     "notText": "This file is not UTF-8 text and cannot be edited here.",
     "tooLarge": "This file is larger than 5 MB and does not open in the editor.",
-    "saveFailed": "Not saved: {{message}}"
+    "saveFailed": "Not saved: {{message}}",
+    "saveReadOnly": "Not saved: this file belongs to the original, which is read-only."
   },
   "overlayEdits": {
     "button": "Save changes in main.tex as translations",

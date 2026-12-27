@@ -88,6 +88,7 @@ import {
 } from "./api/commands";
 import { AddPaper, pickPdf } from "./AddPaper";
 import type {
+  FileEntry,
   FolderChoice,
   FolderScan,
   PdfSpot,
@@ -107,7 +108,7 @@ import { OverwriteBar } from "./read/OverwriteBar";
 import { SetAsidePanel } from "./read/SetAsidePanel";
 import { GlossaryPanel } from "./panels/GlossaryPanel";
 import { SearchPanel } from "./panels/SearchPanel";
-import { commonFolder, parentFolder, relativeIn, samePath } from "./write/commonFolder";
+import { commonFolder, isOriginalFile, parentFolder, relativeIn, samePath } from "./write/commonFolder";
 import { NewProject, projectErrorText, texErrorText } from "./write/NewProject";
 import { OpenFolder } from "./write/OpenFolder";
 import { EditorPane } from "./write/EditorPane";
@@ -439,6 +440,22 @@ export function App() {
     () => (projectId ? projectTree(projectId) : Promise.resolve([])),
     `tree:${projectId ?? ""}:${treeVersion}`,
   );
+  // The last tree read of this project: it stays while the tree is read again.
+  const [knownTree, setKnownTree] = useState<{ projectId: string; entries: FileEntry[] } | null>(null);
+  if (tree.status === "done" && projectId && knownTree?.entries !== tree.value) {
+    setKnownTree({ projectId, entries: tree.value });
+  }
+  // The open file is the original's: as the last tree says, or, before there is one, as the
+  // pair's paths say.
+  const openReadOnly = (() => {
+    const file = project.file;
+    if (!file) return false;
+    if (knownTree?.projectId === projectId) {
+      return knownTree.entries.some((e) => e.path === file && e.read_only === true);
+    }
+    const original = projectMeta?.disk_original;
+    return Boolean(projectMeta?.folder && original && isOriginalFile(projectMeta.folder, file, original.tex));
+  })();
   const currentText = openFile.current;
   const fileOutline = useMemo(
     () => (project.file?.endsWith(".tex") && currentText ? outline(currentText) : []),
@@ -1532,10 +1549,7 @@ export function App() {
                   projectId={projectId}
                   path={project.file}
                   file={openFile}
-                  readOnly={
-                    tree.status === "done" &&
-                    tree.value.some((e) => e.path === project.file && e.read_only === true)
-                  }
+                  readOnly={openReadOnly}
                   gotoLine={gotoLine}
                   onCompile={compile.compile}
                   marks={errorLines}

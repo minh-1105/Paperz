@@ -1,6 +1,5 @@
 import { useTranslation } from "react-i18next";
 import { Blank } from "../shell/Blank";
-import { projectErrorText } from "./NewProject";
 import { LatexEditor } from "./LatexEditor";
 import { VisualView } from "./VisualView";
 import type { OpenFile } from "./useOpenFile";
@@ -63,9 +62,9 @@ export function EditorPane({
     <div className="editor-pane">
       {file.saveError && (
         <p className="notice" role="alert">
-          {t("files.saveFailed", {
-            message: file.saveError === "read_only" ? projectErrorText(t, file.saveError) : file.saveError,
-          })}
+          {file.saveError === "read_only"
+            ? t("files.saveReadOnly")
+            : t("files.saveFailed", { message: file.saveError })}
         </p>
       )}
       {readOnly && <p className="muted editor-note">{t("files.readOnlyFile")}</p>}

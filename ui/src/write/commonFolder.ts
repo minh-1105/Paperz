@@ -34,6 +34,21 @@ export function samePath(a: string, b: string): boolean {
   return plain(a) === plain(b);
 }
 
+/** Whether `file` (relative to the project folder `folder`) is one the core keeps read-only
+ *  for an original whose main file is `tex`: that `.tex`, its `<stem>.pdf`, or anything under
+ *  the original's own folder when that is strictly inside `folder`. For before the tree, which
+ *  says so itself, is known. */
+export function isOriginalFile(folder: string, file: string, tex: string): boolean {
+  const path = `${folder}/${file}`;
+  if (samePath(path, tex) || samePath(path, tex.replace(/\.tex$/i, ".pdf"))) return true;
+  const own = parentFolder(tex);
+  const inside = (outer: string, inner: string) => {
+    const shared = commonFolder(outer, inner);
+    return shared !== null && samePath(shared, outer);
+  };
+  return !samePath(own, folder) && inside(folder, own) && inside(own, path);
+}
+
 /** `path`, which is inside `folder`, relative to it with `/` between parts. */
 export function relativeIn(folder: string, path: string): string {
   return path.slice(folder.length).split(/[\\/]/).filter(Boolean).join("/");

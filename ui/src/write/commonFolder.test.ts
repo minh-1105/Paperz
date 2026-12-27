@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commonFolder, parentFolder, relativeIn, samePath } from "./commonFolder";
+import { commonFolder, isOriginalFile, parentFolder, relativeIn, samePath } from "./commonFolder";
 
 describe("parentFolder", () => {
   it("drops the file name, on either kind of separator", () => {
@@ -54,5 +54,17 @@ describe("samePath", () => {
     expect(samePath("D:\\work\\VI/main.tex", "D:\\work\\EN\\main.tex")).toBe(false);
     expect(samePath("/home/a/Main.tex", "/home/a/main.tex")).toBe(false);
     expect(samePath("/home/a//main.tex", "/home/a/main.tex")).toBe(true);
+  });
+});
+
+describe("isOriginalFile", () => {
+  it("is the original's .tex or PDF, or what is under its own folder inside the project's", () => {
+    expect(isOriginalFile("D:\\paper", "x_en.tex", "D:\\paper\\x_en.tex")).toBe(true);
+    expect(isOriginalFile("D:\\paper", "X_EN.pdf", "d:\\paper\\x_en.tex")).toBe(true);
+    expect(isOriginalFile("D:\\paper", "x_vi.tex", "D:\\paper\\x_en.tex")).toBe(false);
+    expect(isOriginalFile("D:\\paper", "en/fig.png", "D:\\paper\\en\\main.tex")).toBe(true);
+    expect(isOriginalFile("D:\\paper", "english/a.tex", "D:\\paper\\en\\main.tex")).toBe(false);
+    expect(isOriginalFile("D:\\work\\VI", "main.tex", "D:\\work\\EN\\main.tex")).toBe(false);
+    expect(isOriginalFile("/home/a", "x_en.tex", "/home/a/x_en.tex")).toBe(true);
   });
 });

@@ -574,6 +574,18 @@ describe("PdfPane with a folder project", () => {
     await vi.waitFor(() => expect(original).toHaveBeenCalledTimes(2));
   });
 
+  it("does not ask for the original again while it is still being made", async () => {
+    const original = vi.fn(() => new Promise<Uint8Array>(() => {}));
+    mount({ status: "idle" }, api({ original }), { project: pair });
+    fireEvent.click(choice("Bản gốc"));
+    fireEvent.click(choice("Bản dịch"));
+    fireEvent.click(choice("Bản gốc"));
+    fireEvent.click(choice("Bản dịch"));
+    fireEvent.click(choice("Song song"));
+    await act(() => Promise.resolve());
+    expect(original).toHaveBeenCalledTimes(1);
+  });
+
   it("says when the original's folder is too large to build", async () => {
     mount({ status: "idle" }, api({ original: vi.fn().mockRejectedValue("original_too_large") }), {
       project: pair,

@@ -468,7 +468,8 @@
     "failed": "Không làm được: {{message}}",
     "notText": "Tệp này không phải văn bản UTF-8, không sửa được ở đây.",
     "tooLarge": "Tệp này lớn hơn 5 MB, không mở trong trình soạn.",
-    "saveFailed": "Chưa lưu được: {{message}}"
+    "saveFailed": "Chưa lưu được: {{message}}",
+    "saveReadOnly": "Chưa lưu: tệp này thuộc bản gốc nên chỉ đọc."
   },
   "overlayEdits": {
     "button": "Lưu chỗ sửa trong main.tex làm bản dịch",

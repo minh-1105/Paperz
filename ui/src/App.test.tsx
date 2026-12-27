@@ -28,6 +28,7 @@ import {
   pickFolder,
   pickTexFile,
   scanFolder,
+  createProjectDir,
 } from "./api/commands";
 import type {
   PaperOverview,
@@ -750,6 +751,46 @@ describe("App", () => {
       expect(document.querySelector(".cm-content")?.getAttribute("aria-readonly")).toBe("true"),
     );
     expect(screen.getByText("Tệp của bản gốc: chỉ đọc, không sửa được.")).toBeTruthy();
+  });
+
+  it("keeps the original's file read-only while the tree loads, first and again", async () => {
+    projects = [
+      { ...thesis, folder: "D:\\work", original_pdf: "disk", disk_original: { tex: "D:\\work\\x_en.tex" } },
+    ];
+    tree = [
+      { path: "x_en.tex", kind: "file", size: 5, read_only: true },
+      { path: "main.tex", kind: "file", size: 5 },
+    ];
+    // The first tree comes late: the file is already known as the original's.
+    let firstTree: (t: FileEntry[]) => void = () => {};
+    vi.mocked(projectTree).mockImplementationOnce(
+      () => new Promise<FileEntry[]>((resolve) => (firstTree = resolve)),
+    );
+    onTestFinished(() => void vi.mocked(projectTree).mockImplementation(() => Promise.resolve(tree)));
+    vi.mocked(readProjectFile).mockResolvedValue("\\section{One}");
+    vi.mocked(createProjectDir).mockResolvedValue(undefined);
+    localStorage.setItem("paperz.shell", JSON.stringify({ mode: "write", panel: "files", panelOpen: true }));
+    localStorage.setItem(
+      "paperz.project",
+      JSON.stringify({ projectId: "luan-van", file: "x_en.tex", open: [] }),
+    );
+    render(<App />);
+    const content = () => document.querySelector(".cm-content");
+    await vi.waitFor(() => expect(content()?.getAttribute("aria-readonly")).toBe("true"));
+    const editor = content();
+    await act(async () => firstTree(tree));
+    expect(content()).toBe(editor);
+
+    // A reload of the tree (a new folder) keeps the same read-only editor.
+    vi.mocked(projectTree).mockImplementation(() => new Promise<FileEntry[]>(() => {}));
+    fireEvent.click(screen.getByRole("button", { name: "Thư mục mới" }));
+    const name = screen.getByRole("textbox", { name: "Tên thư mục mới" });
+    fireEvent.change(name, { target: { value: "notes" } });
+    fireEvent.keyDown(name, { key: "Enter" });
+    await waitFor(() => expect(createProjectDir).toHaveBeenCalledWith("luan-van", "notes"));
+    await act(() => Promise.resolve());
+    expect(content()).toBe(editor);
+    expect(editor?.getAttribute("aria-readonly")).toBe("true");
   });
 
   it("a heading of a chapter file does not move the original: only the main file's do", async () => {
