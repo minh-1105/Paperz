@@ -1201,6 +1201,7 @@ fn original_error(error: OriginalError) -> String {
     match error {
         OriginalError::Project(e) => project_error(e),
         OriginalError::PaperMissing => "paper_missing".to_owned(),
+        OriginalError::OriginalMissing(_) => "original_missing".to_owned(),
         OriginalError::NoTex => "no_tex".to_owned(),
         OriginalError::DoesNotCompile => "does_not_compile".to_owned(),
         OriginalError::TimedOut => "timed_out".to_owned(),
@@ -1219,8 +1220,8 @@ fn original_error(error: OriginalError) -> String {
 }
 
 /// The untranslated paper of a project in its own layout, as raw bytes; compiled now when
-/// that was not done yet. Rejects with `paper_missing`, `no_tex`, `does_not_compile`,
-/// `timed_out`, `tool_missing:<program>`, `refused:<file>:<line>`, or `cancelled` when a
+/// that was not done yet. Rejects with `paper_missing`, `original_missing`, `no_tex`,
+/// `does_not_compile`, `timed_out`, `tool_missing:<program>`, `refused:<file>:<line>`, or `cancelled` when a
 /// newer request for the same project started.
 #[tauri::command]
 pub async fn project_original(
@@ -1360,6 +1361,8 @@ mod tests {
             "does_not_compile"
         );
         assert_eq!(original_error(OriginalError::TimedOut), "timed_out");
+        let gone = OriginalError::OriginalMissing("C:/a.tex".into());
+        assert_eq!(original_error(gone), "original_missing");
         let tool = CompileError::ToolMissing("bibtex".into());
         assert_eq!(original_error(tool.into()), "tool_missing:bibtex");
         let project = ProjectError::NotFound("p".into());

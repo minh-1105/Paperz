@@ -3,11 +3,15 @@
 
 use std::fs;
 use std::path::Path;
+use std::time::Duration;
 
+use paperz_core::library::Library;
 use paperz_core::projects::{Engine, OriginalPdf, ProjectError, Projects};
 use paperz_pipeline::folders::{
     FolderChoice, FolderScan, TexLanguage, open_folder_project, scan_folder,
 };
+use paperz_pipeline::original::{OriginalError, original_pdf, rebuild_original, sync_original};
+use paperz_pipeline::tex::{Distribution, TexInstall};
 
 const ENGLISH: &str =
     "\\documentclass{article}\n\\begin{document}\nA short paper.\n\\end{document}\n";
@@ -361,4 +365,151 @@ fn only_tex_files_inside_the_folder_open() {
         );
     }
     assert!(ok(projects.list()).is_empty());
+}
+
+/// [`pair_setup`] opened as a pair of `EN/a_en.tex` and `VI/a_vi.tex`, with a library.
+async fn opened_pair(
+    use_existing_pdf: bool,
+) -> (
+    tempfile::TempDir,
+    Library,
+    Projects,
+    tempfile::TempDir,
+    String,
+) {
+    let (home, projects, dir) = pair_setup();
+    let library = ok(Library::open(home.path().join("library")).await);
+    let chosen = FolderChoice {
+        use_existing_pdf,
+        ..choice("VI/a_vi.tex", Some("EN/a_en.tex"))
+    };
+    let id = ok(open_folder_project(&projects, dir.path(), &chosen))
+        .project
+        .id;
+    (home, library, projects, dir, id)
+}
+
+async fn original(
+    library: &Library,
+    projects: &Projects,
+    tex: Option<&TexInstall>,
+    id: &str,
+) -> Result<Vec<u8>, OriginalError> {
+    original_pdf(library, projects, tex, id, Duration::from_secs(300)).await
+}
+
+/// A TeX installation with no programs in it.
+fn no_programs(bin: &Path) -> TexInstall {
+    TexInstall {
+        bin_dir: bin.to_path_buf(),
+        distribution: Distribution::TexLive,
+        version: "test".to_owned(),
+        cache_dir: None,
+    }
+}
+
+#[tokio::test]
+async fn an_existing_original_pdf_is_used_as_it_is() {
+    let (home, library, projects, dir, id) = opened_pair(true).await;
+    let before = snapshot(dir.path());
+    let pdf = ok(original(&library, &projects, None, &id).await);
+    assert_eq!(pdf, b"%PDF");
+    assert_eq!(snapshot(dir.path()), before);
+
+    // Jumps use the SyncTeX data beside that PDF, when there is some.
+    let tex = no_programs(home.path());
+    let spot = ok(sync_original(&projects, &tex, &id, 3).await);
+    assert_eq!(spot, None);
+    write(dir.path(), "EN/a_en.synctex.gz", "data");
+    let spot = sync_original(&projects, &tex, &id, 3).await;
+    assert!(matches!(spot, Err(OriginalError::Sync(_))), "{spot:?}");
+}
+
+#[tokio::test]
+async fn disk_original_missing_is_an_error_not_a_panic() {
+    let (home, library, projects, dir, id) = opened_pair(true).await;
+    ok(fs::remove_file(dir.path().join("EN/a_en.tex")));
+    let tex = no_programs(home.path());
+    for result in [
+        original(&library, &projects, None, &id).await,
+        rebuild_original(&projects, None, &id, Duration::from_secs(5)).await,
+        sync_original(&projects, &tex, &id, 1)
+            .await
+            .map(|_| Vec::new()),
+    ] {
+        assert!(
+            matches!(&result, Err(OriginalError::OriginalMissing(path)) if path.ends_with("a_en.tex")),
+            "{result:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn without_tex_a_build_is_no_tex() {
+    let (_home, library, projects, dir, id) = opened_pair(false).await;
+    let before = snapshot(dir.path());
+    let result = original(&library, &projects, None, &id).await;
+    assert!(matches!(result, Err(OriginalError::NoTex)), "{result:?}");
+    let result = rebuild_original(&projects, None, &id, Duration::from_secs(5)).await;
+    assert!(matches!(result, Err(OriginalError::NoTex)), "{result:?}");
+    assert_eq!(snapshot(dir.path()), before);
+}
+
+#[tokio::test]
+#[ignore = "needs TeX (pdfLaTeX and synctex) installed on this machine"]
+async fn the_original_is_built_outside_its_folder() {
+    use paperz_pipeline::tex::discover::discover;
+
+    let tex = discover().await.unwrap_or_else(|| panic!("no TeX found"));
+    let home = ok(tempfile::tempdir());
+    let library = ok(Library::open(home.path().join("library")).await);
+    let projects = Projects::new(home.path().join("projects"));
+    let dir = ok(tempfile::tempdir());
+    let main = "\\documentclass{article}\n\\begin{document}\n\\input{parts/body}\n\
+                A short paper.\n\\end{document}\n";
+    write(dir.path(), "a_en.tex", main);
+    write(dir.path(), "parts/body.tex", "Its first part.\n");
+    write(dir.path(), ".hidden/secret.tex", "x");
+    // The translation's folder is inside the original's.
+    write(dir.path(), "vi/a_vi.tex", VIETNAMESE);
+    let chosen = choice("vi/a_vi.tex", Some("a_en.tex"));
+    let id = ok(open_folder_project(&projects, dir.path(), &chosen))
+        .project
+        .id;
+    let before = snapshot(dir.path());
+
+    let pdf = ok(original(&library, &projects, Some(&tex), &id).await);
+    assert!(pdf.starts_with(b"%PDF"));
+    assert_eq!(snapshot(dir.path()), before);
+    let work = projects.dir(&id).join(".paperz/disk-original");
+    assert_eq!(ok(fs::read(work.join("a_en.pdf"))), pdf);
+    assert!(work.join("a_en.synctex.gz").is_file());
+    assert!(work.join("src/parts/body.tex").is_file());
+    assert!(!work.join("src/vi").exists());
+    assert!(!work.join("src/.hidden").exists());
+    let stamp = ok(fs::read_to_string(work.join("stamp.json")));
+
+    // Line 4 is the text of the main file.
+    let spot = ok(sync_original(&projects, &tex, &id, 4).await);
+    assert_eq!(spot.map(|s| s.page), Some(1));
+
+    // Nothing changed: the same build is shown, and needs no TeX.
+    let marker = work.join("src/marker");
+    ok(fs::write(&marker, ""));
+    assert_eq!(ok(original(&library, &projects, None, &id).await), pdf);
+    assert!(marker.is_file());
+    assert_eq!(snapshot(dir.path()), before);
+
+    let longer = main.replace("A short paper.", "A somewhat longer paper.");
+    write(dir.path(), "a_en.tex", longer);
+    let before = snapshot(dir.path());
+    ok(original(&library, &projects, Some(&tex), &id).await);
+    assert!(!marker.exists(), "not rebuilt");
+    assert_ne!(ok(fs::read_to_string(work.join("stamp.json"))), stamp);
+
+    ok(fs::write(&marker, ""));
+    let rebuilt = ok(rebuild_original(&projects, Some(&tex), &id, Duration::from_secs(300)).await);
+    assert!(rebuilt.starts_with(b"%PDF"));
+    assert!(!marker.exists(), "not rebuilt");
+    assert_eq!(snapshot(dir.path()), before);
 }

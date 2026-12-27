@@ -10,29 +10,49 @@
 //!
 //! [`crate::source_project`] makes it when a project is created; [`original_pdf`] makes it
 //! later for a project that has none (created before this existed, or without TeX).
+//!
+//! The original of a pair project is on the machine ([`OriginalPdf::Disk`]) and only ever
+//! read. It is its own PDF when the user chose that; else its folder is copied to
+//! `.paperz/disk-original/src/` and compiled into `.paperz/disk-original/`, a build that
+//! stays for jumps from source to PDF ([`sync_original`]) until the original changes.
 
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, UNIX_EPOCH};
 
 use paperz_core::export::overlay::ORIGINAL_PDF;
 use paperz_core::latex::inplace::{InPlaceOptions, translate_in_place};
 use paperz_core::latex::{DirSource, LatexError};
 use paperz_core::library::{Library, LibraryError};
 use paperz_core::paths::InvalidDocId;
-use paperz_core::projects::{Engine, OriginalPdf, ProjectError, Projects};
+use paperz_core::projects::{
+    DiskOriginal, Engine, OriginalPdf, ProjectError, ProjectMeta, Projects,
+};
 use paperz_core::schema::Document;
+use serde::{Deserialize, Serialize};
 
+use crate::projects::engine_of;
 use crate::source_project::{PDFTEX_SHIM, copy_dir, main_file, rel_path};
 use crate::tex::TexInstall;
 use crate::tex::compat::{TRANSPARENT, adapt_dir, for_xelatex};
 use crate::tex::compile::{CompileError, CompileRequest, CompileStatus, compile};
 use crate::tex::guard::{GuardFinding, check_dir};
+use crate::tex::synctex::{self, PdfSpot, SyncError};
 
 /// Where the original is compiled, relative to the project folder.
 const WORK_DIR: &str = ".paperz/original";
+/// Where an original on disk is built and its build kept, relative to the project folder.
+const DISK_DIR: &str = ".paperz/disk-original";
+/// The copy of the original's folder, in [`DISK_DIR`].
+const DISK_SOURCE: &str = "src";
+/// The [`Stamp`] of the last successful build, in [`DISK_DIR`].
+const STAMP_FILE: &str = "stamp.json";
+/// The files whose change makes the original be built again.
+const STAMPED: [&str; 5] = ["tex", "bib", "sty", "cls", "bst"];
+/// The most files a [`Stamp`] is made of.
+const MAX_STAMPED: usize = 2000;
 
 #[derive(Debug, thiserror::Error)]
 pub enum OriginalError {
@@ -58,6 +78,10 @@ pub enum OriginalError {
     Latex(#[from] LatexError),
     #[error(transparent)]
     Compile(#[from] CompileError),
+    #[error("the original is no longer at {0}")]
+    OriginalMissing(String),
+    #[error(transparent)]
+    Sync(#[from] SyncError),
 }
 
 impl From<InvalidDocId> for OriginalError {
@@ -66,7 +90,8 @@ impl From<InvalidDocId> for OriginalError {
     }
 }
 
-/// The PDF of the untranslated paper of project `id`, compiled now if it was not yet.
+/// The PDF of the untranslated paper of project `id`, compiled now if it was not yet (or,
+/// for an original on disk, if it changed since).
 pub async fn original_pdf(
     library: &Library,
     projects: &Projects,
@@ -75,11 +100,18 @@ pub async fn original_pdf(
     timeout: Duration,
 ) -> Result<Vec<u8>, OriginalError> {
     let meta = projects.meta(id)?;
+    if meta.original_pdf == Some(OriginalPdf::Disk) {
+        let original = disk_original(&meta)?;
+        if let Some(pdf) = shown_disk_pdf(&meta, original) {
+            return Ok(fs::read(pdf)?);
+        }
+        return build_disk(projects, tex, &meta, original, timeout).await;
+    }
     let (Some(kind), Some(doc_id)) = (meta.original_pdf, meta.source_doc.as_deref()) else {
         return Err(OriginalError::NotFromLayout);
     };
     match kind {
-        // A project with an original on disk has no paper in the library.
+        // Handled above: a project with an original on disk has no paper in the library.
         OriginalPdf::Disk => Err(OriginalError::NotFromLayout),
         OriginalPdf::Paper => {
             let file = library.paths().source_dir(doc_id)?.join("source.pdf");
@@ -115,6 +147,205 @@ pub async fn original_pdf(
                 .ok_or(OriginalError::DoesNotCompile)
         }
     }
+}
+
+/// Builds the original on disk of pair project `id` again, changed or not, and returns that
+/// build (never the original's own PDF).
+pub async fn rebuild_original(
+    projects: &Projects,
+    tex: Option<&TexInstall>,
+    id: &str,
+    timeout: Duration,
+) -> Result<Vec<u8>, OriginalError> {
+    let meta = projects.meta(id)?;
+    let original = disk_original(&meta)?;
+    match fs::remove_file(disk_dir(projects, id)?.join(STAMP_FILE)) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e.into()),
+        _ => {}
+    }
+    build_disk(projects, tex, &meta, original, timeout).await
+}
+
+/// The PDF place of line `line` of the original's main file, in the PDF [`original_pdf`]
+/// shows; `None` when that has no SyncTeX data or knows nothing there.
+pub async fn sync_original(
+    projects: &Projects,
+    tex: &TexInstall,
+    id: &str,
+    line: u32,
+) -> Result<Option<PdfSpot>, OriginalError> {
+    let meta = projects.meta(id)?;
+    let original = disk_original(&meta)?;
+    let source = Path::new(&original.tex);
+    let (Some(folder), Some(main)) = (source.parent(), source.file_name()) else {
+        return Err(OriginalError::OriginalMissing(original.tex.clone()));
+    };
+    let (folder, pdf) = match shown_disk_pdf(&meta, original) {
+        Some(pdf) => (folder.to_path_buf(), pdf),
+        None => {
+            let work = disk_dir(projects, id)?;
+            let pdf = work.join(pdf_name(source));
+            (work.join(DISK_SOURCE), pdf)
+        }
+    };
+    if !pdf.is_file() || !pdf.with_extension("synctex.gz").is_file() {
+        return Ok(None);
+    }
+    Ok(synctex::view(tex, &folder, &pdf, &main.to_string_lossy(), line).await?)
+}
+
+/// The original on disk of `meta`, its `.tex` still there.
+fn disk_original(meta: &ProjectMeta) -> Result<&DiskOriginal, OriginalError> {
+    let original = match (meta.original_pdf, &meta.disk_original) {
+        (Some(OriginalPdf::Disk), Some(original)) => original,
+        _ => return Err(OriginalError::NotFromLayout),
+    };
+    if !Path::new(&original.tex).is_file() {
+        return Err(OriginalError::OriginalMissing(original.tex.clone()));
+    }
+    Ok(original)
+}
+
+/// The original's own PDF, when the project shows that one and it is still there.
+fn shown_disk_pdf(meta: &ProjectMeta, original: &DiskOriginal) -> Option<PathBuf> {
+    let pdf = PathBuf::from(original.pdf.as_ref()?);
+    (meta.use_existing_pdf && pdf.is_file()).then_some(pdf)
+}
+
+/// The absolute [`DISK_DIR`] of project `id`: TeX runs in a folder inside it.
+fn disk_dir(projects: &Projects, id: &str) -> io::Result<PathBuf> {
+    std::path::absolute(rel_path(&projects.dir(id), DISK_DIR))
+}
+
+/// The PDF TeX makes of `tex`.
+fn pdf_name(tex: &Path) -> PathBuf {
+    let mut name = tex.file_stem().unwrap_or_default().to_os_string();
+    name.push(".pdf");
+    PathBuf::from(name)
+}
+
+/// The state of an original's folder: any change to a file TeX reads shows in it.
+#[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+struct Stamp {
+    /// Of the newest file, in milliseconds since 1970.
+    newest: u64,
+    /// Of all files together, in bytes.
+    size: u64,
+}
+
+fn stamp(folder: &Path, skip: Option<&Path>) -> io::Result<Stamp> {
+    let mut made = Stamp::default();
+    let mut left = MAX_STAMPED;
+    walk_original(folder, skip, &mut |entry| {
+        let stamped = entry
+            .path()
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| STAMPED.iter().any(|s| e.eq_ignore_ascii_case(s)));
+        if !stamped || entry.file_type()?.is_dir() || left == 0 {
+            return Ok(());
+        }
+        left -= 1;
+        let meta = entry.metadata()?;
+        let modified = meta.modified()?.duration_since(UNIX_EPOCH);
+        let millis = modified.map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
+        made.newest = made.newest.max(millis);
+        made.size = made.size.saturating_add(meta.len());
+        Ok(())
+    })?;
+    Ok(made)
+}
+
+/// Visits the files and folders of an original's folder, by name, a folder before what is
+/// in it. Names starting with `.`, links and the folder `skip` are left out.
+fn walk_original(
+    folder: &Path,
+    skip: Option<&Path>,
+    visit: &mut impl FnMut(&fs::DirEntry) -> io::Result<()>,
+) -> io::Result<()> {
+    let mut entries = fs::read_dir(folder)?.collect::<io::Result<Vec<_>>>()?;
+    entries.sort_by_key(fs::DirEntry::file_name);
+    for entry in entries {
+        let kind = entry.file_type()?;
+        let path = entry.path();
+        if entry.file_name().to_string_lossy().starts_with('.')
+            || !(kind.is_dir() || kind.is_file())
+            || skip == Some(path.as_path())
+        {
+            continue;
+        }
+        visit(&entry)?;
+        if kind.is_dir() {
+            walk_original(&path, skip, visit)?;
+        }
+    }
+    Ok(())
+}
+
+/// The build of the original in [`DISK_DIR`], made now unless the one there is current.
+async fn build_disk(
+    projects: &Projects,
+    tex: Option<&TexInstall>,
+    meta: &ProjectMeta,
+    original: &DiskOriginal,
+    timeout: Duration,
+) -> Result<Vec<u8>, OriginalError> {
+    let source = Path::new(&original.tex);
+    let missing = || OriginalError::OriginalMissing(original.tex.clone());
+    let folder = source.parent().ok_or_else(missing)?;
+    let main = source.file_name().ok_or_else(missing)?;
+    // The translation's folder, when it is inside the original's, is no part of it.
+    let skip = meta.folder.as_deref().map(Path::new);
+    let work = disk_dir(projects, &meta.id)?;
+    let pdf = work.join(pdf_name(source));
+    let stamp_file = work.join(STAMP_FILE);
+    // Taken before the copy, so a change made while TeX runs is built next time.
+    let now = stamp(folder, skip)?;
+    let built: Option<Stamp> = fs::read(&stamp_file)
+        .ok()
+        .and_then(|json| serde_json::from_slice(&json).ok());
+    if built.as_ref() == Some(&now) && pdf.is_file() {
+        return Ok(fs::read(pdf)?);
+    }
+    let tex = tex.ok_or(OriginalError::NoTex)?;
+    // All of it: the stamp says nothing of another original's PDF left here.
+    remove_dir(&work)?;
+    let copy = work.join(DISK_SOURCE);
+    fs::create_dir_all(&copy)?;
+    walk_original(folder, skip, &mut |entry| {
+        let path = entry.path();
+        // Every visited path is under `folder`.
+        let target = copy.join(path.strip_prefix(folder).map_err(io::Error::other)?);
+        if entry.file_type()?.is_dir() {
+            fs::create_dir_all(target)
+        } else {
+            fs::copy(path, target).map(drop)
+        }
+    })?;
+    let findings = check_dir(&copy)?;
+    if !findings.is_empty() {
+        return Err(OriginalError::Refused(findings));
+    }
+    let request = CompileRequest {
+        project_dir: copy,
+        build_dir: Some(work),
+        main_file: PathBuf::from(main),
+        engine: engine_of(&String::from_utf8_lossy(&fs::read(source)?)),
+        timeout,
+        single_pass: false,
+    };
+    let outcome = compile(tex, &request).await?;
+    let made = match outcome.status {
+        CompileStatus::Success => outcome.pdf.ok_or(OriginalError::DoesNotCompile)?,
+        CompileStatus::Failed => return Err(OriginalError::DoesNotCompile),
+        CompileStatus::TimedOut => return Err(OriginalError::TimedOut),
+    };
+    let bytes = fs::read(made)?;
+    fs::write(
+        stamp_file,
+        serde_json::to_vec(&now).map_err(io::Error::from)?,
+    )?;
+    Ok(bytes)
 }
 
 /// Compiles the source in `source_dir` (already checked by the guard) as it is and keeps
