@@ -856,6 +856,40 @@ fn a_deleted_original_is_not_recreated() {
 }
 
 #[test]
+fn the_original_pdf_name_is_protected_before_there_is_one() {
+    let (dir, projects, paper, id) = pair_setup();
+    ok(std::fs::remove_file(paper.join("x_en.pdf")));
+    let original = DiskOriginal {
+        tex: paper.join("x_en.tex").display().to_string(),
+        pdf: None,
+    };
+    ok(projects.set_disk_original(&id, Some(original), false));
+    read_only(projects.create_file(&id, "x_en.pdf"));
+    read_only(projects.create_dir(&id, "x_en.pdf"));
+    read_only(projects.rename(&id, "x_vi.tex", "x_en.pdf"));
+    let source = dir.path().join("x_en.pdf");
+    ok(std::fs::write(&source, "other"));
+    read_only(projects.import_file(&id, &source, ""));
+    assert!(!paper.join("x_en.pdf").exists());
+    ok(std::fs::write(paper.join("x_en.pdf"), "%PDF later"));
+    read_only(projects.delete(&id, "x_en.pdf"));
+    assert!(marked(&projects, &id).contains(&("x_en.pdf".to_owned(), true)));
+}
+
+#[test]
+fn the_original_never_becomes_the_main_file() {
+    let (_dir, projects, paper, id) = pair_setup();
+    let meta = ok(projects.open_folder(&paper, "x_en.tex", Engine::PdfLatex, None));
+    assert_eq!(meta.id, id);
+    assert_eq!(meta.main_file, "x_vi.tex");
+    assert_eq!(ok(projects.meta(&id)).main_file, "x_vi.tex");
+    let (_dir, projects, paper, id) = nested_pair_setup();
+    let meta = ok(projects.open_folder(&paper, "en/main.tex", Engine::PdfLatex, None));
+    assert_eq!(meta.main_file, "main.tex");
+    assert_eq!(ok(projects.meta(&id)).main_file, "main.tex");
+}
+
+#[test]
 fn an_import_numbers_around_the_original() {
     let (dir, projects, paper, id) = pair_setup();
     let source = dir.path().join("x_en.tex");

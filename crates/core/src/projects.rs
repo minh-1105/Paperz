@@ -234,7 +234,8 @@ impl Projects {
 
     /// Opens `folder` (a folder on the machine the user chose) as a project whose files stay
     /// there, compiling `main_file` (relative to it, `/` between parts). A folder already
-    /// open as a project gives that project, with `main_file` now its main file. A new
+    /// open as a project gives that project, with `main_file` now its main file unless that
+    /// is one of its original's files (the old main file stays then). A new
     /// project is called `name`, or after the folder without one; an open one keeps its
     /// name. Nothing is written to `folder`.
     pub fn open_folder(
@@ -277,7 +278,10 @@ impl Projects {
             .find(|m| m.folder.as_deref().is_some_and(same))
         {
             check_main(&meta)?;
-            if meta.main_file != main_file {
+            // The original is shown beside the translation, never compiled as it.
+            let target = compare_key(&self.resolve_in(&meta, main_file)?);
+            let protected = self.protected(&meta).iter().any(|p| target.starts_with(p));
+            if meta.main_file != main_file && !protected {
                 meta.main_file = main_file.to_owned();
                 self.save_meta(&meta)?;
             }
@@ -762,17 +766,20 @@ impl Projects {
     }
 
     /// What the file commands must not change in `meta`'s project: the original's `.tex`
-    /// and PDF, and the original's folder when it is one of its own strictly inside the
-    /// project folder. As [`compare_key`]s; empty without an original.
+    /// and its PDF (`<stem>.pdf` beside it, there yet or not, and the one recorded), and the
+    /// original's folder when it is one of its own strictly inside the project folder. As
+    /// [`compare_key`]s; empty without an original.
     fn protected(&self, meta: &ProjectMeta) -> Vec<PathBuf> {
         let Some(original) = &meta.disk_original else {
             return Vec::new();
         };
         let tex = Path::new(&original.tex);
-        let mut out: Vec<PathBuf> = std::iter::once(tex)
-            .chain(original.pdf.as_deref().map(Path::new))
-            .map(compare_key)
+        let mut out: Vec<PathBuf> = [tex.to_path_buf(), tex.with_extension("pdf")]
+            .into_iter()
+            .chain(original.pdf.as_deref().map(PathBuf::from))
+            .map(|p| compare_key(&p))
             .collect();
+        out.dedup();
         let dir = match &meta.folder {
             Some(folder) => PathBuf::from(folder),
             None => self.dir(&meta.id),
