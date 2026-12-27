@@ -79,6 +79,8 @@ pub async fn original_pdf(
         return Err(OriginalError::NotFromLayout);
     };
     match kind {
+        // A project with an original on disk has no paper in the library.
+        OriginalPdf::Disk => Err(OriginalError::NotFromLayout),
         OriginalPdf::Paper => {
             let file = library.paths().source_dir(doc_id)?.join("source.pdf");
             match fs::read(file) {

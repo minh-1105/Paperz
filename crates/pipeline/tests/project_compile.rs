@@ -177,7 +177,10 @@ async fn an_opened_folder_builds_outside_it() {
         mine.join("main.tex"),
         "\\documentclass{article}\n",
     ));
-    let id = ok(s.projects.open_folder(&mine, "main.tex", Engine::PdfLatex)).id;
+    let id = ok(s
+        .projects
+        .open_folder(&mine, "main.tex", Engine::PdfLatex, None))
+    .id;
     let out = ok(compile_project(&s.projects, &s.tex, &id, Duration::from_secs(30)).await);
     assert_eq!(out.status, CompileStatus::Failed);
     let error = out

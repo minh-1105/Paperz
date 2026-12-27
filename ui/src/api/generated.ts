@@ -291,7 +291,7 @@ export type ExportLanguage = ("original" | "translated" | "bilingual")
  * This interface was referenced by `Api`'s JSON-Schema
  * via the `definition` "OriginalPdf".
  */
-export type OriginalPdf = ("paper" | "compiled")
+export type OriginalPdf = ("paper" | "compiled" | "disk")
 /**
  * This interface was referenced by `Api`'s JSON-Schema
  * via the `definition` "EntryKind".
@@ -994,6 +994,30 @@ original_pdf?: (OriginalPdf | null)
  * disk; `None` when they are in the project's own folder in the library.
  */
 folder?: (string | null)
+/**
+ * The original on disk, with [`OriginalPdf::Disk`].
+ */
+disk_original?: (DiskOriginal | null)
+/**
+ * Show the original's own PDF ([`DiskOriginal::pdf`]) instead of compiling its source.
+ */
+use_existing_pdf?: boolean
+}
+/**
+ * The original of a folder project: files on the machine, only ever read.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "DiskOriginal".
+ */
+export interface DiskOriginal {
+/**
+ * The original's main `.tex` file (absolute).
+ */
+tex: string
+/**
+ * The original's PDF (absolute), when there is one already.
+ */
+pdf?: (string | null)
 }
 /**
  * A file or folder of a project.

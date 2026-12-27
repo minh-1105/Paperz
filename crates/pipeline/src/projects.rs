@@ -74,7 +74,7 @@ pub fn open_tex_file(projects: &Projects, path: &Path) -> Result<OpenedTex, Proj
         root_file_in(folder).unwrap_or_else(|| file.clone())
     };
     let engine = engine_of(&text(&main));
-    let project = projects.open_folder(folder, &main, engine)?;
+    let project = projects.open_folder(folder, &main, engine, None)?;
     Ok(OpenedTex { project, file })
 }
 
@@ -114,7 +114,7 @@ pub fn new_tex_file(
     if uses_fontspec(engine) {
         install_missing_fonts(folder)?;
     }
-    let project = projects.open_folder(folder, &file, engine)?;
+    let project = projects.open_folder(folder, &file, engine, None)?;
     Ok(OpenedTex { project, file })
 }
 

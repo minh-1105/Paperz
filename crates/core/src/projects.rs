@@ -80,6 +80,17 @@ pub enum OriginalPdf {
     Paper,
     /// [`ORIGINAL_FILE`] in the project, compiled from the paper's source.
     Compiled,
+    /// A `.tex` on the machine, see [`ProjectMeta::disk_original`].
+    Disk,
+}
+
+/// The original of a folder project: files on the machine, only ever read.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct DiskOriginal {
+    /// The original's main `.tex` file (absolute).
+    pub tex: String,
+    /// The original's PDF (absolute), when there is one already.
+    pub pdf: Option<String>,
 }
 
 /// A project's `.paperz/project.json`.
@@ -111,6 +122,12 @@ pub struct ProjectMeta {
     /// disk; `None` when they are in the project's own folder in the library.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder: Option<String>,
+    /// The original on disk, with [`OriginalPdf::Disk`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub disk_original: Option<DiskOriginal>,
+    /// Show the original's own PDF ([`DiskOriginal::pdf`]) instead of compiling its source.
+    #[serde(default)]
+    pub use_existing_pdf: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -199,6 +216,8 @@ impl Projects {
             untrusted: false,
             original_pdf: None,
             folder: None,
+            disk_original: None,
+            use_existing_pdf: false,
         };
         self.save_meta(&meta)?;
         Ok(meta)
@@ -206,13 +225,15 @@ impl Projects {
 
     /// Opens `folder` (a folder on the machine the user chose) as a project whose files stay
     /// there, compiling `main_file` (relative to it, `/` between parts). A folder already
-    /// open as a project gives that project, with `main_file` now its main file. The name
-    /// is the folder's. Nothing is written to `folder`.
+    /// open as a project gives that project, with `main_file` now its main file. A new
+    /// project is called `name`, or after the folder without one; an open one keeps its
+    /// name. Nothing is written to `folder`.
     pub fn open_folder(
         &self,
         folder: &Path,
         main_file: &str,
         engine: Engine,
+        name: Option<&str>,
     ) -> Result<ProjectMeta, ProjectError> {
         let real =
             fs::canonicalize(folder).map_err(|e| not_found(e, &folder.display().to_string()))?;
@@ -253,19 +274,37 @@ impl Projects {
             }
             return Ok(meta);
         }
-        let name = real
-            .file_name()
-            .and_then(|n| n.to_str())
+        let name = name
+            .or_else(|| real.file_name().and_then(|n| n.to_str()))
             .filter(|n| !n.trim().is_empty())
-            .unwrap_or("project")
-            .to_owned();
-        let mut meta = self.create(&name, engine)?;
+            .unwrap_or("project");
+        let mut meta = self.create(name, engine)?;
         meta.folder = Some(shown);
         meta.main_file = main_file.to_owned();
         if let Err(e) = check_main(&meta).and_then(|()| self.save_meta(&meta)) {
             let _ = self.remove(&meta.id);
             return Err(e);
         }
+        Ok(meta)
+    }
+
+    /// Records the original on disk of project `id`, or with `None` forgets it, and saves.
+    /// Nothing is written to the original.
+    pub fn set_disk_original(
+        &self,
+        id: &str,
+        original: Option<DiskOriginal>,
+        use_existing_pdf: bool,
+    ) -> Result<ProjectMeta, ProjectError> {
+        let mut meta = self.meta(id)?;
+        if original.is_some() {
+            meta.original_pdf = Some(OriginalPdf::Disk);
+        } else if meta.original_pdf == Some(OriginalPdf::Disk) {
+            meta.original_pdf = None;
+        }
+        meta.disk_original = original;
+        meta.use_existing_pdf = use_existing_pdf;
+        self.save_meta(&meta)?;
         Ok(meta)
     }
 

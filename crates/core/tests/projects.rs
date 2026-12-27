@@ -2,7 +2,7 @@
 
 use paperz_core::export::ExportLanguage;
 use paperz_core::projects::{
-    Engine, EntryKind, MAX_TEXT_BYTES, OriginalPdf, ProjectError, Projects,
+    DiskOriginal, Engine, EntryKind, MAX_TEXT_BYTES, OriginalPdf, ProjectError, Projects,
 };
 
 fn ok<T, E: std::fmt::Display>(result: Result<T, E>) -> T {
@@ -566,7 +566,7 @@ fn folder_setup() -> (tempfile::TempDir, Projects, std::path::PathBuf) {
 #[test]
 fn an_opened_folder_is_read_and_written_in_place() {
     let (_dir, projects, mine) = folder_setup();
-    let meta = ok(projects.open_folder(&mine, "main.tex", Engine::XeLatex));
+    let meta = ok(projects.open_folder(&mine, "main.tex", Engine::XeLatex, None));
     assert_eq!(meta.name, "Luận văn");
     assert_eq!(meta.main_file, "main.tex");
     assert!(meta.folder.is_some());
@@ -609,7 +609,7 @@ fn an_opened_folder_is_read_and_written_in_place() {
 fn paths_outside_an_opened_folder_are_refused() {
     let (dir, projects, mine) = folder_setup();
     ok(std::fs::write(dir.path().join("secret.txt"), "x"));
-    let meta = ok(projects.open_folder(&mine, "main.tex", Engine::PdfLatex));
+    let meta = ok(projects.open_folder(&mine, "main.tex", Engine::PdfLatex, None));
     for path in [
         "../secret.txt",
         "C:/secret.txt",
@@ -633,8 +633,8 @@ fn opening_a_folder_again_gives_its_project() {
         mine.join("other.tex"),
         "\\documentclass{article}\n",
     ));
-    let first = ok(projects.open_folder(&mine, "main.tex", Engine::XeLatex));
-    let again = ok(projects.open_folder(&mine, "other.tex", Engine::PdfLatex));
+    let first = ok(projects.open_folder(&mine, "main.tex", Engine::XeLatex, None));
+    let again = ok(projects.open_folder(&mine, "other.tex", Engine::PdfLatex, None));
     assert_eq!(again.id, first.id);
     assert_eq!(again.main_file, "other.tex");
     assert_eq!(
@@ -649,12 +649,12 @@ fn opening_a_folder_again_gives_its_project() {
 fn a_missing_main_file_opens_nothing() {
     let (_dir, projects, mine) = folder_setup();
     assert!(matches!(
-        projects.open_folder(&mine, "nope.tex", Engine::PdfLatex),
+        projects.open_folder(&mine, "nope.tex", Engine::PdfLatex, None),
         Err(ProjectError::NotFound(_))
     ));
     assert!(ok(projects.list()).is_empty());
     assert!(matches!(
-        projects.open_folder(&mine.join("gone"), "main.tex", Engine::PdfLatex),
+        projects.open_folder(&mine.join("gone"), "main.tex", Engine::PdfLatex, None),
         Err(ProjectError::NotFound(_))
     ));
 }
@@ -665,7 +665,7 @@ fn a_folder_of_the_library_is_not_opened() {
     let meta = ok(projects.create("Paper", Engine::PdfLatex));
     ok(projects.write_text(&meta.id, "main.tex", "\\documentclass{article}\n"));
     assert!(matches!(
-        projects.open_folder(&projects.dir(&meta.id), "main.tex", Engine::PdfLatex),
+        projects.open_folder(&projects.dir(&meta.id), "main.tex", Engine::PdfLatex, None),
         Err(ProjectError::InvalidPath(_))
     ));
 }
@@ -673,7 +673,7 @@ fn a_folder_of_the_library_is_not_opened() {
 #[test]
 fn removing_an_opened_folder_keeps_its_files() {
     let (_dir, projects, mine) = folder_setup();
-    let meta = ok(projects.open_folder(&mine, "main.tex", Engine::PdfLatex));
+    let meta = ok(projects.open_folder(&mine, "main.tex", Engine::PdfLatex, None));
     ok(projects.remove(&meta.id));
     assert!(ok(projects.list()).is_empty());
     assert!(mine.join("main.tex").is_file());
@@ -683,7 +683,7 @@ fn removing_an_opened_folder_keeps_its_files() {
 #[test]
 fn an_opened_folder_keeps_its_preview_in_the_library() {
     let (dir, projects, mine) = folder_setup();
-    let meta = ok(projects.open_folder(&mine, "main.tex", Engine::PdfLatex));
+    let meta = ok(projects.open_folder(&mine, "main.tex", Engine::PdfLatex, None));
     let pdf = dir.path().join("out.pdf");
     ok(std::fs::write(&pdf, "%PDF"));
     ok(projects.save_preview(&meta.id, &pdf));
@@ -703,7 +703,7 @@ fn an_opened_folder_keeps_its_preview_in_the_library() {
 #[test]
 fn a_moved_folder_is_reported_missing() {
     let (_dir, projects, mine) = folder_setup();
-    let meta = ok(projects.open_folder(&mine, "main.tex", Engine::PdfLatex));
+    let meta = ok(projects.open_folder(&mine, "main.tex", Engine::PdfLatex, None));
     ok(std::fs::rename(&mine, mine.with_file_name("moved")));
     assert!(matches!(
         projects.tree(&meta.id),
@@ -719,10 +719,55 @@ fn the_tree_skips_version_control_and_caches() {
     ok(std::fs::create_dir_all(
         mine.join("chapters/node_modules/x"),
     ));
-    let meta = ok(projects.open_folder(&mine, "main.tex", Engine::PdfLatex));
+    let meta = ok(projects.open_folder(&mine, "main.tex", Engine::PdfLatex, None));
     let paths: Vec<String> = ok(projects.tree(&meta.id))
         .into_iter()
         .map(|e| e.path)
         .collect();
     assert_eq!(paths, ["chapters", "chapters/one.tex", "main.tex"]);
+}
+
+#[test]
+fn open_folder_takes_the_given_name() {
+    let (_dir, projects, mine) = folder_setup();
+    let meta =
+        ok(projects.open_folder(&mine, "main.tex", Engine::PdfLatex, Some("LLM_Foundations")));
+    assert_eq!(meta.name, "LLM_Foundations");
+    assert_eq!(meta.id, "llm-foundations");
+    let again = ok(projects.open_folder(&mine, "main.tex", Engine::PdfLatex, Some("Other")));
+    assert_eq!(again.id, meta.id);
+    assert_eq!(again.name, "LLM_Foundations");
+}
+
+#[test]
+fn a_disk_original_is_kept_in_project_json() {
+    let (dir, projects, mine) = folder_setup();
+    let id = ok(projects.open_folder(&mine, "main.tex", Engine::PdfLatex, None)).id;
+    let original = DiskOriginal {
+        tex: dir.path().join("en/main.tex").display().to_string(),
+        pdf: Some(dir.path().join("en/main.pdf").display().to_string()),
+    };
+    let set = ok(projects.set_disk_original(&id, Some(original.clone()), true));
+    assert_eq!(ok(projects.meta(&id)), set);
+    assert_eq!(set.original_pdf, Some(OriginalPdf::Disk));
+    assert_eq!(set.disk_original, Some(original));
+    assert!(set.use_existing_pdf);
+    let cleared = ok(projects.set_disk_original(&id, None, false));
+    assert_eq!(ok(projects.meta(&id)), cleared);
+    assert_eq!(cleared.original_pdf, None);
+    assert_eq!(cleared.disk_original, None);
+    assert!(!cleared.use_existing_pdf);
+}
+
+#[test]
+fn old_project_json_reads_without_the_new_fields() {
+    let (_dir, projects, id) = setup();
+    ok(std::fs::write(
+        projects.dir(&id).join(".paperz/project.json"),
+        r#"{"id":"paper","name":"Paper","created_at":"2026-01-01T00:00:00.000Z",
+            "main_file":"main.tex","engine":"pdf_latex"}"#,
+    ));
+    let meta = ok(projects.meta(&id));
+    assert_eq!(meta.disk_original, None);
+    assert!(!meta.use_existing_pdf);
 }

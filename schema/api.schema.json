@@ -2085,6 +2085,22 @@
             "null"
           ],
           "description": "The folder on the machine the project's files are in (absolute), for one opened from\ndisk; `None` when they are in the project's own folder in the library."
+        },
+        "disk_original": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DiskOriginal"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The original on disk, with [`OriginalPdf::Disk`]."
+        },
+        "use_existing_pdf": {
+          "type": "boolean",
+          "description": "Show the original's own PDF ([`DiskOriginal::pdf`]) instead of compiling its source.",
+          "default": false
         }
       },
       "required": [
@@ -2127,9 +2143,34 @@
           "type": "string",
           "const": "compiled",
           "description": "[`ORIGINAL_FILE`] in the project, compiled from the paper's source."
+        },
+        {
+          "type": "string",
+          "const": "disk",
+          "description": "A `.tex` on the machine, see [`ProjectMeta::disk_original`]."
         }
       ],
       "description": "Where the PDF of the untranslated paper is, for a project in the paper's own layout."
+    },
+    "DiskOriginal": {
+      "type": "object",
+      "properties": {
+        "tex": {
+          "type": "string",
+          "description": "The original's main `.tex` file (absolute)."
+        },
+        "pdf": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The original's PDF (absolute), when there is one already."
+        }
+      },
+      "required": [
+        "tex"
+      ],
+      "description": "The original of a folder project: files on the machine, only ever read."
     },
     "FileEntry": {
       "type": "object",
