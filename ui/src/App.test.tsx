@@ -24,6 +24,7 @@ import {
   translateSection,
   openFolderProject,
   pickFolder,
+  pickTexFile,
   scanFolder,
 } from "./api/commands";
 import type {
@@ -1158,26 +1159,73 @@ describe("App", () => {
       });
     });
 
-    it("reads the folder both came from again when the original is gone", async () => {
+    /** Opens a pair whose original is gone, ready for "Chọn lại…". */
+    async function withOriginalGone(folder = "D:\\work\\VI") {
       vi.mocked(scanFolder).mockResolvedValue(scanned("main.tex"));
       vi.mocked(projectOriginal).mockRejectedValue("original_missing");
       vi.mocked(openFolderProject).mockImplementation(() => {
-        projects = [
-          {
-            ...thesis,
-            folder: "D:\\work\\VI",
-            original_pdf: "disk",
-            disk_original: { tex: "D:\\work\\EN\\main.tex" },
-          },
-        ];
-        return Promise.resolve({ project: thesis, file: "main.tex" });
+        const meta: ProjectMeta = {
+          ...thesis,
+          folder,
+          original_pdf: "disk",
+          disk_original: { tex: "D:\\work\\EN\\old.tex" },
+          use_existing_pdf: true,
+        };
+        projects = [meta];
+        return Promise.resolve({ project: meta, file: "main.tex" });
       });
       localStorage.setItem("paperz.pdfView", JSON.stringify({ "luan-van": "original" }));
       await fromBlankScreen();
       await opened();
-      fireEvent.click(await screen.findByRole("button", { name: "Chọn lại…" }));
-      await vi.waitFor(() => expect(scanFolder).toHaveBeenLastCalledWith("D:\\work"));
-      expect(pickFolder).toHaveBeenCalledTimes(1);
+      const again = await screen.findByRole("button", { name: "Chọn lại…" });
+      vi.mocked(openFolderProject).mockClear();
+      vi.mocked(scanFolder).mockClear();
+      return again;
+    }
+
+    it("chooses the original again as a file, keeping the pair", async () => {
+      const again = await withOriginalGone();
+      vi.mocked(pickTexFile).mockResolvedValueOnce("d:\\Work\\source\\en\\paper.tex");
+      fireEvent.click(again);
+      await vi.waitFor(() =>
+        expect(openFolderProject).toHaveBeenCalledWith("D:\\work", {
+          translation: "VI/main.tex",
+          original: "source/en/paper.tex",
+          use_existing_pdf: true,
+        }),
+      );
+      expect(scanFolder).not.toHaveBeenCalled();
+    });
+
+    it("changes nothing when choosing the original is cancelled", async () => {
+      const again = await withOriginalGone();
+      vi.mocked(pickTexFile).mockClear();
+      fireEvent.click(again);
+      await vi.waitFor(() => expect(pickTexFile).toHaveBeenCalled());
+      await act(() => Promise.resolve());
+      expect(openFolderProject).not.toHaveBeenCalled();
+      expect(screen.queryByText(/không cùng ổ đĩa/)).toBeNull();
+    });
+
+    it("leaves the pair alone for an original on another drive", async () => {
+      const again = await withOriginalGone();
+      vi.mocked(pickTexFile).mockResolvedValueOnce("E:\\en\\paper.tex");
+      fireEvent.click(again);
+      expect(await screen.findByText(/không cùng ổ đĩa/)).toBeTruthy();
+      expect(openFolderProject).not.toHaveBeenCalled();
+    });
+
+    it("says why the chosen original could not be opened", async () => {
+      const again = await withOriginalGone();
+      vi.mocked(openFolderProject).mockRejectedValue("invalid_path");
+      vi.mocked(pickTexFile).mockResolvedValueOnce("D:\\work\\VI\\main.tex");
+      fireEvent.click(again);
+      expect(await screen.findByText(/nằm trong một dự án của PaperZ/)).toBeTruthy();
+      expect(openFolderProject).toHaveBeenCalledWith("D:\\work\\VI", {
+        translation: "main.tex",
+        original: "main.tex",
+        use_existing_pdf: true,
+      });
     });
 
     it("says when the folder has no .tex", async () => {

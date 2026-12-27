@@ -105,7 +105,7 @@ import { OverwriteBar } from "./read/OverwriteBar";
 import { SetAsidePanel } from "./read/SetAsidePanel";
 import { GlossaryPanel } from "./panels/GlossaryPanel";
 import { SearchPanel } from "./panels/SearchPanel";
-import { commonFolder, parentFolder } from "./write/commonFolder";
+import { commonFolder, parentFolder, relativeIn } from "./write/commonFolder";
 import { NewProject, projectErrorText, texErrorText } from "./write/NewProject";
 import { OpenFolder } from "./write/OpenFolder";
 import { EditorPane } from "./write/EditorPane";
@@ -1127,7 +1127,9 @@ export function App() {
     });
   /** A folder on the machine: its only `.tex` is opened at once, several are asked about.
    *  Rejects with an error code, `no_tex` when it has none. */
-  const openFolderAt = async (path: string) => {
+  const openFolder = async () => {
+    const path = await pickFolder();
+    if (!path) return;
     const scan = await scanFolder(path);
     const [first, ...others] = scan.candidates;
     if (!first) throw "no_tex";
@@ -1142,16 +1144,23 @@ export function App() {
     setFolder({ path, scan });
     setScreen("openFolder");
   };
-  const openFolder = async () => {
-    const path = await pickFolder();
-    if (path) await openFolderAt(path);
-  };
-  /** For a pair whose original is gone: the folder both sides came from, opened again; the
-   *  folder is asked for when they share none. */
-  const chooseAgain = ({ folder, disk_original }: ProjectMeta) => {
+  /** For a pair whose original is gone: asks for its `.tex`, and opens the pair again with
+   *  it. Never opens the translation alone. Resolves `false` when the user cancelled. */
+  const chooseAgain = ({ folder, main_file, disk_original, use_existing_pdf }: ProjectMeta) => {
     if (!folder || !disk_original) return undefined;
-    const shared = commonFolder(folder, parentFolder(disk_original.tex));
-    return () => (shared ? openFolderAt(shared) : openFolder());
+    return async () => {
+      const picked = await pickTexFile();
+      if (!picked) return false;
+      const shared = commonFolder(folder, parentFolder(picked));
+      if (!shared) throw "choose_again_far";
+      const inside = relativeIn(shared, folder);
+      await openFolderChoice(shared, {
+        translation: inside ? `${inside}/${main_file}` : main_file,
+        original: relativeIn(shared, picked),
+        use_existing_pdf: use_existing_pdf ?? false,
+      });
+      return true;
+    };
   };
   const startProject = () => {
     setNewFromPaper(false);

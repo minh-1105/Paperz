@@ -576,10 +576,12 @@
   },
   "save": {
     "toFolder": "Lưu vào thư mục",
+    "toFolderNothing": "Chưa có bản PDF đã biên dịch để lưu.",
     "toFolderDone": "Đã lưu {{name}} vào thư mục.",
     "readOnly": "Không ghi được: bản gốc chỉ đọc."
   },
   "compare": {
+    "chooseAgainFar": "Tệp này không cùng ổ đĩa (hoặc thư mục chia sẻ) với bản dịch nên chưa ghép được. Cặp đang lưu vẫn giữ nguyên.",
     "originalMissing": "Không tìm thấy bản gốc trên máy nữa.",
     "chooseAgain": "Chọn lại…",
     "rebuildOriginal": "Biên dịch lại bản gốc",

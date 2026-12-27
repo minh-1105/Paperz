@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../i18n";
 import type { PdfSpot, ProjectCompile, ProjectMeta, ReadEdits } from "../api/generated";
@@ -66,15 +66,15 @@ function mount(
     project?: ProjectMeta;
     syncTarget?: Target;
     onReadEdits?: (overwrite: string[]) => Promise<ReadEdits>;
-    onChooseAgain?: () => Promise<void>;
+    onChooseAgain?: () => Promise<boolean>;
   } = {},
 ) {
   const compile: Compile = { run, previewVersion: 0, compile: vi.fn() };
   const handlers = { onEngine: vi.fn(), onAuto: vi.fn(), onOpenAt: vi.fn(), onSettings: vi.fn(), onBack: vi.fn() };
-  const pane = (syncTarget?: Target, now: Compile = compile) => (
+  const pane = (syncTarget?: Target, now: Compile = compile, meta = extra.project ?? project) => (
     <PdfPane
       api={a}
-      project={extra.project ?? project}
+      project={meta}
       compile={now}
       auto={false}
       viewing={extra.viewing ?? null}
@@ -90,6 +90,8 @@ function mount(
     handlers,
     api: a,
     jump: (to: Target) => rerender(pane(to)),
+    /** The project as it is after being opened again. */
+    reopened: (meta: ProjectMeta) => rerender(pane(extra.syncTarget, compile, meta)),
     /** A compile that ended since: its answer and the new preview version. */
     compiled: (next: CompileRun, previewVersion: number) =>
       rerender(pane(extra.syncTarget, { ...compile, run: next, previewVersion })),
@@ -524,6 +526,34 @@ describe("PdfPane with a folder project", () => {
     expect(screen.getByText(/không biên dịch được trên máy này/)).toBeTruthy();
   });
 
+  it("ignores a cancelled rebuild of the original chosen before", async () => {
+    const answers: { resolve: (b: Uint8Array) => void; reject: (e: unknown) => void }[] = [];
+    const rebuildOriginal = vi.fn(
+      () => new Promise<Uint8Array>((resolve, reject) => answers.push({ resolve, reject })),
+    );
+    const { reopened } = mount({ status: "idle" }, api({ rebuildOriginal }), { project: pair });
+    fireEvent.click(choice("Bản gốc"));
+    await screen.findByRole("img", { name: "Trang 1" });
+    const rebuild = () => screen.getByRole("button", { name: "Biên dịch lại bản gốc" }) as HTMLButtonElement;
+    fireEvent.click(rebuild());
+    reopened({ ...pair, disk_original: { tex: "D:\\paper\\EN2\\main.tex" } });
+    await vi.waitFor(() => expect(rebuild().disabled).toBe(false));
+    fireEvent.click(rebuild());
+    await act(async () => answers[0]?.reject("cancelled"));
+    expect(rebuild().disabled).toBe(true);
+    await act(async () => answers[1]?.resolve(new Uint8Array([3])));
+    expect(rebuild().disabled).toBe(false);
+  });
+
+  it("says there is nothing compiled to save when the preview is gone", async () => {
+    mount({ status: "done", result: ok }, api({ saveToFolder: vi.fn().mockRejectedValue("not_found") }), {
+      project: pair,
+    });
+    openSave();
+    fireEvent.click(item("Lưu vào thư mục"));
+    expect((await screen.findByRole("alert")).textContent).toBe("Chưa có bản PDF đã biên dịch để lưu.");
+  });
+
   it("has no rebuild for a paper's original", async () => {
     mount({ status: "idle" }, api(), { project: translatedPaper });
     fireEvent.click(choice("Bản gốc"));
@@ -533,7 +563,7 @@ describe("PdfPane with a folder project", () => {
 
   it("asks for the folder again when the original is gone, then reads it again", async () => {
     const original = vi.fn().mockRejectedValueOnce("original_missing").mockResolvedValue(new Uint8Array([2]));
-    const onChooseAgain = vi.fn().mockResolvedValue(undefined);
+    const onChooseAgain = vi.fn().mockResolvedValue(true);
     mount({ status: "idle" }, api({ original }), { project: pair, onChooseAgain });
     fireEvent.click(choice("Bản gốc"));
     expect(await screen.findByText("Không tìm thấy bản gốc trên máy nữa.")).toBeTruthy();

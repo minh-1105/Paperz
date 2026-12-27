@@ -90,8 +90,9 @@ interface Props {
   /** For a project in a paper's own layout: saves what the user changed in `main.tex` as the
    *  paper's translations (units in `overwrite` replace ones changed in PaperZ since). */
   onReadEdits?: (overwrite: string[]) => Promise<ReadEdits>;
-  /** For a pair whose original is gone: opens its folder again. */
-  onChooseAgain?: () => Promise<void>;
+  /** For a pair whose original is gone: asks for it again; resolves `true` once the pair is
+   *  opened with the new choice. */
+  onChooseAgain?: () => Promise<boolean>;
 }
 
 /** Write mode's right pane: compile controls, the compiled PDF (the last good one stays after
@@ -129,14 +130,16 @@ export function PdfPane(props: Props) {
   const original: AsyncState<Uint8Array | null> = current?.state ?? loaded;
   const rebuild = () => {
     const tex = pair?.tex ?? "";
-    const set = (state: AsyncState<Uint8Array>) => setRebuilt({ tex, state });
-    set({ status: "loading" });
+    // An answer for an original chosen before leaves the newer one's state alone.
+    const answer = (next: typeof rebuilt) =>
+      setRebuilt((now) => (now?.tex === tex ? next : now));
+    setRebuilt({ tex, state: { status: "loading" } });
     api.rebuildOriginal(project.id).then(
-      (value) => set({ status: "done", value }),
+      (value) => answer({ tex, state: { status: "done", value } }),
       (e: unknown) => {
         // A newer request for the original stopped this one; that one answers.
-        if (String(e) === "cancelled") setRebuilt(current);
-        else set({ status: "failed", message: String(e) });
+        if (String(e) === "cancelled") answer(current);
+        else answer({ tex, state: { status: "failed", message: String(e) } });
       },
     );
   };
@@ -179,7 +182,10 @@ export function PdfPane(props: Props) {
     if (kind === "folder") {
       api.saveToFolder(project.id).then(
         (path) => setSaved({ name: path.slice(path.lastIndexOf("/") + 1), result }),
-        (e: unknown) => setSaveError(texErrorText(t, String(e))),
+        (e: unknown) => {
+          const code = String(e);
+          setSaveError(code === "not_found" ? t("save.toFolderNothing") : texErrorText(t, code));
+        },
       );
       return;
     }
@@ -193,8 +199,11 @@ export function PdfPane(props: Props) {
 
   const chooseAgain = props.onChooseAgain && (() => {
     setSaveError(null);
-    props.onChooseAgain?.().then(reloadOriginal, (e: unknown) =>
-      setSaveError(texErrorText(t, String(e))),
+    props.onChooseAgain?.().then(
+      (chosen) => {
+        if (chosen) reloadOriginal();
+      },
+      (e: unknown) => setSaveError(texErrorText(t, String(e))),
     );
   });
 

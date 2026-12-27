@@ -341,6 +341,7 @@ export function texErrorText(t: TFunction, code: string): string {
 
 export function projectErrorText(t: TFunction, code: string): string {
   if (code === "read_only") return t("save.readOnly");
+  if (code === "choose_again_far") return t("compare.chooseAgainFar");
   if (code === "not_latex") return t("newProject.notLatex");
   if (code === "not_pdf") return t("newProject.notPdf");
   if (code === "no_layout") return t("newProject.noLayout");

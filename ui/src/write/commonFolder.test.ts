@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commonFolder, parentFolder } from "./commonFolder";
+import { commonFolder, parentFolder, relativeIn } from "./commonFolder";
 
 describe("parentFolder", () => {
   it("drops the file name, on either kind of separator", () => {
@@ -13,7 +13,7 @@ describe("commonFolder", () => {
     expect(commonFolder("D:\\Paper\\VI", "d:\\paper\\EN")).toBe("D:\\Paper");
     expect(commonFolder("D:\\paper", "D:\\paper\\en")).toBe("D:\\paper");
     expect(commonFolder("D:\\paper\\", "D:\\paper")).toBe("D:\\paper");
-    expect(commonFolder("D:\\paper-vi", "D:\\paper")).toBeNull();
+    expect(commonFolder("D:\\paper-vi", "D:\\paper")).toBe("D:\\");
     expect(commonFolder("D:\\a\\paper-vi", "D:\\a\\paper")).toBe("D:\\a");
   });
 
@@ -22,14 +22,28 @@ describe("commonFolder", () => {
     expect(commonFolder("\\\\host\\share\\vi", "\\\\host\\share\\en")).toBe("\\\\host\\share");
   });
 
-  it("is nothing when only a drive or the root is shared", () => {
-    expect(commonFolder("D:\\vi", "D:\\en")).toBeNull();
+  it("is the drive or the root when nothing deeper is shared", () => {
+    expect(commonFolder("D:\\vi", "d:\\en")).toBe("D:\\");
+    expect(commonFolder("/vi", "/en")).toBe("/");
+  });
+
+  it("is nothing across drives, or network paths without a shared host and share", () => {
     expect(commonFolder("D:\\vi", "E:\\vi")).toBeNull();
-    expect(commonFolder("/vi", "/en")).toBeNull();
+    expect(commonFolder("\\\\host\\one\\vi", "\\\\host\\two\\vi")).toBeNull();
+    expect(commonFolder("\\\\host\\share\\vi", "\\\\other\\share\\vi")).toBeNull();
+    expect(commonFolder("\\\\host\\share", "D:\\share")).toBeNull();
   });
 
   it("keeps case in paths with forward slashes only", () => {
     expect(commonFolder("/home/a/vi", "/home/a/en")).toBe("/home/a");
     expect(commonFolder("/home/A/vi", "/home/a/en")).toBe("/home");
+  });
+});
+
+describe("relativeIn", () => {
+  it("is the rest of the path, with forward slashes", () => {
+    expect(relativeIn("D:\\work", "d:\\Work\\en\\a.tex")).toBe("en/a.tex");
+    expect(relativeIn("D:\\", "D:\\en/a.tex")).toBe("en/a.tex");
+    expect(relativeIn("D:\\work", "D:\\work")).toBe("");
   });
 });

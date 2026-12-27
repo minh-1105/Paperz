@@ -576,10 +576,12 @@
   },
   "save": {
     "toFolder": "Save into the folder",
+    "toFolderNothing": "There is no compiled PDF to save yet.",
     "toFolderDone": "Saved {{name}} into the folder.",
     "readOnly": "Not written: the original is read-only."
   },
   "compare": {
+    "chooseAgainFar": "This file is not on the same drive (or network share) as the translation, so they were not paired. The stored pair is unchanged.",
     "originalMissing": "The original is no longer on this computer.",
     "chooseAgain": "Choose again…",
     "rebuildOriginal": "Compile the original again",
