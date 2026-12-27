@@ -717,6 +717,7 @@ describe("App", () => {
       JSON.stringify({ projectId: "luan-van", file: "ch.tex", open: [] }),
     );
     render(<App />);
+    await waitFor(() => expect(projectOriginal).toHaveBeenCalled()); // the original is on screen
     fireEvent.click(await screen.findByRole("button", { name: "Một" }));
     expect(await screen.findByText("Không tìm thấy mục này trong bản gốc.")).toBeTruthy();
     expect(readOriginalTex).not.toHaveBeenCalled();

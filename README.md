@@ -83,6 +83,8 @@ The script is [`install.ps1`](install.ps1) in this repository; read it before ru
 - Save a paper as an XLIFF 2.1 file to translate or review it in another translation tool, then read the file back. Formulas and citations travel as tags that cannot be deleted; for a PDF paper the file also carries where each block sits on its page.
 - A built-in LaTeX workspace: file tree, editor and PDF preview.
 - Open a `.tex` file on your computer and edit it where it is, or write a new one wherever you save it. Builds and the preview stay in PaperZ's data, so the folder gets no build files, and removing the project from the list leaves your files alone.
+- Open a folder that holds an English LaTeX original and your Vietnamese translation as one project. You edit the translation and see both PDFs side by side; PaperZ never writes to the original. Clicking a section in the translation's outline moves the original to the same section, and **Save into the folder** puts the compiled PDF beside your `.tex`.
+- The outline of the open `.tex`, from parts down to paragraphs, has its own pane under the file tree, which you can resize, fold and collapse.
 - Ctrl+P opens any paper, project, file or section by typing part of its name.
 
 **Compile**
