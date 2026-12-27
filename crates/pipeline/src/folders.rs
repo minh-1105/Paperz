@@ -1,14 +1,15 @@
 //! Finds an English original and its Vietnamese translation in a folder, for the user to
-//! confirm before both open as one pair project. The folder is only read.
+//! confirm before both open as one pair project, and opens what was chosen. The folder is
+//! only read.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
-use paperz_core::projects::ProjectError;
+use paperz_core::projects::{DiskOriginal, ProjectError, Projects, display_path};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::projects::{is_root_file, uncommented};
+use crate::projects::{OpenedTex, engine_of, is_root_file, uncommented};
 
 /// The `.tex` files a scan reads at most.
 const MAX_READ: usize = 200;
@@ -52,6 +53,17 @@ pub struct FolderScan {
     pub original: Option<usize>,
     /// Index into `candidates`.
     pub translation: Option<usize>,
+}
+
+/// What the user chose in a scanned folder ([`open_folder_project`]).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, JsonSchema)]
+pub struct FolderChoice {
+    /// The main file to work on, relative to the scanned folder.
+    pub translation: String,
+    /// The original's main file, relative to the scanned folder, for a pair.
+    pub original: Option<String>,
+    /// Show the original's own PDF instead of compiling its source.
+    pub use_existing_pdf: bool,
 }
 
 /// Lists the main `.tex` files in `folder` and its direct subfolders, and pairs an English
@@ -105,15 +117,93 @@ pub fn scan_folder(folder: &Path) -> Result<FolderScan, ProjectError> {
         _ => (None, None),
     };
     Ok(FolderScan {
-        name: folder.file_name().map_or_else(
-            || folder.display().to_string(),
-            |n| n.to_string_lossy().into_owned(),
-        ),
+        name: name_of(&folder),
         folder: folder.display().to_string(),
         candidates,
         original,
         translation,
     })
+}
+
+/// Opens what was chosen in `folder` as a project: the translation's folder, compiling the
+/// translation ([`Projects::open_folder`]). With an original the project is a pair, named
+/// after `folder` when it is new; the original is recorded with its PDF when that is beside
+/// it. Both files must be `.tex` files inside `folder`, and not the same one. Nothing is
+/// written to `folder`.
+pub fn open_folder_project(
+    projects: &Projects,
+    folder: &Path,
+    choice: &FolderChoice,
+) -> Result<OpenedTex, ProjectError> {
+    let folder = std::path::absolute(folder)?;
+    let translation = chosen_file(&folder, &choice.translation)?;
+    let original = choice
+        .original
+        .as_deref()
+        .map(|path| {
+            let original = chosen_file(&folder, path)?;
+            // Both are canonical, so two spellings of one file compare equal.
+            if original == translation {
+                return Err(ProjectError::InvalidPath(path.to_owned()));
+            }
+            Ok(original)
+        })
+        .transpose()?;
+
+    let invalid = || ProjectError::InvalidPath(choice.translation.clone());
+    let parent = translation.parent().ok_or_else(invalid)?;
+    let file = translation
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(invalid)?
+        .to_owned();
+    let text = fs::read(&translation)?;
+    let engine = engine_of(&String::from_utf8_lossy(&text));
+    let original = original.map(|tex| {
+        let pdf = tex.with_extension("pdf");
+        DiskOriginal {
+            pdf: pdf.is_file().then(|| display_path(&pdf)),
+            tex: display_path(&tex),
+        }
+    });
+    let name = original.as_ref().map(|_| name_of(&folder));
+    let project = projects.open_folder(parent, &file, engine, name.as_deref())?;
+    let project = projects.set_disk_original(&project.id, original, choice.use_existing_pdf)?;
+    Ok(OpenedTex { project, file })
+}
+
+/// The `.tex` file at `path`, relative to `folder` and inside it, as its canonical path.
+fn chosen_file(folder: &Path, path: &str) -> Result<PathBuf, ProjectError> {
+    let invalid = || ProjectError::InvalidPath(path.to_owned());
+    let relative = Path::new(path);
+    let is_tex = relative
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("tex"));
+    if !is_tex
+        || !relative
+            .components()
+            .all(|c| matches!(c, Component::Normal(_)))
+    {
+        return Err(invalid());
+    }
+    let file = folder.join(relative);
+    if !file.is_file() {
+        return Err(ProjectError::NotFound(path.to_owned()));
+    }
+    let file = fs::canonicalize(file)?;
+    // A link may lead out of the folder.
+    if !file.starts_with(fs::canonicalize(folder)?) {
+        return Err(invalid());
+    }
+    Ok(file)
+}
+
+/// The folder's own name, or its whole path for a drive or the root.
+fn name_of(folder: &Path) -> String {
+    folder.file_name().map_or_else(
+        || folder.display().to_string(),
+        |n| n.to_string_lossy().into_owned(),
+    )
 }
 
 /// The `.tex` files and the subfolders directly in `folder`, each by name.

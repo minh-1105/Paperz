@@ -859,7 +859,7 @@ impl Projects {
 }
 
 /// An absolute path as shown to the user and stored: without Windows' `\\?\` prefix.
-fn display_path(path: &Path) -> String {
+pub fn display_path(path: &Path) -> String {
     let s = path.display().to_string();
     match s.strip_prefix(r"\\?\") {
         Some(rest) if !rest.starts_with("UNC\\") => rest.to_owned(),

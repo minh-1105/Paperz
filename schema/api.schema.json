@@ -96,6 +96,9 @@
     },
     "folder_scan": {
       "$ref": "#/$defs/FolderScan"
+    },
+    "folder_choice": {
+      "$ref": "#/$defs/FolderChoice"
     }
   },
   "required": [
@@ -130,7 +133,8 @@
     "source_spot",
     "update_info",
     "update_progress",
-    "folder_scan"
+    "folder_scan",
+    "folder_choice"
   ],
   "description": "Every type the app sends to its UI. Only its `$defs` are used by the UI; the struct\nitself is a way to put them in one schema.",
   "title": "Api",
@@ -3063,6 +3067,31 @@
         "vi"
       ],
       "description": "The language of a main file."
+    },
+    "FolderChoice": {
+      "type": "object",
+      "properties": {
+        "translation": {
+          "type": "string",
+          "description": "The main file to work on, relative to the scanned folder."
+        },
+        "original": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The original's main file, relative to the scanned folder, for a pair."
+        },
+        "use_existing_pdf": {
+          "type": "boolean",
+          "description": "Show the original's own PDF instead of compiling its source."
+        }
+      },
+      "required": [
+        "translation",
+        "use_existing_pdf"
+      ],
+      "description": "What the user chose in a scanned folder ([`open_folder_project`])."
     }
   }
 }

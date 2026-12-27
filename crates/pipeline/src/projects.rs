@@ -157,7 +157,7 @@ fn root_file_in(folder: &Path) -> Option<String> {
 }
 
 /// The engine a main file asks for (see [`open_tex_file`]).
-fn engine_of(text: &str) -> Engine {
+pub(crate) fn engine_of(text: &str) -> Engine {
     for line in text.lines().take(20) {
         let line = line.trim_start();
         let Some(rest) = line.strip_prefix('%') else {

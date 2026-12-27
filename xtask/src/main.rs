@@ -25,7 +25,7 @@ use paperz_core::search::SearchResults;
 use paperz_core::translation::TranslationMode;
 use paperz_pipeline::config::LlmSettings;
 use paperz_pipeline::connect::AgentConnection;
-use paperz_pipeline::folders::FolderScan;
+use paperz_pipeline::folders::{FolderChoice, FolderScan};
 use paperz_pipeline::pdf::PageProgress;
 use paperz_pipeline::pdf_project::{FromPdf, ReadEdits};
 use paperz_pipeline::projects::{FromPaper, OpenedTex, ProjectCompile};
@@ -76,6 +76,7 @@ struct Api {
     update_info: UpdateInfo,
     update_progress: UpdateProgress,
     folder_scan: FolderScan,
+    folder_choice: FolderChoice,
 }
 
 fn main() -> anyhow::Result<()> {

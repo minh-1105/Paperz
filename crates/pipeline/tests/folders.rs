@@ -1,10 +1,13 @@
-//! Scanning a folder for an original and its translation (`paperz_pipeline::folders`).
+//! Scanning a folder for an original and its translation, and opening what was chosen
+//! (`paperz_pipeline::folders`).
 
 use std::fs;
 use std::path::Path;
 
-use paperz_core::projects::ProjectError;
-use paperz_pipeline::folders::{FolderScan, TexLanguage, scan_folder};
+use paperz_core::projects::{Engine, OriginalPdf, ProjectError, Projects};
+use paperz_pipeline::folders::{
+    FolderChoice, FolderScan, TexLanguage, open_folder_project, scan_folder,
+};
 
 const ENGLISH: &str =
     "\\documentclass{article}\n\\begin{document}\nA short paper.\n\\end{document}\n";
@@ -182,4 +185,180 @@ fn a_missing_folder_is_not_found() {
         matches!(result, Err(ProjectError::NotFound(_))),
         "{result:?}"
     );
+}
+
+/// A library's projects, and a chosen folder with `EN/` and `VI/` in it.
+fn pair_setup() -> (tempfile::TempDir, Projects, tempfile::TempDir) {
+    let library = ok(tempfile::tempdir());
+    let projects = Projects::new(library.path());
+    let dir = ok(tempfile::tempdir());
+    write(dir.path(), "EN/a_en.tex", ENGLISH);
+    write(dir.path(), "EN/a_en.pdf", "%PDF");
+    write(dir.path(), "EN/b_en.tex", ENGLISH);
+    write(dir.path(), "VI/a_vi.tex", VIETNAMESE);
+    (library, projects, dir)
+}
+
+fn choice(translation: &str, original: Option<&str>) -> FolderChoice {
+    FolderChoice {
+        translation: translation.to_owned(),
+        original: original.map(str::to_owned),
+        use_existing_pdf: false,
+    }
+}
+
+fn folder_name(dir: &Path) -> String {
+    dir.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// Every file and folder under `root`, with each file's content.
+fn snapshot(root: &Path) -> Vec<(std::path::PathBuf, Option<Vec<u8>>)> {
+    let mut found = Vec::new();
+    for entry in ok(fs::read_dir(root)) {
+        let path = ok(entry).path();
+        if path.is_dir() {
+            found.extend(snapshot(&path));
+            found.push((path, None));
+        } else {
+            let content = ok(fs::read(&path));
+            found.push((path, Some(content)));
+        }
+    }
+    found.sort();
+    found
+}
+
+#[test]
+fn a_pair_opens_as_the_translation_folder_with_the_original() {
+    let (_library, projects, dir) = pair_setup();
+    let before = snapshot(dir.path());
+    let chosen = FolderChoice {
+        use_existing_pdf: true,
+        ..choice("VI/a_vi.tex", Some("EN/a_en.tex"))
+    };
+
+    let opened = ok(open_folder_project(&projects, dir.path(), &chosen));
+    let project = opened.project;
+    let folder = project.folder.clone().unwrap_or_default();
+    assert!(Path::new(&folder).ends_with("VI"), "{folder}");
+    assert_eq!(project.main_file, "a_vi.tex");
+    assert_eq!(opened.file, "a_vi.tex");
+    assert_eq!(project.name, folder_name(dir.path()));
+    assert_eq!(project.original_pdf, Some(OriginalPdf::Disk));
+    assert!(project.use_existing_pdf);
+
+    let original = project.disk_original.clone();
+    let tex = original.as_ref().map(|o| o.tex.clone()).unwrap_or_default();
+    let pdf = original.and_then(|o| o.pdf).unwrap_or_default();
+    for (path, end) in [(&tex, "EN/a_en.tex"), (&pdf, "EN/a_en.pdf")] {
+        assert!(Path::new(path).is_absolute(), "{path}");
+        assert!(Path::new(path).ends_with(end), "{path}");
+        // The same form as the project's folder.
+        assert!(!path.starts_with(r"\\?\"), "{path}");
+    }
+    assert_eq!(ok(projects.meta(&project.id)), project);
+    assert_eq!(snapshot(dir.path()), before);
+}
+
+#[test]
+fn a_single_file_opens_as_today() {
+    let library = ok(tempfile::tempdir());
+    let projects = Projects::new(library.path());
+    let dir = ok(tempfile::tempdir());
+    write(dir.path(), "main.tex", "% !TEX program = lualatex\n");
+    let chosen = FolderChoice {
+        use_existing_pdf: true,
+        ..choice("main.tex", None)
+    };
+
+    let opened = ok(open_folder_project(&projects, dir.path(), &chosen));
+    assert_eq!(opened.file, "main.tex");
+    assert_eq!(opened.project.name, folder_name(dir.path()));
+    assert_eq!(opened.project.engine, Engine::LuaLatex);
+    assert_eq!(opened.project.disk_original, None);
+    assert_eq!(opened.project.original_pdf, None);
+    assert!(opened.project.use_existing_pdf);
+}
+
+#[test]
+fn opening_again_keeps_the_project_and_updates_the_original() {
+    let (_library, projects, dir) = pair_setup();
+    let first = ok(open_folder_project(
+        &projects,
+        dir.path(),
+        &choice("VI/a_vi.tex", Some("EN/a_en.tex")),
+    ))
+    .project;
+
+    let again = ok(open_folder_project(
+        &projects,
+        dir.path(),
+        &choice("VI/a_vi.tex", Some("EN/b_en.tex")),
+    ))
+    .project;
+    assert_eq!(again.id, first.id);
+    assert_eq!(again.name, first.name);
+    let original = again.disk_original.clone();
+    let tex = original.as_ref().map(|o| o.tex.clone()).unwrap_or_default();
+    assert!(Path::new(&tex).ends_with("EN/b_en.tex"), "{tex}");
+    assert_eq!(original.and_then(|o| o.pdf), None);
+    assert_eq!(ok(projects.list()).len(), 1);
+}
+
+#[test]
+fn the_same_file_on_both_sides_is_refused() {
+    let (_library, projects, dir) = pair_setup();
+    let mut originals = vec!["VI/a_vi.tex"];
+    if cfg!(windows) {
+        originals.push("vi/A_VI.tex");
+    }
+    for original in originals {
+        let chosen = choice("VI/a_vi.tex", Some(original));
+        let result = open_folder_project(&projects, dir.path(), &chosen);
+        assert!(
+            matches!(result, Err(ProjectError::InvalidPath(_))),
+            "{original}: {result:?}"
+        );
+    }
+    assert!(ok(projects.list()).is_empty());
+}
+
+#[test]
+fn only_tex_files_inside_the_folder_open() {
+    let (_library, projects, dir) = pair_setup();
+    let chosen_folder = dir.path().join("VI");
+    let absolute = chosen_folder.join("a_vi.tex").display().to_string();
+    let invalid = ["../EN/a_en.tex", "../VI/a_vi.tex", absolute.as_str(), ""];
+    for path in invalid.iter().chain(&["../EN/a_en.pdf"]) {
+        for chosen in [choice(path, None), choice("a_vi.tex", Some(path))] {
+            let result = open_folder_project(&projects, &chosen_folder, &chosen);
+            assert!(
+                matches!(result, Err(ProjectError::InvalidPath(_))),
+                "{path}: {result:?}"
+            );
+        }
+    }
+    for chosen in [
+        choice("EN/a_en.pdf", None),
+        choice("VI/a_vi.tex", Some("EN/a_en.pdf")),
+    ] {
+        let result = open_folder_project(&projects, dir.path(), &chosen);
+        assert!(
+            matches!(result, Err(ProjectError::InvalidPath(_))),
+            "{result:?}"
+        );
+    }
+    for chosen in [
+        choice("VI/no.tex", None),
+        choice("VI/a_vi.tex", Some("EN/no.tex")),
+    ] {
+        let result = open_folder_project(&projects, dir.path(), &chosen);
+        assert!(
+            matches!(result, Err(ProjectError::NotFound(_))),
+            "{result:?}"
+        );
+    }
+    assert!(ok(projects.list()).is_empty());
 }

@@ -425,6 +425,7 @@ source_spot: SourceSpot
 update_info: UpdateInfo
 update_progress: UpdateProgress
 folder_scan: FolderScan
+folder_choice: FolderChoice
 }
 /**
  * One paper in the library, with translation progress.
@@ -1379,4 +1380,24 @@ has_pdf: boolean
  * From the file's or its folder's name, else from its text; `None` when neither tells.
  */
 language?: (TexLanguage | null)
+}
+/**
+ * What the user chose in a scanned folder ([`open_folder_project`]).
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "FolderChoice".
+ */
+export interface FolderChoice {
+/**
+ * The main file to work on, relative to the scanned folder.
+ */
+translation: string
+/**
+ * The original's main file, relative to the scanned folder, for a pair.
+ */
+original?: (string | null)
+/**
+ * Show the original's own PDF instead of compiling its source.
+ */
+use_existing_pdf: boolean
 }
