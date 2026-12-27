@@ -25,6 +25,7 @@ pub mod config;
 pub mod connect;
 pub mod doi;
 pub mod figure_files;
+pub mod folders;
 pub mod latest;
 pub mod original;
 pub mod pdf;

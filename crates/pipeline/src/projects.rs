@@ -119,7 +119,7 @@ pub fn new_tex_file(
 }
 
 /// `text` without `%` comments, line by line (`\%` is kept).
-fn uncommented(text: &str) -> String {
+pub(crate) fn uncommented(text: &str) -> String {
     text.lines()
         .map(|line| {
             let mut prev = '\0';
@@ -136,7 +136,7 @@ fn uncommented(text: &str) -> String {
 }
 
 /// A file TeX can compile on its own: it has a `\documentclass` outside comments.
-fn is_root_file(text: &str) -> bool {
+pub(crate) fn is_root_file(text: &str) -> bool {
     uncommented(text).contains("\\documentclass")
 }
 

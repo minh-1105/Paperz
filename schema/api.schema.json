@@ -93,6 +93,9 @@
     },
     "update_progress": {
       "$ref": "#/$defs/UpdateProgress"
+    },
+    "folder_scan": {
+      "$ref": "#/$defs/FolderScan"
     }
   },
   "required": [
@@ -126,7 +129,8 @@
     "pdf_spot",
     "source_spot",
     "update_info",
-    "update_progress"
+    "update_progress",
+    "folder_scan"
   ],
   "description": "Every type the app sends to its UI. Only its `$defs` are used by the UI; the struct\nitself is a way to put them in one schema.",
   "title": "Api",
@@ -2978,6 +2982,87 @@
         "done"
       ],
       "description": "How much of an update is downloaded, in bytes."
+    },
+    "FolderScan": {
+      "type": "object",
+      "properties": {
+        "folder": {
+          "type": "string",
+          "description": "The scanned folder, absolute."
+        },
+        "name": {
+          "type": "string",
+          "description": "The folder's own name, which names the pair project."
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TexCandidate"
+          },
+          "description": "The folder's own files first, then by path."
+        },
+        "original": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0,
+          "description": "Index into `candidates`. Set, with `translation`, only when exactly one candidate is\nEnglish and exactly one is Vietnamese."
+        },
+        "translation": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0,
+          "description": "Index into `candidates`."
+        }
+      },
+      "required": [
+        "folder",
+        "name",
+        "candidates"
+      ],
+      "description": "What [`scan_folder`] found."
+    },
+    "TexCandidate": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Relative to the scanned folder, with `/`."
+        },
+        "has_pdf": {
+          "type": "boolean",
+          "description": "Whether the PDF of the same name is beside it."
+        },
+        "language": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TexLanguage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "From the file's or its folder's name, else from its text; `None` when neither tells."
+        }
+      },
+      "required": [
+        "path",
+        "has_pdf"
+      ],
+      "description": "A main file found in a scanned folder."
+    },
+    "TexLanguage": {
+      "type": "string",
+      "enum": [
+        "en",
+        "vi"
+      ],
+      "description": "The language of a main file."
     }
   }
 }

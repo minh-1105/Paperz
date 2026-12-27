@@ -380,6 +380,13 @@ code: string
 } | {
 kind: "incomplete"
 })
+/**
+ * The language of a main file.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "TexLanguage".
+ */
+export type TexLanguage = ("en" | "vi")
 
 /**
  * Every type the app sends to its UI. Only its `$defs` are used by the UI; the struct
@@ -417,6 +424,7 @@ pdf_spot: PdfSpot
 source_spot: SourceSpot
 update_info: UpdateInfo
 update_progress: UpdateProgress
+folder_scan: FolderScan
 }
 /**
  * One paper in the library, with translation progress.
@@ -1322,4 +1330,53 @@ done: number
  * Left out when the server does not say.
  */
 total?: (number | null)
+}
+/**
+ * What [`scan_folder`] found.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "FolderScan".
+ */
+export interface FolderScan {
+/**
+ * The scanned folder, absolute.
+ */
+folder: string
+/**
+ * The folder's own name, which names the pair project.
+ */
+name: string
+/**
+ * The folder's own files first, then by path.
+ */
+candidates: TexCandidate[]
+/**
+ * Index into `candidates`. Set, with `translation`, only when exactly one candidate is
+ * English and exactly one is Vietnamese.
+ */
+original?: (number | null)
+/**
+ * Index into `candidates`.
+ */
+translation?: (number | null)
+}
+/**
+ * A main file found in a scanned folder.
+ * 
+ * This interface was referenced by `Api`'s JSON-Schema
+ * via the `definition` "TexCandidate".
+ */
+export interface TexCandidate {
+/**
+ * Relative to the scanned folder, with `/`.
+ */
+path: string
+/**
+ * Whether the PDF of the same name is beside it.
+ */
+has_pdf: boolean
+/**
+ * From the file's or its folder's name, else from its text; `None` when neither tells.
+ */
+language?: (TexLanguage | null)
 }
