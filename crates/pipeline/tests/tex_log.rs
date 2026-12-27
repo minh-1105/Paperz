@@ -197,3 +197,37 @@ fn windows_path_in_file_line_error() {
         )]
     );
 }
+
+/// An error TeX itself let pass (`ignored error:`, here from `\vsplit` in a page with
+/// infinitely shrinkable glue, as MiKTeX pdfLaTeX writes it): the run goes on, exits 0 and
+/// writes the PDF, so it is shown as a warning and does not fail the compile.
+#[test]
+fn an_error_tex_ignored_is_a_warning() {
+    let log = "[124] [125] [126]\n\
+        main.tex:4969: ignored error: Infinite glue shrinkage found in box being split [127] [128]\n\
+        ./other.tex:12: ignored error: Infinite glue shrinkage found in box being split\n\
+        main.tex:20: Undefined control sequence.\n";
+    assert_eq!(
+        parse_log(log),
+        vec![
+            msg(
+                Warning,
+                Some("main.tex"),
+                Some(4969),
+                "Infinite glue shrinkage found in box being split [127] [128]"
+            ),
+            msg(
+                Warning,
+                Some("./other.tex"),
+                Some(12),
+                "Infinite glue shrinkage found in box being split"
+            ),
+            msg(
+                Error,
+                Some("main.tex"),
+                Some(20),
+                "Undefined control sequence."
+            ),
+        ]
+    );
+}

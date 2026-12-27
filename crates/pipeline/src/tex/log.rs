@@ -7,6 +7,9 @@
 //! - `! message` errors (some errors keep this form), line from the `l.N` that follows;
 //! - `LaTeX Warning: …` and `Package <p> Warning: …` (with `(<p>)` continuation lines);
 //! - `Overfull` / `Underfull` boxes `at lines N--M`, as information.
+//!
+//! A `file:line: ignored error: message` line is an error TeX itself let pass: the run goes
+//! on and writes the PDF, so it is a warning, not a failed compile.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -29,6 +32,9 @@ pub struct LogMessage {
     pub line: Option<u32>,
     pub message: String,
 }
+
+/// What TeX puts before an error it let pass.
+const IGNORED_ERROR: &str = "ignored error: ";
 
 /// How many lines after a `! error` to look for its `l.N` line.
 const LINE_LOOKAHEAD: usize = 10;
@@ -147,8 +153,12 @@ fn file_line_error(line: &str) -> Option<LogMessage> {
         if file.is_empty() || !has_extension {
             return None;
         }
+        let (severity, message) = match message.strip_prefix(IGNORED_ERROR) {
+            Some(message) => (Severity::Warning, message),
+            None => (Severity::Error, message),
+        };
         return Some(LogMessage {
-            severity: Severity::Error,
+            severity,
             file: Some(file.to_owned()),
             line: rest[..digits].parse().ok(),
             message: message.trim().to_owned(),
