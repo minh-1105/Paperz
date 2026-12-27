@@ -456,6 +456,31 @@ async fn without_tex_a_build_is_no_tex() {
 }
 
 #[tokio::test]
+async fn the_translation_beside_the_original_is_not_copied() {
+    let home = ok(tempfile::tempdir());
+    let library = ok(Library::open(home.path().join("library")).await);
+    let projects = Projects::new(home.path().join("projects"));
+    let dir = ok(tempfile::tempdir());
+    write(dir.path(), "x_en.tex", ENGLISH);
+    write(dir.path(), "x_vi.tex", VIETNAMESE);
+    let chosen = choice("x_vi.tex", Some("x_en.tex"));
+    let id = ok(open_folder_project(&projects, dir.path(), &chosen))
+        .project
+        .id;
+
+    // No program to compile with: the copy is made, then the build stops.
+    let tex = no_programs(home.path());
+    let result = original(&library, &projects, Some(&tex), &id).await;
+    assert!(
+        matches!(result, Err(OriginalError::Compile(_))),
+        "{result:?}"
+    );
+    let copy = projects.dir(&id).join(".paperz/disk-original/src");
+    assert!(copy.join("x_en.tex").is_file());
+    assert!(!copy.join("x_vi.tex").exists());
+}
+
+#[tokio::test]
 #[ignore = "needs TeX (pdfLaTeX and synctex) installed on this machine"]
 async fn the_original_is_built_outside_its_folder() {
     use paperz_pipeline::tex::discover::discover;

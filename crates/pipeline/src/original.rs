@@ -159,11 +159,13 @@ pub async fn rebuild_original(
 ) -> Result<Vec<u8>, OriginalError> {
     let meta = projects.meta(id)?;
     let original = disk_original(&meta)?;
+    // Checked first: without TeX the build there stays in use.
+    let tex = tex.ok_or(OriginalError::NoTex)?;
     match fs::remove_file(disk_dir(projects, id)?.join(STAMP_FILE)) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e.into()),
         _ => {}
     }
-    build_disk(projects, tex, &meta, original, timeout).await
+    build_disk(projects, Some(tex), &meta, original, timeout).await
 }
 
 /// The PDF place of line `line` of the original's main file, in the PDF [`original_pdf`]
@@ -227,15 +229,22 @@ fn pdf_name(tex: &Path) -> PathBuf {
 /// The state of an original's folder: any change to a file TeX reads shows in it.
 #[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct Stamp {
+    /// The original's main file: one folder can hold more than one.
+    tex: String,
     /// Of the newest file, in milliseconds since 1970.
     newest: u64,
     /// Of all files together, in bytes.
     size: u64,
 }
 
-fn stamp(folder: &Path, skip: Option<&Path>) -> io::Result<Stamp> {
-    let mut made = Stamp::default();
+fn stamp(source: &Path, skip: &[PathBuf]) -> io::Result<Stamp> {
+    let mut made = Stamp {
+        tex: source.display().to_string(),
+        ..Stamp::default()
+    };
     let mut left = MAX_STAMPED;
+    // A file has a parent.
+    let folder = source.parent().unwrap_or(source);
     walk_original(folder, skip, &mut |entry| {
         let stamped = entry
             .path()
@@ -256,11 +265,22 @@ fn stamp(folder: &Path, skip: Option<&Path>) -> io::Result<Stamp> {
     Ok(made)
 }
 
+/// What in the folder of `source`, the original's main file, is the translation's: its
+/// main file, and its folder when that is one of its own.
+fn skipped(meta: &ProjectMeta, source: &Path) -> Vec<PathBuf> {
+    let Some(folder) = meta.folder.as_deref().map(Path::new) else {
+        return Vec::new();
+    };
+    let mut skip = vec![folder.to_path_buf(), rel_path(folder, &meta.main_file)];
+    skip.retain(|path| path != source);
+    skip
+}
+
 /// Visits the files and folders of an original's folder, by name, a folder before what is
-/// in it. Names starting with `.`, links and the folder `skip` are left out.
+/// in it. Names starting with `.`, links and the paths in `skip` are left out.
 fn walk_original(
     folder: &Path,
-    skip: Option<&Path>,
+    skip: &[PathBuf],
     visit: &mut impl FnMut(&fs::DirEntry) -> io::Result<()>,
 ) -> io::Result<()> {
     let mut entries = fs::read_dir(folder)?.collect::<io::Result<Vec<_>>>()?;
@@ -270,7 +290,7 @@ fn walk_original(
         let path = entry.path();
         if entry.file_name().to_string_lossy().starts_with('.')
             || !(kind.is_dir() || kind.is_file())
-            || skip == Some(path.as_path())
+            || skip.contains(&path)
         {
             continue;
         }
@@ -294,13 +314,13 @@ async fn build_disk(
     let missing = || OriginalError::OriginalMissing(original.tex.clone());
     let folder = source.parent().ok_or_else(missing)?;
     let main = source.file_name().ok_or_else(missing)?;
-    // The translation's folder, when it is inside the original's, is no part of it.
-    let skip = meta.folder.as_deref().map(Path::new);
+    // The translation, when it is inside the original's folder, is no part of it.
+    let skip = skipped(meta, source);
     let work = disk_dir(projects, &meta.id)?;
     let pdf = work.join(pdf_name(source));
     let stamp_file = work.join(STAMP_FILE);
     // Taken before the copy, so a change made while TeX runs is built next time.
-    let now = stamp(folder, skip)?;
+    let now = stamp(source, &skip)?;
     let built: Option<Stamp> = fs::read(&stamp_file)
         .ok()
         .and_then(|json| serde_json::from_slice(&json).ok());
@@ -312,7 +332,7 @@ async fn build_disk(
     remove_dir(&work)?;
     let copy = work.join(DISK_SOURCE);
     fs::create_dir_all(&copy)?;
-    walk_original(folder, skip, &mut |entry| {
+    walk_original(folder, &skip, &mut |entry| {
         let path = entry.path();
         // Every visited path is under `folder`.
         let target = copy.join(path.strip_prefix(folder).map_err(io::Error::other)?);
@@ -427,5 +447,89 @@ fn remove_dir(dir: &Path) -> io::Result<()> {
     match fs::remove_dir_all(dir) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
         _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs::File;
+    use std::time::SystemTime;
+
+    use super::*;
+    use crate::folders::{FolderChoice, open_folder_project};
+
+    const PAPER: &str = "\\documentclass{article}\n\\begin{document}\nA.\n\\end{document}\n";
+
+    fn ok<T, E: std::fmt::Display>(result: Result<T, E>) -> T {
+        result.unwrap_or_else(|e| panic!("{e}"))
+    }
+
+    /// A pair of `x_en.tex` and `x_vi.tex` side by side.
+    fn side_by_side() -> (tempfile::TempDir, Projects, tempfile::TempDir, ProjectMeta) {
+        let home = ok(tempfile::tempdir());
+        let projects = Projects::new(home.path());
+        let dir = ok(tempfile::tempdir());
+        ok(fs::write(dir.path().join("x_en.tex"), PAPER));
+        ok(fs::write(dir.path().join("x_vi.tex"), PAPER));
+        let choice = FolderChoice {
+            translation: "x_vi.tex".to_owned(),
+            original: Some("x_en.tex".to_owned()),
+            use_existing_pdf: false,
+        };
+        let meta = ok(open_folder_project(&projects, dir.path(), &choice)).project;
+        (home, projects, dir, meta)
+    }
+
+    /// The stamp [`build_disk`] takes of the original of `meta`.
+    fn stamp_of(meta: &ProjectMeta) -> Stamp {
+        let source = Path::new(&ok(disk_original(meta)).tex);
+        ok(stamp(source, &skipped(meta, source)))
+    }
+
+    #[test]
+    fn the_translation_beside_the_original_is_not_in_its_stamp() {
+        let (_home, _projects, dir, meta) = side_by_side();
+        let before = stamp_of(&meta);
+        ok(fs::write(
+            dir.path().join("x_vi.tex"),
+            "a much longer translation",
+        ));
+        assert_eq!(stamp_of(&meta), before);
+    }
+
+    #[test]
+    fn a_newer_original_of_the_same_size_changes_the_stamp() {
+        let (_home, _projects, dir, meta) = side_by_side();
+        let before = stamp_of(&meta);
+        let file = ok(File::options()
+            .write(true)
+            .open(dir.path().join("x_en.tex")));
+        ok(file.set_modified(SystemTime::now() + Duration::from_secs(60)));
+        let after = stamp_of(&meta);
+        assert_eq!(after.size, before.size);
+        assert_ne!(after, before);
+    }
+
+    #[test]
+    fn another_original_has_another_stamp() {
+        let (_home, _projects, dir, _meta) = side_by_side();
+        let [a, b] = ["x_en.tex", "x_vi.tex"].map(|f| ok(stamp(&dir.path().join(f), &[])));
+        assert_eq!((a.newest, a.size), (b.newest, b.size));
+        assert_ne!(a, b);
+    }
+
+    #[tokio::test]
+    async fn a_rebuild_without_tex_keeps_the_build() {
+        let (_home, projects, _dir, meta) = side_by_side();
+        let work = ok(disk_dir(&projects, &meta.id));
+        ok(fs::create_dir_all(&work));
+        ok(fs::write(work.join("x_en.pdf"), "%PDF built"));
+        let json = ok(serde_json::to_vec(&stamp_of(&meta)));
+        ok(fs::write(work.join(STAMP_FILE), json));
+
+        let timeout = Duration::from_secs(5);
+        let result = rebuild_original(&projects, None, &meta.id, timeout).await;
+        assert!(matches!(result, Err(OriginalError::NoTex)), "{result:?}");
+        assert!(work.join(STAMP_FILE).is_file());
     }
 }
