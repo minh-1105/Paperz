@@ -581,6 +581,7 @@
     "readOnly": "Không ghi được: bản gốc chỉ đọc."
   },
   "compare": {
+    "sectionNotFound": "Không tìm thấy mục này trong bản gốc.",
     "chooseAgainFar": "Tệp này không cùng ổ đĩa (hoặc thư mục chia sẻ) với bản dịch nên chưa ghép được. Cặp đang lưu vẫn giữ nguyên.",
     "originalMissing": "Không tìm thấy bản gốc trên máy nữa.",
     "chooseAgain": "Chọn lại…",

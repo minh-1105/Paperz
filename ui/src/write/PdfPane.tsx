@@ -11,7 +11,7 @@ import { useLogShown } from "./logShown";
 import { texErrorText } from "./NewProject";
 import { useOverlayEdits } from "./overlayEdits";
 import { PdfToolbar, type PdfTools, type ToolStatus } from "./PdfToolbar";
-import { PdfView, type PagePoint } from "./PdfView";
+import { PdfView, type PagePoint, type PdfJump } from "./PdfView";
 import { PdfViews } from "./PdfViews";
 import { loadPdfChoice, savePdfChoice, type PdfChoice } from "./pdfPlace";
 import type { Compile } from "./useCompile";
@@ -93,6 +93,13 @@ interface Props {
   /** For a pair whose original is gone: asks for it again; resolves `true` once the pair is
    *  opened with the new choice. */
   onChooseAgain?: () => Promise<boolean>;
+  /** For a pair: the section to go to in the original, what to do when its bookmarks lack
+   *  it, and a SyncTeX place to show in it. */
+  originalJump?: PdfJump | null;
+  onJumpMissed?: () => void;
+  originalTarget?: { spot: PdfSpot; seq: number } | null;
+  /** Told whether the original is on screen in this pane. Must not change between renders. */
+  onOriginalShown?: (shown: boolean) => void;
 }
 
 /** Write mode's right pane: compile controls, the compiled PDF (the last good one stays after
@@ -173,6 +180,13 @@ export function PdfPane(props: Props) {
     : null;
   const shown = bytes ?? found;
   const shownView = props.narrow && view === "both" ? "translated" : view;
+
+  const showsOriginal = comparable && !viewing && shownView !== "translated";
+  const { onOriginalShown } = props;
+  useEffect(() => {
+    onOriginalShown?.(showsOriginal);
+    return () => onOriginalShown?.(false);
+  }, [showsOriginal, onOriginalShown]);
 
   const log = useLogShown(result);
   const edits = useOverlayEdits(comparable ? props.onReadEdits : undefined, props.onOpenAt);
@@ -359,6 +373,9 @@ export function PdfPane(props: Props) {
             onRetry={reloadOriginal}
             pageLinked={!pair}
             onChooseAgain={chooseAgain}
+            originalJump={props.originalJump}
+            onJumpMissed={props.onJumpMissed}
+            originalTarget={props.originalTarget}
             wide={props.wide}
             onWide={props.onWide}
             tools={tools}

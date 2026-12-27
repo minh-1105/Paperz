@@ -20,6 +20,11 @@ describe("outline", () => {
     ]);
   });
 
+  it("takes the next line's label only when the line starts with it", () => {
+    const text = "\\section{A}\n\\begin{equation}\\label{eq:1}\n\\section{B}\n  \\label{s:b}\n\\section{C}\\label{s:c}";
+    expect(outline(text).map((i) => i.label)).toEqual([null, "s:b", "s:c"]);
+  });
+
   it("keeps an unclosed title to the end of its line", () => {
     expect(outline("\\section{Half\nrest}")).toEqual([{ level: 2, title: "Half", line: 1, label: null }]);
   });

@@ -63,9 +63,11 @@ function labelIn(text: string): string | null {
   return LABEL.exec(text)?.[1] ?? null;
 }
 
-/** The label on the first line after `index` that has text, before any heading there. */
+/** The label that starts the first line after `index` that has text. A `\label` further in
+ *  belongs to what comes before it there (an equation, a figure). */
 function labelBelow(lines: string[], index: number): string | null {
   const below = lines.slice(index + 1).find((line) => line.trim() !== "") ?? "";
+  if (!below.trimStart().startsWith("\\label")) return null;
   const [beforeHeading = ""] = below.split(new RegExp(HEADING.source), 1);
   return labelIn(beforeHeading);
 }

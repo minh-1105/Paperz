@@ -434,23 +434,17 @@ impl Projects {
     /// The text of a UTF-8 file of at most [`MAX_TEXT_BYTES`]; a leading byte-order mark is
     /// left out.
     pub fn read_text(&self, id: &str, path: &str) -> Result<String, ProjectError> {
-        let file = self.resolve(id, path)?;
-        let meta = fs::metadata(&file).map_err(|e| not_found(e, path))?;
-        if !meta.is_file() {
-            return Err(ProjectError::NotText(path.to_owned()));
-        }
-        if meta.len() > MAX_TEXT_BYTES {
-            return Err(ProjectError::TooLarge(path.to_owned()));
-        }
-        let bytes = fs::read(&file)?;
-        let text = String::from_utf8(bytes).map_err(|_| ProjectError::NotText(path.to_owned()))?;
-        if text.contains('\0') {
-            return Err(ProjectError::NotText(path.to_owned()));
-        }
-        Ok(text
-            .strip_prefix('\u{feff}')
-            .map(str::to_owned)
-            .unwrap_or(text))
+        text_of(&self.resolve(id, path)?, path)
+    }
+
+    /// The text of the main file of a pair's original ([`ProjectMeta::disk_original`]),
+    /// read as [`Projects::read_text`] reads. `InvalidPath` for a project without one.
+    pub fn read_original_tex(&self, id: &str) -> Result<String, ProjectError> {
+        let original = self
+            .meta(id)?
+            .disk_original
+            .ok_or_else(|| ProjectError::InvalidPath(id.to_owned()))?;
+        text_of(Path::new(&original.tex), &original.tex)
     }
 
     /// The bytes of a file of at most [`MAX_FILE_BYTES`], for the preview pane.
@@ -904,6 +898,26 @@ fn folder_pdf(meta: &ProjectMeta) -> String {
         .with_extension("pdf")
         .to_string_lossy()
         .into_owned()
+}
+
+/// [`Projects::read_text`] on `file`; errors name it `path`.
+fn text_of(file: &Path, path: &str) -> Result<String, ProjectError> {
+    let meta = fs::metadata(file).map_err(|e| not_found(e, path))?;
+    if !meta.is_file() {
+        return Err(ProjectError::NotText(path.to_owned()));
+    }
+    if meta.len() > MAX_TEXT_BYTES {
+        return Err(ProjectError::TooLarge(path.to_owned()));
+    }
+    let bytes = fs::read(file)?;
+    let text = String::from_utf8(bytes).map_err(|_| ProjectError::NotText(path.to_owned()))?;
+    if text.contains('\0') {
+        return Err(ProjectError::NotText(path.to_owned()));
+    }
+    Ok(text
+        .strip_prefix('\u{feff}')
+        .map(str::to_owned)
+        .unwrap_or(text))
 }
 
 /// An absolute path as shown to the user and stored: without Windows' `\\?\` prefix.

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../i18n";
 import type { PdfSpot } from "../api/generated";
 import { openLink } from "../api/commands";
-import { PdfView } from "./PdfView";
+import { PdfPages, PdfView, type PdfMemory } from "./PdfView";
 import type { PdfLink, PdfOutlineItem } from "./pdfjs";
 
 const renderPage = vi.fn(() => ({ done: Promise.resolve(), cancel: () => {} }));
@@ -133,5 +133,40 @@ describe("PdfView", () => {
     await screen.findByRole("img", { name: "Trang 2" });
     await act(async () => {});
     expect(screen.queryByRole("button", { name: "Mục lục" })).toBeNull();
+  });
+});
+
+describe("PdfPages with a jump", () => {
+  const memory = () => ({ current: { place: null, seq: null } as PdfMemory });
+  const pages = (props: Partial<Parameters<typeof PdfPages>[0]>, memoryRef: ReturnType<typeof memory>) => (
+    <PdfPages bytes={bytes} zoom={1} memoryRef={memoryRef} {...props} />
+  );
+  const bytes = new Uint8Array([1]);
+
+  beforeEach(() => {
+    pdf.outline = [
+      { title: "Exercises", dest: "e1", items: [{ title: "Exercises", dest: "e2", items: [] }] },
+    ];
+  });
+
+  it("goes to the bookmark asked for, once per seq", async () => {
+    const onJumpMissed = vi.fn();
+    const ref = memory();
+    const jump = { title: "exercises", nth: 1, seq: 1 };
+    const { rerender } = render(pages({ jump, onJumpMissed }, ref));
+    await vi.waitFor(() => expect(pdf.resolve).toHaveBeenCalledWith("e2"));
+    rerender(pages({ jump: { ...jump }, onJumpMissed }, ref));
+    await act(async () => {});
+    expect(pdf.resolve).toHaveBeenCalledTimes(1);
+    rerender(pages({ jump: { ...jump, seq: 2 }, onJumpMissed }, ref));
+    await vi.waitFor(() => expect(pdf.resolve).toHaveBeenCalledTimes(2));
+    expect(onJumpMissed).not.toHaveBeenCalled();
+  });
+
+  it("reports a title the outline does not have", async () => {
+    const onJumpMissed = vi.fn();
+    render(pages({ jump: { title: "method", nth: 0, seq: 1 }, onJumpMissed }, memory()));
+    await vi.waitFor(() => expect(onJumpMissed).toHaveBeenCalledTimes(1));
+    expect(pdf.resolve).not.toHaveBeenCalled();
   });
 });

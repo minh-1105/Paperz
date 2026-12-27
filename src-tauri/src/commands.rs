@@ -1339,6 +1339,18 @@ pub async fn rebuild_project_original(
     Ok(Response::new(bytes))
 }
 
+/// The text of the main file of a pair's original on disk, to find its headings.
+#[tauri::command]
+pub async fn read_project_original_tex(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<String, String> {
+    state
+        .projects
+        .read_original_tex(&project_id)
+        .map_err(project_error)
+}
+
 /// Where a line of the original's main file is in the PDF `project_original` shows; `null`
 /// when that is not known, also without TeX. Rejects with `original_missing` or `no_synctex`.
 #[tauri::command]
@@ -1405,7 +1417,7 @@ mod tests {
 
     use paperz_core::glossary::storage::GlossaryError;
 
-    use paperz_core::projects::ProjectError;
+    use paperz_core::projects::{Engine, ProjectError, Projects};
     use paperz_pipeline::original::OriginalError;
     use paperz_pipeline::tex::compile::CompileError;
     use paperz_pipeline::tex::synctex::SyncError;
@@ -1447,6 +1459,17 @@ mod tests {
         assert_eq!(code(ProjectError::TooLarge("a".into())), "too_large");
         assert_eq!(code(ProjectError::NotFound("a".into())), "not_found");
         assert_eq!(code(ProjectError::ReadOnly("a".into())), "read_only");
+    }
+
+    #[test]
+    fn a_project_without_a_disk_original_has_no_original_tex() -> Result<(), ProjectError> {
+        let root = std::env::temp_dir().join(format!("paperz-original-tex-{}", std::process::id()));
+        let projects = Projects::new(&root);
+        let made = projects.create("x", Engine::PdfLatex)?;
+        let read = projects.read_original_tex(&made.id);
+        std::fs::remove_dir_all(&root)?;
+        assert_eq!(read.map_err(project_error), Err("invalid_path".to_owned()));
+        Ok(())
     }
 
     #[test]

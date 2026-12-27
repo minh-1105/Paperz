@@ -511,6 +511,12 @@ export async function rebuildProjectOriginal(projectId: string): Promise<Uint8Ar
   return new Uint8Array(await invoke<ArrayBuffer>("rebuild_project_original", { projectId }));
 }
 
+/** The text of the main file of a pair's original on disk. Rejects `invalid_path` (not a
+ *  pair), `not_found`, `too_large`, `not_text`. */
+export function readOriginalTex(projectId: string): Promise<string> {
+  return invoke("read_project_original_tex", { projectId });
+}
+
 /** Where line `line` of the original's main file is in the PDF `projectOriginal` shows, or
  *  `null` when that is not known (also without TeX). Rejects `original_missing`,
  *  `no_synctex`. */

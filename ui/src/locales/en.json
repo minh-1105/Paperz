@@ -581,6 +581,7 @@
     "readOnly": "Not written: the original is read-only."
   },
   "compare": {
+    "sectionNotFound": "This section was not found in the original.",
     "chooseAgainFar": "This file is not on the same drive (or network share) as the translation, so they were not paired. The stored pair is unchanged.",
     "originalMissing": "The original is no longer on this computer.",
     "chooseAgain": "Choose again…",

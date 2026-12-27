@@ -10,6 +10,7 @@ import {
   PdfPages,
   ZoomBar,
   type PagePoint,
+  type PdfJump,
   type PdfMemory,
   type PdfPagesHandle,
   useZoom,
@@ -38,6 +39,11 @@ interface Props {
   /** Whether a page of one side is the same page of the other: the two can then scroll
    *  together. Not so for an original from disk, typeset on its own. */
   pageLinked?: boolean;
+  /** For an original on disk, typeset on its own: a section to go to in it, what to do
+   *  when its bookmarks lack it, and a SyncTeX place to show in it. */
+  originalJump?: PdfJump | null;
+  onJumpMissed?: () => void;
+  originalTarget?: { spot: PdfSpot; seq: number } | null;
   /** The original's files are no longer on disk: picks their folder again. */
   onChooseAgain?: () => void;
 }
@@ -55,6 +61,8 @@ export function PdfViews(props: Props) {
   const [linkOn, setLinked] = useState(true);
   const linked = pageLinked && linkOn;
   const memory = useRef<PdfMemory>({ place: null, seq: null });
+  // An original not linked by page keeps its own place, and counts its own jumps.
+  const originalMemory = useRef<PdfMemory>({ place: null, seq: null });
   const left = useRef<PdfPagesHandle>(null);
   const right = useRef<PdfPagesHandle>(null);
   const both = view === "both";
@@ -144,7 +152,10 @@ export function PdfViews(props: Props) {
                 onWheelZoom={originalZoom.wheel}
                 onPlace={(place) => linked && right.current?.goTo(place)}
                 handleRef={left}
-                memoryRef={memory}
+                memoryRef={pageLinked ? memory : originalMemory}
+                jump={props.originalJump}
+                onJumpMissed={props.onJumpMissed}
+                target={props.originalTarget}
               />
             ) : original.status === "failed" && original.message === "original_missing" &&
               props.onChooseAgain ? (

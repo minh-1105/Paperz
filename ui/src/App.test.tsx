@@ -15,6 +15,8 @@ import {
   newProjectFromPaper,
   newProjectFromSource,
   projectOriginal,
+  readOriginalTex,
+  syncProjectOriginal,
   deletePaper,
   deleteProject,
   dropSetAside,
@@ -39,6 +41,7 @@ import type {
 } from "./api/generated";
 import { EditorView } from "@codemirror/view";
 import { App } from "./App";
+import { loadPdf } from "./write/pdfjs";
 
 vi.mock("@tauri-apps/api/window", () => ({
   getCurrentWindow: () => ({
@@ -192,6 +195,8 @@ vi.mock("./api/commands", () => ({
   projectPreview: () => Promise.resolve(null),
   paperPdf: () => Promise.resolve(null),
   projectOriginal: vi.fn(),
+  readOriginalTex: vi.fn(),
+  syncProjectOriginal: vi.fn(),
   projectExistingPdf: () => Promise.resolve(null),
   savePdfToFolder: vi.fn(),
   rebuildProjectOriginal: vi.fn(),
@@ -662,6 +667,41 @@ describe("App", () => {
     act(() => view?.dispatch({ selection: { anchor: view.state.doc.line(3).from } }));
     expect(screen.getByRole("button", { name: "A" }).getAttribute("aria-current")).toBe("location");
     expect(b.getAttribute("aria-current")).toBeNull();
+  });
+
+  it("a heading of a pair's translation moves the original only while it is shown", async () => {
+    projects = [{ ...thesis, original_pdf: "disk", disk_original: { tex: "D:\\work\\EN\\main.tex" } }];
+    tree = [{ path: "main.tex", kind: "file", size: 5 }];
+    vi.mocked(readProjectFile).mockResolvedValue("\\section{Một}\n\\section{Hai}\n\\section{Ba}");
+    vi.mocked(readOriginalTex).mockReset().mockResolvedValue("x\n\\section{One}\n\\section{Two}");
+    vi.mocked(syncProjectOriginal).mockReset().mockResolvedValue(null);
+    vi.mocked(projectOriginal).mockReset().mockResolvedValue(new Uint8Array([1]));
+    vi.mocked(loadPdf).mockResolvedValue({
+      pageCount: 0,
+      page: () => Promise.reject(new Error("no pages")),
+      outline: () => Promise.resolve([]),
+      resolve: () => Promise.resolve(null),
+      destroy: () => {},
+    });
+    localStorage.setItem("paperz.shell", JSON.stringify({ mode: "write", panel: "files", panelOpen: true }));
+    localStorage.setItem(
+      "paperz.project",
+      JSON.stringify({ projectId: "luan-van", file: "main.tex", open: [] }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Hai" }));
+    expect(readOriginalTex).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("radio", { name: "Bản gốc" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hai" }));
+    // No bookmarks: the place of the heading's line in the original, which is not known either.
+    await waitFor(() => expect(syncProjectOriginal).toHaveBeenCalledWith("luan-van", 3));
+    expect(await screen.findByText("Không tìm thấy mục này trong bản gốc.")).toBeTruthy();
+    // A heading the original does not have.
+    vi.mocked(syncProjectOriginal).mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Ba" }));
+    expect(await screen.findByText("Không tìm thấy mục này trong bản gốc.")).toBeTruthy();
+    expect(syncProjectOriginal).not.toHaveBeenCalled();
   });
 
   it("forgets recent files of a project that is gone", async () => {

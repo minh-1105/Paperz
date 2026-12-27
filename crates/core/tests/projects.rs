@@ -1090,3 +1090,37 @@ fn exporting_over_the_original_is_refused() {
     read_only(projects.export_zip(&id, &paper.join("en/new.zip")));
     assert_eq!(names_in(&paper.join("en")), ["main.tex"]);
 }
+
+#[test]
+fn the_original_tex_of_a_pair_is_read_as_text() {
+    let (_dir, projects, paper, id) = pair_setup();
+    ok(std::fs::write(
+        paper.join("x_en.tex"),
+        "\u{feff}\\section{A}",
+    ));
+    assert_eq!(ok(projects.read_original_tex(&id)), "\\section{A}");
+
+    ok(std::fs::write(
+        paper.join("x_en.tex"),
+        vec![b'a'; MAX_TEXT_BYTES as usize + 1],
+    ));
+    assert!(matches!(
+        projects.read_original_tex(&id),
+        Err(ProjectError::TooLarge(_))
+    ));
+
+    ok(std::fs::remove_file(paper.join("x_en.tex")));
+    assert!(matches!(
+        projects.read_original_tex(&id),
+        Err(ProjectError::NotFound(_))
+    ));
+}
+
+#[test]
+fn a_project_without_a_disk_original_has_no_original_tex() {
+    let (_dir, projects, id) = setup();
+    assert!(matches!(
+        projects.read_original_tex(&id),
+        Err(ProjectError::InvalidPath(_))
+    ));
+}

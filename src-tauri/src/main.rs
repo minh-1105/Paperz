@@ -171,6 +171,7 @@ fn main() -> anyhow::Result<()> {
             commands::save_pdf_to_folder,
             commands::rebuild_project_original,
             commands::sync_project_original,
+            commands::read_project_original_tex,
             commands::read_project_bytes,
             commands::paper_asset,
             commands::paper_pdf,

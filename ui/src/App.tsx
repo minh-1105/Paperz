@@ -67,6 +67,8 @@ import {
   paperPdf,
   projectOriginal,
   projectPreview,
+  readOriginalTex,
+  syncProjectOriginal,
   readProjectBytes,
   exportProjectPdf,
   exportProjectZip,
@@ -110,6 +112,8 @@ import { NewProject, projectErrorText, texErrorText } from "./write/NewProject";
 import { OpenFolder } from "./write/OpenFolder";
 import { EditorPane } from "./write/EditorPane";
 import { currentHeading, outline } from "./write/outline";
+import type { PdfJump } from "./write/PdfView";
+import { headingKey, matchSections } from "./write/sectionLink";
 import { ProjectFiles } from "./write/ProjectFiles";
 import { LanguageSection } from "./settings/LanguageSection";
 import { ThemeSection } from "./settings/ThemeSection";
@@ -574,6 +578,63 @@ export function App() {
       if (spot) openAt(spot.file, spot.line);
       else setSyncNote(t("write.syncNotFound"));
     }, syncFailed);
+  };
+  // A heading of a pair's translation also moves the original, while the PDF pane shows it.
+  const originalShown = useRef(false);
+  // The last heading picked, and its place in the original for when bookmarks lack it.
+  const sectionSeq = useRef(0);
+  const sectionAt = useRef<{ seq: number; projectId: string; line: number } | null>(null);
+  const [originalJump, setOriginalJump] = useState<PdfJump | null>(null);
+  const [originalTarget, setOriginalTarget] = useState<{ spot: PdfSpot; seq: number } | null>(null);
+  const onOriginalShown = useCallback((shown: boolean) => {
+    originalShown.current = shown;
+    if (shown) return;
+    // What was asked of an original now gone must not reach the next one shown.
+    sectionSeq.current += 1;
+    sectionAt.current = null;
+    setOriginalJump(null);
+    setOriginalTarget(null);
+  }, []);
+  const sectionNotFound = () => setSyncNote(t("compare.sectionNotFound"));
+  const showSection = async (index: number) => {
+    // `left`: the PDF pane is hidden.
+    if (!projectMeta?.disk_original || !originalShown.current || layout === "left") return;
+    const id = projectMeta.id;
+    const seq = ++sectionSeq.current;
+    setSyncNote(null);
+    setOriginalTarget(null);
+    let originalItems;
+    try {
+      originalItems = outline(await readOriginalTex(id));
+    } catch {
+      if (seq === sectionSeq.current) sectionNotFound();
+      return;
+    }
+    if (seq !== sectionSeq.current) return;
+    const match = matchSections(fileOutline, originalItems)[index] ?? null;
+    const heading = match === null ? undefined : originalItems[match];
+    if (match === null || !heading) {
+      sectionNotFound();
+      return;
+    }
+    sectionAt.current = { seq, projectId: id, line: heading.line };
+    setOriginalJump({ ...headingKey(originalItems, match), seq });
+  };
+  const onJumpMissed = () => {
+    const at = sectionAt.current;
+    if (!at || at.seq !== sectionSeq.current) return;
+    syncProjectOriginal(at.projectId, at.line).then(
+      (spot) => {
+        if (at.seq !== sectionSeq.current) return;
+        if (spot) setOriginalTarget({ spot, seq: at.seq });
+        else sectionNotFound();
+      },
+      (e: unknown) => {
+        if (at.seq !== sectionSeq.current) return;
+        if (String(e) === "no_synctex") syncFailed(e);
+        else sectionNotFound();
+      },
+    );
   };
   /** Opens a project file at a line (from the compile log). */
   const openAt = (file: string, line: number) => {
@@ -1240,7 +1301,11 @@ export function App() {
             dirty={openFile.dirty}
             outline={fileOutline}
             cursorLine={headingLine}
-            onGoto={(line) => project.file && goto(project.file, line)}
+            onGoto={(line, index) => {
+              if (!project.file) return;
+              goto(project.file, line);
+              void showSection(index);
+            }}
             {...fileActions(projectId)}
             onOpen={(path) => {
               fileActions(projectId).onOpen(path);
@@ -1473,6 +1538,10 @@ export function App() {
                     onWide={(wide) => chooseLayout(wide ? "right" : "both")}
                     narrow={fit === "narrow"}
                     note={syncNote}
+                    originalJump={originalJump}
+                    onJumpMissed={onJumpMissed}
+                    originalTarget={originalTarget}
+                    onOriginalShown={onOriginalShown}
                     onReadEdits={
                       projectMeta.original_pdf && projectMeta.source_doc
                         ? async (overwrite) => {

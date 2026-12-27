@@ -16,6 +16,7 @@ import { PdfToolbar, type PdfTools } from "./PdfToolbar";
 import { openLink } from "../api/commands";
 import { loadPdf, type PdfDest, type PdfDoc, type PdfLink, type PdfOutlineItem, type PdfPage } from "./pdfjs";
 import { anchorAt, placeOf, scrollToAnchor, scrollToPlace, type PdfAnchor, type PdfPlace } from "./pdfPlace";
+import { nthBookmark } from "./sectionLink";
 
 /** Zoom levels the − and + buttons step through. */
 export const ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
@@ -64,10 +65,19 @@ export interface PagePoint {
   y: number;
 }
 
-/** What outlives a `PdfPages`: where it was scrolled to, and the last SyncTeX place shown. */
+/** What outlives a `PdfPages`: where it was scrolled to, and the last SyncTeX place and
+ *  jump shown. */
 export interface PdfMemory {
   place: PdfPlace | null;
   seq: number | null;
+  jumpSeq?: number;
+}
+
+/** A bookmark to go to: the `nth` (from 0) with this title; a new `seq` asks again. */
+export interface PdfJump {
+  title: string;
+  nth: number;
+  seq: number;
 }
 
 /** For keeping two PDFs together. */
@@ -178,6 +188,10 @@ interface PagesProps extends SyncProps {
   handleRef?: RefObject<PdfPagesHandle | null>;
   /** Starts at the place in here and keeps it up to date. */
   memoryRef: RefObject<PdfMemory>;
+  /** A bookmark to go to, as picking it in the outline would. */
+  jump?: PdfJump | null;
+  /** No bookmark matches `jump`. */
+  onJumpMissed?: () => void;
 }
 
 /** The pages of a PDF, one canvas each. A new `bytes` replaces the pages once it has
@@ -194,6 +208,8 @@ export function PdfPages({
   target,
   onPick,
   pointRef,
+  jump,
+  onJumpMissed,
 }: PagesProps) {
   const { t } = useTranslation();
   const [shown, setShown] = useState<{ pages: PdfPage[] } | null>(null);
@@ -417,7 +433,7 @@ export function PdfPages({
 
   /** Follows a place in this PDF: remembered for "back", then scrolled to like the user's
    *  own scroll, so a linked PDF follows. */
-  const jump = async (dest: PdfDest) => {
+  const goToDest = async (dest: PdfDest) => {
     const doc = current.current;
     const to = doc ? await doc.resolve(dest) : null;
     const el = box.current;
@@ -430,7 +446,7 @@ export function PdfPages({
 
   const follow = (target: { url?: string | null; dest?: PdfDest | null }) => {
     if (target.url) openLink(target.url).catch(() => {});
-    else if (target.dest) void jump(target.dest);
+    else if (target.dest) void goToDest(target.dest);
   };
 
   const back = () => {
@@ -446,6 +462,17 @@ export function PdfPages({
     if (dragged.current) return;
     follow(link);
   };
+
+  // A jump waits for the outline of the pages shown.
+  useEffect(() => {
+    if (!jump || jump.seq === memoryRef.current.jumpSeq || !marks || marks.pages !== shown?.pages) return;
+    memoryRef.current.jumpSeq = jump.seq;
+    const item = nthBookmark(marks.outline, jump.title, jump.nth);
+    if (item?.dest) follow(item);
+    else onJumpMissed?.();
+    // `follow` and `onJumpMissed` are new on every render: only a new jump or outline counts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jump, marks, shown, memoryRef]);
 
   const links = marks && marks.pages === shown?.pages ? marks.links : null;
   const outline = marks && marks.pages === shown?.pages ? marks.outline : [];
