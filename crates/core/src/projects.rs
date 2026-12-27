@@ -503,12 +503,50 @@ impl Projects {
         }
     }
 
-    /// Copies the preview PDF to `dest`, a path the user chose to save it at.
+    /// The PDF already beside the main file of a folder project, to show before the first
+    /// compile, when [`ProjectMeta::use_existing_pdf`] is set; `None` otherwise.
+    pub fn existing_pdf(&self, id: &str) -> Result<Option<Vec<u8>>, ProjectError> {
+        let meta = self.meta(id)?;
+        if meta.folder.is_none() || !meta.use_existing_pdf {
+            return Ok(None);
+        }
+        let file = self.resolve_in(&meta, &folder_pdf(&meta))?;
+        if !file.is_file() {
+            return Ok(None);
+        }
+        Ok(Some(fs::read(&file)?))
+    }
+
+    /// Writes the preview (the last good compile) over `<main stem>.pdf` beside the main
+    /// file in the folder the project was opened from, atomically; returns that path,
+    /// relative to the folder. A PDF that cannot be replaced is left as it was.
+    pub fn save_pdf_to_folder(&self, id: &str) -> Result<String, ProjectError> {
+        let meta = self.meta(id)?;
+        let path = folder_pdf(&meta);
+        if meta.folder.is_none() {
+            return Err(ProjectError::InvalidPath(path));
+        }
+        let target = self.resolve_in(&meta, &path)?;
+        self.guard(id, &target, &path)?;
+        let bytes = self
+            .read_preview(id)?
+            .ok_or_else(|| ProjectError::NotFound(PREVIEW_FILE.to_owned()))?;
+        // Next to the target, so the move stays on its drive.
+        let tmp_dir = target
+            .parent()
+            .ok_or_else(|| ProjectError::InvalidPath(path.clone()))?;
+        write_atomic(tmp_dir, &target, &bytes)?;
+        Ok(path)
+    }
+
+    /// Copies the preview PDF to `dest`, a path the user chose to save it at; never over the
+    /// original.
     pub fn export_preview(&self, id: &str, dest: &Path) -> Result<(), ProjectError> {
         let file = self.project_dir(id)?.join(PREVIEW_FILE);
         if !file.is_file() {
             return Err(ProjectError::NotFound(PREVIEW_FILE.to_owned()));
         }
+        self.guard(id, dest, &dest.display().to_string())?;
         fs::copy(&file, dest)?;
         Ok(())
     }
@@ -516,10 +554,12 @@ impl Projects {
     /// Writes the project to `dest` as a zip, for the user to edit or compile elsewhere: every
     /// file of [`Projects::tree`] (so never `.paperz/`) but LaTeX build leftovers, under a
     /// folder named after the project, with the translated PDF beside them as `<name>.pdf`
-    /// when there is one. Written to `<dest>.part` first, then moved over `dest`.
+    /// when there is one. Written to `<dest>.part` first, then moved over `dest`; never over
+    /// the original.
     pub fn export_zip(&self, id: &str, dest: &Path) -> Result<(), ProjectError> {
         let home = self.project_dir(id)?;
         let dir = self.files_dir(id)?;
+        self.guard(id, dest, &dest.display().to_string())?;
         let folder = zip_folder_name(&self.meta(id)?.name);
         let mut part = dest.as_os_str().to_owned();
         part.push(".part");
@@ -858,6 +898,14 @@ impl Projects {
     }
 }
 
+/// The PDF that belongs to `meta`'s main file, relative to the project folder.
+fn folder_pdf(meta: &ProjectMeta) -> String {
+    Path::new(&meta.main_file)
+        .with_extension("pdf")
+        .to_string_lossy()
+        .into_owned()
+}
+
 /// An absolute path as shown to the user and stored: without Windows' `\\?\` prefix.
 pub fn display_path(path: &Path) -> String {
     let s = path.display().to_string();
@@ -970,8 +1018,13 @@ fn write_atomic(tmp_dir: &Path, target: &Path, bytes: &[u8]) -> io::Result<()> {
         .map(|d| d.as_nanos())
         .unwrap_or(0);
     let tmp = tmp_dir.join(format!("write-{}-{nanos}.tmp", std::process::id()));
+    // `tmp_dir` can be a folder of the user's: a file already of that name is not taken
+    // over, nor removed on failure.
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp)?;
     let result = (|| {
-        let mut file = fs::File::create(&tmp)?;
         file.write_all(bytes)?;
         file.sync_all()?;
         drop(file);

@@ -948,3 +948,145 @@ fn without_an_original_nothing_is_read_only() {
     ok(projects.rename(&id, "chapters", "parts"));
     ok(projects.delete(&id, "parts"));
 }
+
+/// A folder project over `mine/` and a compiled preview for it holding `%PDF built`.
+fn built_setup() -> (tempfile::TempDir, Projects, std::path::PathBuf, String) {
+    let (dir, projects, mine) = folder_setup();
+    let id = ok(projects.open_folder(&mine, "main.tex", Engine::PdfLatex, None)).id;
+    let pdf = dir.path().join("out.pdf");
+    ok(std::fs::write(&pdf, "%PDF built"));
+    ok(projects.save_preview(&id, &pdf));
+    (dir, projects, mine, id)
+}
+
+/// The names in `folder`, sorted.
+fn names_in(folder: &std::path::Path) -> Vec<String> {
+    let mut names: Vec<String> = ok(std::fs::read_dir(folder))
+        .map(|e| ok(e).file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn the_folder_pdf_shows_until_the_first_compile() {
+    let (_dir, projects, mine) = folder_setup();
+    let id = ok(projects.open_folder(&mine, "main.tex", Engine::PdfLatex, None)).id;
+    ok(projects.set_disk_original(&id, None, true));
+    assert_eq!(ok(projects.existing_pdf(&id)), None, "there is none yet");
+    ok(std::fs::write(mine.join("main.pdf"), "%PDF own"));
+    assert_eq!(ok(projects.existing_pdf(&id)), Some(b"%PDF own".to_vec()));
+    ok(projects.set_disk_original(&id, None, false));
+    assert_eq!(ok(projects.existing_pdf(&id)), None);
+}
+
+#[test]
+fn a_library_project_has_no_folder_pdf() {
+    let (_dir, projects, id) = setup();
+    ok(std::fs::write(projects.dir(&id).join("main.pdf"), "%PDF"));
+    ok(projects.set_disk_original(&id, None, true));
+    assert_eq!(ok(projects.existing_pdf(&id)), None);
+}
+
+#[test]
+fn saving_writes_the_preview_over_the_folder_pdf() {
+    let (_dir, projects, mine, id) = built_setup();
+    ok(std::fs::write(mine.join("main.pdf"), "%PDF old"));
+    let before = names_in(&mine);
+    assert_eq!(ok(projects.save_pdf_to_folder(&id)), "main.pdf");
+    assert_eq!(text_of(mine.join("main.pdf")), "%PDF built");
+    assert_eq!(names_in(&mine), before);
+}
+
+#[test]
+fn the_saved_pdf_goes_beside_a_nested_main_file() {
+    let (_dir, projects, mine, id) = built_setup();
+    ok(projects.open_folder(&mine, "chapters/one.tex", Engine::PdfLatex, None));
+    assert_eq!(ok(projects.save_pdf_to_folder(&id)), "chapters/one.pdf");
+    assert_eq!(text_of(mine.join("chapters/one.pdf")), "%PDF built");
+    assert_eq!(names_in(&mine.join("chapters")), ["one.pdf", "one.tex"]);
+}
+
+#[test]
+fn saving_without_a_preview_is_refused() {
+    let (_dir, projects, mine) = folder_setup();
+    let id = ok(projects.open_folder(&mine, "main.tex", Engine::PdfLatex, None)).id;
+    let before = names_in(&mine);
+    assert!(matches!(
+        projects.save_pdf_to_folder(&id),
+        Err(ProjectError::NotFound(_))
+    ));
+    assert_eq!(names_in(&mine), before);
+}
+
+#[test]
+fn saving_a_library_project_is_refused() {
+    let (_dir, projects, id) = setup();
+    assert!(matches!(
+        projects.save_pdf_to_folder(&id),
+        Err(ProjectError::InvalidPath(_))
+    ));
+}
+
+#[test]
+fn saving_over_the_original_pdf_is_refused() {
+    let (_dir, projects, mine, id) = built_setup();
+    ok(std::fs::write(mine.join("main.pdf"), "%PDF en"));
+    let original = DiskOriginal {
+        tex: mine.join("chapters/one.tex").display().to_string(),
+        pdf: Some(mine.join("main.pdf").display().to_string()),
+    };
+    ok(projects.set_disk_original(&id, Some(original), false));
+    read_only(projects.save_pdf_to_folder(&id));
+    assert_eq!(text_of(mine.join("main.pdf")), "%PDF en");
+}
+
+/// Another program holding the PDF open must not cost the user that PDF.
+#[cfg(windows)]
+#[test]
+fn a_locked_folder_pdf_is_left_as_it_was() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let (_dir, projects, mine, id) = built_setup();
+    ok(std::fs::write(mine.join("main.pdf"), "%PDF old"));
+    let before = names_in(&mine);
+    let lock = ok(std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(mine.join("main.pdf")));
+    assert!(matches!(
+        projects.save_pdf_to_folder(&id),
+        Err(ProjectError::Io(_))
+    ));
+    drop(lock);
+    assert_eq!(text_of(mine.join("main.pdf")), "%PDF old");
+    assert_eq!(names_in(&mine), before);
+}
+
+#[test]
+fn exporting_over_the_original_is_refused() {
+    let (dir, projects, paper, id) = pair_setup();
+    let built = dir.path().join("out.pdf");
+    ok(std::fs::write(&built, "%PDF built"));
+    ok(projects.save_preview(&id, &built));
+    for name in ["x_en.tex", "x_en.pdf"] {
+        read_only(projects.export_preview(&id, &paper.join(name)));
+        read_only(projects.export_zip(&id, &paper.join(name)));
+    }
+    assert_eq!(text_of(paper.join("x_en.tex")), "en");
+    assert_eq!(text_of(paper.join("x_en.pdf")), "%PDF");
+    ok(std::fs::remove_file(paper.join("x_en.pdf")));
+    read_only(projects.export_preview(&id, &paper.join("x_en.pdf")));
+    assert_eq!(names_in(&paper), ["x_en.tex", "x_vi.tex"]);
+    ok(projects.export_preview(&id, &paper.join("copy.pdf")));
+
+    let (dir, projects, paper, id) = nested_pair_setup();
+    ok(projects.save_preview(&id, &{
+        let built = dir.path().join("out.pdf");
+        ok(std::fs::write(&built, "%PDF built"));
+        built
+    }));
+    read_only(projects.export_preview(&id, &paper.join("en/new.pdf")));
+    read_only(projects.export_zip(&id, &paper.join("en/new.zip")));
+    assert_eq!(names_in(&paper.join("en")), ["main.tex"]);
+}
