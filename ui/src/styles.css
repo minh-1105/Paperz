@@ -1855,6 +1855,31 @@ select.input {
   gap: 2px;
 }
 
+/* The menu under the heading's folder button does not take the heading's look. */
+.sub-actions .menu {
+  /* Out to the panel's edge and narrow enough for the narrowest panel (180px). */
+  right: -30px;
+  top: 30px;
+  min-width: 160px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.pair-mark {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* The confirm step of "Open folder": long paths stay inside the column. */
+.folder-pick {
+  width: 100%;
+}
+
+.folder-path {
+  overflow-wrap: anywhere;
+}
+
 .hit {
   display: block;
   width: 100%;

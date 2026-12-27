@@ -57,6 +57,27 @@ function setup(recent: RecentEntry[] = [], loadTree = vi.fn(() => Promise.resolv
 const optionNames = () => screen.queryAllByRole("option").map((o) => o.textContent ?? "");
 
 describe("QuickOpen", () => {
+  it("marks a project that pairs an original with its translation", () => {
+    const from = sources();
+    const pair: ProjectMeta = {
+      ...project("pair", "Pair"),
+      disk_original: { tex: "D:\\p\\EN\\a.tex" },
+    };
+    render(
+      <QuickOpen
+        sources={{ ...from, projects: [...from.projects, pair] }}
+        current={null}
+        loadTree={() => Promise.resolve([])}
+        onOpen={() => {}}
+        onClose={() => {}}
+      />,
+    );
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "Pair" } });
+    expect(screen.getByTitle("EN → VI").closest("li")?.textContent).toContain("Pair");
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "Thesis" } });
+    expect(screen.queryByTitle("EN → VI")).toBeNull();
+  });
+
   it("shows the previous item first with an empty query and leaves out the open one", () => {
     setup([
       { kind: "paper", id: "p1" },

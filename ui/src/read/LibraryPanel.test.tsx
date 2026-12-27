@@ -184,9 +184,82 @@ describe("LibraryPanel", () => {
   it("opens a .tex on the machine and says why it could not", async () => {
     const onOpenTex = vi.fn(() => Promise.reject("not_found"));
     render(<LibraryPanel {...base} papers={{ status: "done", value: [] }} onOpenTex={onOpenTex} />);
-    fireEvent.click(screen.getByRole("button", { name: "Mở tệp .tex trên máy" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mở từ máy" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Mở file .tex…" }));
     expect(onOpenTex).toHaveBeenCalled();
     expect((await screen.findByRole("alert")).textContent).toContain("Không tìm thấy");
+  });
+
+  it("offers a file or a folder from the folder button", async () => {
+    const onOpenTex = vi.fn(() => Promise.resolve());
+    const onOpenFolder = vi.fn(() => Promise.reject("no_tex"));
+    render(
+      <LibraryPanel
+        {...base}
+        papers={{ status: "done", value: [] }}
+        onOpenTex={onOpenTex}
+        onOpenFolder={onOpenFolder}
+      />,
+    );
+    const button = screen.getByRole("button", { name: "Mở từ máy" });
+    expect(button.getAttribute("aria-haspopup")).toBe("menu");
+    expect(screen.queryByRole("menu")).toBeNull();
+    fireEvent.click(button);
+    expect(screen.getAllByRole("menuitem").map((i) => i.textContent)).toEqual([
+      "Mở file .tex…",
+      "Mở folder…",
+    ]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Mở folder…" }));
+    expect(onOpenFolder).toHaveBeenCalled();
+    expect(onOpenTex).not.toHaveBeenCalled();
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect((await screen.findByRole("alert")).textContent).toContain("Không tìm thấy file .tex");
+  });
+
+  it("moves through the open menu with arrows and closes it on Escape or a press outside", () => {
+    render(
+      <LibraryPanel
+        {...base}
+        papers={{ status: "done", value: [] }}
+        onOpenTex={() => Promise.resolve()}
+        onOpenFolder={() => Promise.resolve()}
+      />,
+    );
+    const button = screen.getByRole("button", { name: "Mở từ máy" });
+    fireEvent.click(button);
+    const [file, folder] = screen.getAllByRole("menuitem") as [HTMLElement, HTMLElement];
+    expect(document.activeElement).toBe(file);
+    fireEvent.keyDown(file, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(folder);
+    fireEvent.keyDown(folder, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(file);
+    fireEvent.keyDown(file, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(button);
+    fireEvent.click(button);
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("marks a project that pairs an original with its translation", () => {
+    const pair: ProjectMeta = {
+      ...thesis,
+      id: "pair",
+      name: "Cặp",
+      disk_original: { tex: "D:\\p\\EN\\a.tex" },
+    };
+    render(
+      <LibraryPanel
+        {...base}
+        papers={{ status: "done", value: [] }}
+        projects={{ status: "done", value: [pair, { ...thesis, disk_original: null }] }}
+      />,
+    );
+    const marks = screen.getAllByTitle("EN → VI");
+    expect(marks).toHaveLength(1);
+    expect(marks[0]?.textContent).toBe("EN → VI");
+    expect(marks[0]?.closest("button")?.textContent).toContain("Cặp");
   });
 
   it("shows where a project opened from a folder is, and keeps its files on delete", () => {

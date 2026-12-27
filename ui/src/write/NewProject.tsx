@@ -331,6 +331,8 @@ export function NewProject({
 /** What a failed `new_project_from_*` call means, for the user. */
 /** Why a `.tex` on the machine could not be opened or made. */
 export function texErrorText(t: TFunction, code: string): string {
+  // Not from Rust: a folder scan that found no main file.
+  if (code === "no_tex") return t("openFolder.none");
   if (code === "exists") return t("newProject.texExists");
   if (code === "not_found") return t("newProject.texMissing");
   if (code === "invalid_path") return t("newProject.texInLibrary");

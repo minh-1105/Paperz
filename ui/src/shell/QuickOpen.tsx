@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "rea
 import { useTranslation } from "react-i18next";
 import type { FileEntry } from "../api/generated";
 import { Icon, type IconName } from "./icons";
+import { PairMark } from "./PairMark";
 import { buildItems, rankItems, type QuickItem, type QuickSources } from "./quickList";
 import type { RecentEntry } from "./recent";
 
@@ -166,6 +167,7 @@ export function QuickOpen({ sources, current, loadTree, onOpen, onClose }: Props
             <Icon name={ICONS[item.kind]} />
             <span className="sr">{t(`quickOpen.kind.${item.kind}`)}</span>
             <span className="quick-name">{marked(item.name, marks)}</span>
+            {item.kind === "project" && item.pair && <PairMark />}
             {item.detail !== "" && <span className="quick-detail">{item.detail}</span>}
           </li>
         ))}

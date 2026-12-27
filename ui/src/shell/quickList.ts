@@ -5,7 +5,8 @@ import { sameEntry, type RecentEntry } from "./recent";
 
 export type QuickItem =
   | { kind: "paper"; id: string; name: string; detail: string }
-  | { kind: "project"; id: string; name: string; detail: string }
+  /** `pair`: an original with its translation. */
+  | { kind: "project"; id: string; name: string; detail: string; pair?: boolean }
   /** `id` is the path in the project. */
   | { kind: "file"; id: string; projectId: string; name: string; detail: string }
   | { kind: "section"; id: string; docId: string; name: string; detail: string };
@@ -63,7 +64,7 @@ function collect(s: QuickSources): QuickItem[] {
   }));
   for (const p of s.projects) {
     const detail = (p.source_doc && titles.get(p.source_doc)) || "";
-    items.push({ kind: "project", id: p.id, name: p.name, detail });
+    items.push({ kind: "project", id: p.id, name: p.name, detail, pair: Boolean(p.disk_original) });
   }
   if (s.openProject) {
     const { id, tree } = s.openProject;

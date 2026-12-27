@@ -22,6 +22,9 @@ import {
   reuseDraft,
   saveTranslation,
   translateSection,
+  openFolderProject,
+  pickFolder,
+  scanFolder,
 } from "./api/commands";
 import type {
   PaperOverview,
@@ -166,6 +169,9 @@ vi.mock("./api/commands", () => ({
   newTexFile: vi.fn(),
   openTexFile: vi.fn(),
   pickTexFile: vi.fn(() => Promise.resolve(null)),
+  pickFolder: vi.fn(),
+  scanFolder: vi.fn(),
+  openFolderProject: vi.fn(),
   pickNewTexFile: vi.fn(() => Promise.resolve(null)),
   projectTree: vi.fn(() => Promise.resolve(tree)),
   readProjectFile: vi.fn(),
@@ -1104,6 +1110,88 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Xoá" }));
     await vi.waitFor(() => expect(screen.queryByText("Recurrent models.")).toBeNull());
     expect(deletePaper).toHaveBeenCalledWith("d1");
+  });
+
+  describe("opening a folder", () => {
+    const scanned = (...paths: string[]) => ({
+      folder: "D:\\paper",
+      name: "paper",
+      candidates: paths.map((path) => ({ path, has_pdf: true })),
+    });
+
+    beforeEach(() => {
+      vi.mocked(pickFolder).mockReset().mockResolvedValue("D:\\paper");
+      vi.mocked(scanFolder).mockReset();
+      vi.mocked(openFolderProject)
+        .mockReset()
+        .mockImplementation(() => {
+          projects = [thesis];
+          return Promise.resolve({ project: thesis, file: "main.tex" });
+        });
+    });
+
+    async function fromBlankScreen() {
+      render(<App />);
+      fireEvent.click(screen.getByRole("radio", { name: "Viết LaTeX" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Mở folder…" }));
+    }
+    const opened = () =>
+      vi.waitFor(() =>
+        expect(JSON.parse(localStorage.getItem("paperz.project") ?? "null")).toMatchObject({
+          projectId: "luan-van",
+          file: "main.tex",
+        }),
+      );
+
+    it("opens the only .tex of a folder directly", async () => {
+      vi.mocked(scanFolder).mockResolvedValue(scanned("main.tex"));
+      await fromBlankScreen();
+      await opened();
+      expect(scanFolder).toHaveBeenCalledWith("D:\\paper");
+      expect(openFolderProject).toHaveBeenCalledWith("D:\\paper", {
+        translation: "main.tex",
+        original: null,
+        use_existing_pdf: true,
+      });
+    });
+
+    it("says when the folder has no .tex", async () => {
+      vi.mocked(scanFolder).mockResolvedValue(scanned());
+      await fromBlankScreen();
+      expect((await screen.findByRole("alert")).textContent).toContain("Không tìm thấy file .tex");
+      expect(openFolderProject).not.toHaveBeenCalled();
+    });
+
+    it("says why the folder could not be read", async () => {
+      vi.mocked(scanFolder).mockRejectedValue("not_found");
+      await fromBlankScreen();
+      expect((await screen.findByRole("alert")).textContent).toContain("Không tìm thấy");
+    });
+
+    it("asks to confirm a pair, then opens it", async () => {
+      vi.mocked(scanFolder).mockResolvedValue({
+        ...scanned("EN/a.tex", "VI/a.tex"),
+        original: 0,
+        translation: 1,
+      });
+      await fromBlankScreen();
+      fireEvent.click(await screen.findByRole("button", { name: "Mở" }));
+      await opened();
+      expect(openFolderProject).toHaveBeenCalledWith("D:\\paper", {
+        translation: "VI/a.tex",
+        original: "EN/a.tex",
+        use_existing_pdf: true,
+      });
+      expect(screen.queryByRole("combobox", { name: "Bản gốc" })).toBeNull();
+    });
+
+    it("Escape leaves the confirm step", async () => {
+      vi.mocked(scanFolder).mockResolvedValue(scanned("a.tex", "b.tex"));
+      await fromBlankScreen();
+      await screen.findByRole("combobox", { name: "Bản gốc" });
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      expect(screen.queryByRole("combobox", { name: "Bản gốc" })).toBeNull();
+    });
   });
 
   describe("the paper's PDFs in read mode", () => {

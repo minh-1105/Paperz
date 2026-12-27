@@ -428,8 +428,11 @@
     "new": "Dự án mới",
     "empty": "Chưa có dự án nào.",
     "loadFailed": "Không đọc được danh sách dự án: {{message}}",
-    "openTex": "Mở tệp .tex trên máy",
-    "deleteAskFolder": "Bỏ dự án này khỏi danh sách? Các tệp trong {{folder}} vẫn giữ nguyên."
+    "openTex": "Mở file .tex…",
+    "deleteAskFolder": "Bỏ dự án này khỏi danh sách? Các tệp trong {{folder}} vẫn giữ nguyên.",
+    "open": "Mở từ máy",
+    "openFolder": "Mở folder…",
+    "pairMark": "EN → VI"
   },
   "files": {
     "newFile": "Tệp mới",
@@ -609,5 +612,16 @@
     "copy": "Chép",
     "copied": "Đã chép",
     "copyFailed": "Không chép được; hãy chọn đoạn trên và chép tay."
+  },
+  "openFolder": {
+    "title": "Mở folder",
+    "original": "Bản gốc",
+    "translation": "Bản dịch",
+    "choose": "Chọn…",
+    "hasPdf": "{{path}} · có PDF",
+    "swap": "Đổi chỗ",
+    "useExisting": "Dùng PDF có sẵn",
+    "open": "Mở",
+    "none": "Không tìm thấy file .tex chính nào trong folder này."
   }
 }

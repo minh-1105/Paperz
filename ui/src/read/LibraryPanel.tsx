@@ -1,9 +1,11 @@
-import { useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { PaperSummary, ProjectMeta } from "../api/generated";
 import { Tooltip } from "../components/ui/tooltip-clean";
 import { Icon } from "../shell/icons";
+import { PairMark } from "../shell/PairMark";
 import { ProgressMark } from "../shell/ProgressMark";
+import { useDismiss } from "../shell/useDismiss";
 import type { AsyncState } from "../useAsync";
 import { texErrorText } from "../write/NewProject";
 import { XliffActions, type XliffApi } from "./XliffActions";
@@ -22,6 +24,8 @@ interface Props {
   onNewProject: () => void;
   /** Asks for a `.tex` on the machine and opens it where it is; rejects with an error code. */
   onOpenTex?: () => Promise<void>;
+  /** Asks for a folder of LaTeX files and opens it; rejects with an error code. */
+  onOpenFolder?: () => Promise<void>;
   onRenamePaper: (docId: string, title: string) => Promise<void>;
   onRenameProject: (id: string, name: string) => Promise<void>;
   /** Deletes for good; asked for in the row first. */
@@ -46,6 +50,7 @@ export function LibraryPanel({
   onProject,
   onNewProject,
   onOpenTex,
+  onOpenFolder,
   onRenamePaper,
   onRenameProject,
   onDeletePaper,
@@ -55,10 +60,9 @@ export function LibraryPanel({
 }: Props) {
   const { t } = useTranslation();
   const [texError, setTexError] = useState<string | null>(null);
-  const openTex = () => {
-    if (!onOpenTex) return;
+  const open = (from: () => Promise<void>) => {
     setTexError(null);
-    onOpenTex().catch((e: unknown) => setTexError(texErrorText(t, String(e))));
+    from().catch((e: unknown) => setTexError(texErrorText(t, String(e))));
   };
   return (
     <>
@@ -125,16 +129,11 @@ export function LibraryPanel({
       <div className="sub-label with-action">
         <span>{t("projects.label")}</span>
         <span className="sub-actions">
-          {onOpenTex && (
-            <button
-              type="button"
-              className="ibtn"
-              aria-label={t("projects.openTex")}
-              title={t("projects.openTex")}
-              onClick={openTex}
-            >
-              <Icon name="folder" size={14} />
-            </button>
+          {(onOpenTex || onOpenFolder) && (
+            <OpenMenu
+              onTex={onOpenTex && (() => open(onOpenTex))}
+              onFolder={onOpenFolder && (() => open(onOpenFolder))}
+            />
           )}
           <button
             type="button"
@@ -179,12 +178,100 @@ export function LibraryPanel({
               >
                 <Icon name={p.folder ? "folder" : "tex"} size={14} />
                 <span className="side-name">{p.name}</span>
+                {p.disk_original && <PairMark />}
               </button>
             </Editable>
           ))}
         </ul>
       )}
     </>
+  );
+}
+
+/** The folder button of the Projects heading and its menu of what to open from the machine. */
+function OpenMenu({ onTex, onFolder }: { onTex?: () => void; onFolder?: () => void }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLSpanElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => {
+    setOpen(false);
+    button.current?.focus();
+  }, []);
+  return (
+    <span className="menu-wrap" ref={wrap}>
+      <button
+        ref={button}
+        type="button"
+        className="ibtn"
+        aria-label={t("projects.open")}
+        title={t("projects.open")}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((on) => !on)}
+      >
+        <Icon name="folder" size={14} />
+      </button>
+      {open && (
+        <OpenMenuItems
+          area={wrap}
+          onClose={close}
+          items={[
+            { label: t("projects.openTex"), run: onTex },
+            { label: t("projects.openFolder"), run: onFolder },
+          ]}
+        />
+      )}
+    </span>
+  );
+}
+
+function OpenMenuItems({
+  area,
+  onClose,
+  items,
+}: {
+  area: React.RefObject<HTMLSpanElement | null>;
+  onClose: () => void;
+  items: { label: string; run?: () => void }[];
+}) {
+  const menu = useRef<HTMLDivElement>(null);
+  useDismiss(area, onClose);
+  const buttons = () => Array.from(menu.current?.querySelectorAll("button") ?? []);
+  useEffect(() => {
+    menu.current?.querySelector("button")?.focus();
+  }, []);
+  return (
+    <div
+      className="menu"
+      role="menu"
+      ref={menu}
+      onKeyDown={(e) => {
+        if (e.key === "Tab") return onClose();
+        if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+        e.preventDefault();
+        const all = buttons();
+        const at = all.indexOf(document.activeElement as HTMLButtonElement);
+        all[(at + (e.key === "ArrowDown" ? 1 : -1) + all.length) % all.length]?.focus();
+      }}
+    >
+      {items.map(
+        ({ label, run }) =>
+          run && (
+            <button
+              key={label}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                onClose();
+                run();
+              }}
+            >
+              {label}
+            </button>
+          ),
+      )}
+    </div>
   );
 }
 

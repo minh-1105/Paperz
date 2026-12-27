@@ -428,8 +428,11 @@
     "new": "New project",
     "empty": "No projects yet.",
     "loadFailed": "Could not read the projects: {{message}}",
-    "openTex": "Open a .tex file",
-    "deleteAskFolder": "Remove this project from the list? The files in {{folder}} stay as they are."
+    "openTex": "Open .tex file…",
+    "deleteAskFolder": "Remove this project from the list? The files in {{folder}} stay as they are.",
+    "open": "Open from this computer",
+    "openFolder": "Open folder…",
+    "pairMark": "EN → VI"
   },
   "files": {
     "newFile": "New file",
@@ -609,5 +612,16 @@
     "copy": "Copy",
     "copied": "Copied",
     "copyFailed": "Could not copy; select the text above and copy it by hand."
+  },
+  "openFolder": {
+    "title": "Open folder",
+    "original": "Original",
+    "translation": "Translation",
+    "choose": "Choose…",
+    "hasPdf": "{{path}} · has PDF",
+    "swap": "Swap",
+    "useExisting": "Use the existing PDF",
+    "open": "Open",
+    "none": "No main .tex file was found in this folder."
   }
 }

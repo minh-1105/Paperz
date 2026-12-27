@@ -39,6 +39,9 @@ import {
   newTexFile,
   openTexFile,
   pickTexFile,
+  pickFolder,
+  scanFolder,
+  openFolderProject,
   projectTree,
   readProjectFile,
   writeProjectFile,
@@ -80,6 +83,8 @@ import {
 } from "./api/commands";
 import { AddPaper, pickPdf } from "./AddPaper";
 import type {
+  FolderChoice,
+  FolderScan,
   PdfSpot,
   PaperOverview,
   OpenedTex,
@@ -98,6 +103,7 @@ import { SetAsidePanel } from "./read/SetAsidePanel";
 import { GlossaryPanel } from "./panels/GlossaryPanel";
 import { SearchPanel } from "./panels/SearchPanel";
 import { NewProject, projectErrorText, texErrorText } from "./write/NewProject";
+import { OpenFolder } from "./write/OpenFolder";
 import { EditorPane } from "./write/EditorPane";
 import { currentHeading, outline } from "./write/outline";
 import { ProjectFiles } from "./write/ProjectFiles";
@@ -259,7 +265,11 @@ export function App() {
   const [papers, reloadPapers] = useAsync(listPapers, "papers");
   const [docId, setDocId] = useState<string | null>(null);
   // A view that replaces the panes (no modals): Add paper or Settings.
-  const [screen, setScreen] = useState<"add" | "settings" | "newProject" | null>(null);
+  const [screen, setScreen] = useState<"add" | "settings" | "newProject" | "openFolder" | null>(
+    null,
+  );
+  // The folder whose files the confirm step offers, as it was picked.
+  const [folder, setFolder] = useState<{ path: string; scan: FolderScan } | null>(null);
   // New project opened from "Tạo bản LaTeX" starts from the open paper.
   const [newFromPaper, setNewFromPaper] = useState(false);
   const adding = screen === "add";
@@ -531,7 +541,7 @@ export function App() {
   const pdfPoint = useRef<(() => PagePoint | null) | null>(null);
   const [syncTarget, setSyncTarget] = useState<{ spot: PdfSpot; seq: number } | null>(null);
   const [syncNote, setSyncNote] = useState<string | null>(null);
-  /** Why the blank write screen's "open a .tex" failed. */
+  /** Why the blank write screen's "open a .tex" or "open folder" failed. */
   const [texError, setTexError] = useState<string | null>(null);
   const [texInfo] = useAsync(
     () => (shell.mode === "write" ? texSettings() : Promise.resolve(null)),
@@ -964,9 +974,11 @@ export function App() {
       ? t("settings.title")
       : screen === "newProject"
         ? t("newProject.title")
-        : !reading
-          ? (projectMeta?.name ?? "")
-          : adding
+        : screen === "openFolder"
+          ? t("openFolder.title")
+          : !reading
+            ? (projectMeta?.name ?? "")
+            : adding
       ? t("add.title")
       : overview.status === "done" && overview.value
         ? overview.value.title
@@ -1102,6 +1114,29 @@ export function App() {
     askTex().then((opened) => {
       if (opened) void openedTex(opened);
     });
+  const openFolderChoice = (path: string, choice: FolderChoice) =>
+    openFolderProject(path, choice).then(async (opened) => {
+      await openedTex(opened);
+    });
+  /** A folder on the machine: its only `.tex` is opened at once, several are asked about.
+   *  Rejects with an error code, `no_tex` when it has none. */
+  const openFolder = async () => {
+    const path = await pickFolder();
+    if (!path) return;
+    const scan = await scanFolder(path);
+    const [first, ...others] = scan.candidates;
+    if (!first) throw "no_tex";
+    if (others.length === 0) {
+      await openFolderChoice(path, {
+        translation: first.path,
+        original: null,
+        use_existing_pdf: first.has_pdf,
+      });
+      return;
+    }
+    setFolder({ path, scan });
+    setScreen("openFolder");
+  };
   const startProject = () => {
     setNewFromPaper(false);
     setScreen("newProject");
@@ -1132,6 +1167,7 @@ export function App() {
             }}
             onNewProject={startProject}
             onOpenTex={openTex}
+            onOpenFolder={openFolder}
             onRenamePaper={(id, title) =>
               renamePaper(id, title).then(() => {
                 reloadPapers();
@@ -1311,6 +1347,14 @@ export function App() {
               }}
             />
           )}
+          {screen === "openFolder" && folder && (
+            <OpenFolder
+              key={folder.path}
+              scan={folder.scan}
+              onOpen={(choice) => openFolderChoice(folder.path, choice)}
+              onCancel={() => setScreen(null)}
+            />
+          )}
           {!reading && !screen && !project.projectId && (
             <Blank
               icon="tex"
@@ -1330,6 +1374,16 @@ export function App() {
                     }}
                   >
                     {t("write.openTex")}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn ghost"
+                    onClick={() => {
+                      setTexError(null);
+                      openFolder().catch((e: unknown) => setTexError(texErrorText(t, String(e))));
+                    }}
+                  >
+                    {t("projects.openFolder")}
                   </button>
                   {texError && (
                     <p className="error" role="alert">
