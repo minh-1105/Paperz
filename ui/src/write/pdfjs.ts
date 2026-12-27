@@ -94,15 +94,30 @@ export async function loadPdf(bytes: Uint8Array): Promise<PdfDoc> {
         render: (canvas, scale) => {
           const ratio = window.devicePixelRatio || 1;
           const viewport = page.getViewport({ scale: scale * ratio });
-          canvas.width = Math.floor(viewport.width);
-          canvas.height = Math.floor(viewport.height);
-          const task = page.render({ canvas, viewport });
+          // Drawn aside and copied in at once: until then the canvas keeps its last drawing,
+          // stretched to its new size, instead of going blank.
+          const aside = document.createElement("canvas");
+          aside.width = Math.floor(viewport.width);
+          aside.height = Math.floor(viewport.height);
+          const task = page.render({ canvas: aside, viewport });
+          let cancelled = false;
           return {
-            done: task.promise.catch((e: unknown) => {
-              // A render stopped for a newer one is not an error.
-              if ((e as { name?: string }).name !== "RenderingCancelledException") throw e;
-            }),
-            cancel: () => task.cancel(),
+            done: task.promise.then(
+              () => {
+                if (cancelled) return;
+                canvas.width = aside.width;
+                canvas.height = aside.height;
+                canvas.getContext("2d")?.drawImage(aside, 0, 0);
+              },
+              (e: unknown) => {
+                // A render stopped for a newer one is not an error.
+                if ((e as { name?: string }).name !== "RenderingCancelledException") throw e;
+              },
+            ),
+            cancel: () => {
+              cancelled = true;
+              task.cancel();
+            },
           };
         },
         links: async () => {

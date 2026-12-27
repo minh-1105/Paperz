@@ -119,7 +119,7 @@ import { ProjectFiles } from "./write/ProjectFiles";
 import { LanguageSection } from "./settings/LanguageSection";
 import { ThemeSection } from "./settings/ThemeSection";
 import { ZoomSection } from "./settings/ZoomSection";
-import { useZoomKeys } from "./shell/uiZoom";
+import { usePageZoomGuard, useZoomKeys } from "./shell/uiZoom";
 import { useAppWidth } from "./shell/useAppWidth";
 import { UpdateNotice } from "./update/UpdateNotice";
 import { UpdateSection } from "./update/UpdateSection";
@@ -273,6 +273,7 @@ const PICK_CLOSE_MS = 350;
 export function App() {
   const { t } = useTranslation();
   useZoomKeys();
+  usePageZoomGuard();
   const [shell, setShell] = useState<ShellState>(() => loadShell());
   const [papers, reloadPapers] = useAsync(listPapers, "papers");
   const [docId, setDocId] = useState<string | null>(null);

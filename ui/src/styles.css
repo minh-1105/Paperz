@@ -164,6 +164,9 @@ body,
    that the wheel or a scroll-into-view moves. `clip` also refuses scrolling from script. */
 html {
   overflow: hidden;
+  /* A pinch on a touch screen never zooms the whole window (WebView2's pinch zoom is on for
+     touchpads: src-tauri/tauri.windows.conf.json). */
+  touch-action: pan-x pan-y;
 }
 
 body,

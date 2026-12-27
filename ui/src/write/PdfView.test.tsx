@@ -1,9 +1,9 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../i18n";
 import type { PdfSpot } from "../api/generated";
 import { openLink } from "../api/commands";
-import { PdfPages, PdfView, type PdfMemory } from "./PdfView";
+import { PdfPages, PdfView, wheelFactor, zoomMoves, type PdfMemory } from "./PdfView";
 import type { PdfLink, PdfOutlineItem } from "./pdfjs";
 
 const renderPage = vi.fn(() => ({ done: Promise.resolve(), cancel: () => {} }));
@@ -41,6 +41,43 @@ beforeEach(() => {
 const spot: PdfSpot = { page: 2, x: 100, y: 200, h: 90, v: 210, width: 300, height: 10 };
 
 describe("PdfView", () => {
+  it("zooms with a touchpad pinch as far as the fingers spread, small steps adding up", async () => {
+    const { container } = render(<PdfView bytes={new Uint8Array([1])} />);
+    await screen.findByRole("img", { name: "Trang 1" });
+    const pages = container.querySelector(".pdf-pages") as HTMLElement;
+    expect(screen.getByRole("group", { name: "Thu phóng 100%" })).toBeTruthy();
+    // A pinch: Ctrl in each event, none held on the keyboard; 40 steps of 0.5% each.
+    for (let i = 0; i < 40; i++) {
+      const prevented = !fireEvent.wheel(pages, { deltaY: -100 * Math.log(1.005), ctrlKey: true });
+      expect(prevented).toBe(true);
+    }
+    expect(screen.getByRole("group", { name: "Thu phóng 122%" })).toBeTruthy();
+  });
+
+  it("stretches the pages while a pinch goes on, and draws them again once it stops", async () => {
+    const { container } = render(<PdfView bytes={new Uint8Array([1])} />);
+    await screen.findByRole("img", { name: "Trang 1" });
+    await waitFor(() => expect(renderPage).toHaveBeenCalled());
+    await act(() => Promise.resolve());
+    const pages = container.querySelector(".pdf-pages") as HTMLElement;
+    const before = renderPage.mock.calls.length;
+    for (let i = 0; i < 10; i++) fireEvent.wheel(pages, { deltaY: -2, ctrlKey: true });
+    const page = screen.getByRole("img", { name: "Trang 1" });
+    expect(page.style.width).not.toBe("600px");
+    expect(renderPage.mock.calls.length).toBe(before);
+    await waitFor(() => expect(renderPage.mock.calls.length).toBeGreaterThan(before));
+  });
+
+  it("zooms by a wheel notch when Ctrl is held on the keyboard", async () => {
+    const { container } = render(<PdfView bytes={new Uint8Array([1])} />);
+    await screen.findByRole("img", { name: "Trang 1" });
+    const pages = container.querySelector(".pdf-pages") as HTMLElement;
+    fireEvent.keyDown(window, { key: "Control", ctrlKey: true });
+    fireEvent.wheel(pages, { deltaY: -100, ctrlKey: true });
+    expect(screen.getByRole("group", { name: "Thu phóng 120%" })).toBeTruthy();
+    fireEvent.keyUp(window, { key: "Control", ctrlKey: false });
+  });
+
   it("outlines a SyncTeX place on its page", async () => {
     render(<PdfView bytes={new Uint8Array([1])} target={{ spot, seq: 1 }} />);
     await screen.findByRole("img", { name: "Trang 2" });
@@ -168,5 +205,20 @@ describe("PdfPages with a jump", () => {
     render(pages({ jump: { title: "method", nth: 0, seq: 1 }, onJumpMissed }, memory()));
     await vi.waitFor(() => expect(onJumpMissed).toHaveBeenCalledTimes(1));
     expect(pdf.resolve).not.toHaveBeenCalled();
+  });
+});
+
+describe("wheel zoom", () => {
+  it("follows a pinch's scale, and zooms about 20% for a wheel notch", () => {
+    expect(wheelFactor(-100 * Math.log(2), true)).toBeCloseTo(2);
+    expect(wheelFactor(100, false)).toBeCloseTo(0.835, 3);
+    expect(wheelFactor(-100, false)).toBeCloseTo(1.197, 3);
+  });
+
+  it("moves nothing at the ends of the range", () => {
+    expect(zoomMoves(3, 1.1)).toBe(false);
+    expect(zoomMoves(3, 0.9)).toBe(true);
+    expect(zoomMoves(0.5, 0.9)).toBe(false);
+    expect(zoomMoves(1, 1)).toBe(false);
   });
 });

@@ -9,6 +9,7 @@ import {
   loadUiZoom,
   setUiZoom,
   stepUiZoom,
+  usePageZoomGuard,
   useUiZoom,
   useZoomKeys,
   zoomKey,
@@ -76,5 +77,18 @@ describe("interface zoom", () => {
     fireEvent.keyDown(field, { key: "0", ctrlKey: true });
     expect(setZoom).toHaveBeenLastCalledWith(1);
     expect(fireEvent.keyDown(field, { key: "s", ctrlKey: true })).toBe(true);
+  });
+});
+
+describe("page zoom guard", () => {
+  it("keeps Ctrl + wheel and pinches from zooming the page, and leaves plain scrolling alone", () => {
+    const { unmount } = renderHook(() => usePageZoomGuard());
+    const box = document.createElement("div");
+    document.body.append(box);
+    expect(fireEvent.wheel(box, { deltaY: -3, ctrlKey: true })).toBe(false);
+    expect(fireEvent.wheel(box, { deltaY: 40 })).toBe(true);
+    unmount();
+    expect(fireEvent.wheel(box, { deltaY: -3, ctrlKey: true })).toBe(true);
+    box.remove();
   });
 });

@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
@@ -33,11 +34,22 @@ export function stepZoom(scale: number, dir: 1 | -1): number {
   return steps.find((s) => (dir === 1 ? s > scale + 0.01 : s < scale - 0.01)) ?? (dir === 1 ? last : first);
 }
 
+const ZOOM_MIN = ZOOM_STEPS[0] ?? 1;
+const ZOOM_MAX = ZOOM_STEPS[ZOOM_STEPS.length - 1] ?? 1;
+
+/** `scale` kept within the zoom steps' range. */
+function clampZoom(scale: number): number {
+  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, scale));
+}
+
 /** `scale` times `factor`, kept within the zoom steps' range, to a hundredth. */
 export function zoomBy(scale: number, factor: number): number {
-  const first = ZOOM_STEPS[0] ?? 1;
-  const last = ZOOM_STEPS[ZOOM_STEPS.length - 1] ?? 1;
-  return Math.round(Math.min(last, Math.max(first, scale * factor)) * 100) / 100;
+  return Math.round(clampZoom(scale * factor) * 100) / 100;
+}
+
+/** Whether zooming `scale` by `factor` changes anything: not at that end of the range. */
+export function zoomMoves(scale: number, factor: number): boolean {
+  return factor > 1 ? scale < ZOOM_MAX : factor < 1 ? scale > ZOOM_MIN : false;
 }
 
 /** How far the pointer may move between press and release for a click on a link to count. */
@@ -47,14 +59,42 @@ const JUMP_MARGIN = 8;
 /** How many places "back" remembers. */
 const TRAIL_LENGTH = 20;
 
+/** How long the zoom must stay put before the pages are drawn again at the new size. */
+const REDRAW_AFTER_MS = 150;
 /** How much one notch of the wheel (deltaY 100) zooms: about 20%. */
 const WHEEL_ZOOM = 0.0018;
+/** A touchpad pinch comes as Ctrl + wheel events with deltaY = −100 · ln(scale) (Chromium):
+ *  with this, the pages grow as much as the fingers spread. */
+const PINCH_ZOOM = 0.01;
 
-/** The zoom of one PDF: what was asked for, what it came to, and Ctrl + wheel. */
+/** The zoom factor of one Ctrl + wheel event: a notch of a mouse wheel, or part of a pinch on
+ *  a touchpad (`pinch`: Ctrl is in the event but not held on the keyboard, as pdf.js tells
+ *  them apart). */
+export function wheelFactor(deltaY: number, pinch: boolean): number {
+  return Math.exp(-deltaY * (pinch ? PINCH_ZOOM : WHEEL_ZOOM));
+}
+
+/** The zoom of one PDF: what was asked for, what it came to, and Ctrl + wheel or a pinch. */
 export function useZoom() {
-  const [zoom, setZoom] = useState<Zoom>("fit");
+  const [zoom, setZoomTo] = useState<Zoom>("fit");
   const [scale, setScale] = useState(1);
-  const wheel = (factor: number) => setZoom(zoomBy(scale, factor));
+  /** The scale shown, for wheel events that come before the next render. */
+  const shownScale = useRef(1);
+  useEffect(() => {
+    shownScale.current = scale;
+  }, [scale]);
+  /** The wheel's zoom before rounding, so that the many small steps of a pinch add up; any
+   *  other change of zoom starts again from what is shown. */
+  const exact = useRef<number | null>(null);
+  const setZoom = useCallback((next: Zoom) => {
+    exact.current = null;
+    setZoomTo(next);
+  }, []);
+  const wheel = useCallback((factor: number) => {
+    const next = clampZoom((exact.current ?? shownScale.current) * factor);
+    exact.current = next;
+    setZoomTo(Math.round(next * 100) / 100);
+  }, []);
   return { zoom, setZoom, scale, setScale, wheel };
 }
 
@@ -314,12 +354,20 @@ export function PdfPages({
       drag = null;
       delete el.dataset.dragging;
     };
+    /** Ctrl (⌘) held on the keyboard: a Ctrl + wheel event without it is a touchpad pinch. */
+    let ctrlHeld = false;
+    const key = (e: KeyboardEvent) => {
+      ctrlHeld = e.ctrlKey || e.metaKey;
+    };
+    const blur = () => {
+      ctrlHeld = false;
+    };
     const wheel = (e: WheelEvent) => {
       if (!(e.ctrlKey || e.metaKey) || !wheelZoom.current) return;
       e.preventDefault();
-      const factor = Math.exp(-e.deltaY * WHEEL_ZOOM);
+      const factor = wheelFactor(e.deltaY, e.ctrlKey && !ctrlHeld);
       // At the end of the range nothing moves, so there is nothing to hold in place.
-      if (zoomBy(shownScale.current, factor) !== shownScale.current) {
+      if (zoomMoves(shownScale.current, factor)) {
         anchor.current = anchorAt(el, e.clientX, e.clientY);
       }
       wheelZoom.current(factor);
@@ -328,11 +376,17 @@ export function PdfPages({
     el.addEventListener("mousedown", down);
     window.addEventListener("mousemove", move);
     window.addEventListener("mouseup", up);
+    window.addEventListener("keydown", key, true);
+    window.addEventListener("keyup", key, true);
+    window.addEventListener("blur", blur);
     return () => {
       el.removeEventListener("wheel", wheel);
       el.removeEventListener("mousedown", down);
       window.removeEventListener("mousemove", move);
       window.removeEventListener("mouseup", up);
+      window.removeEventListener("keydown", key, true);
+      window.removeEventListener("keyup", key, true);
+      window.removeEventListener("blur", blur);
     };
   }, []);
 
@@ -619,16 +673,38 @@ function PageCanvas({ page, scale, n }: { page: PdfPage; scale: number; n: numbe
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
+  /** What the canvas holds a finished drawing of. */
+  const drawn = useRef<{ page: PdfPage; ratio: number } | null>(null);
   useEffect(() => {
     const el = canvas.current;
     if (!el) return;
     if (!near) {
       el.width = 0;
+      drawn.current = null;
       return;
     }
-    const run = page.render(el, scale);
-    run.done.catch(() => {});
-    return () => run.cancel();
+    let run: { cancel: () => void } | null = null;
+    let stopped = false;
+    const draw = () => {
+      const now = page.render(el, scale);
+      run = now;
+      now.done.then(
+        () => {
+          if (!stopped) drawn.current = { page, ratio };
+        },
+        () => {},
+      );
+    };
+    // Only the zoom changed: the drawing there is stretched to the new size at once, and drawn
+    // again once the zoom stops changing, as a pinch or the wheel sends many steps.
+    const zoomOnly = drawn.current?.page === page && drawn.current.ratio === ratio;
+    const timer = zoomOnly ? setTimeout(draw, REDRAW_AFTER_MS) : null;
+    if (!zoomOnly) draw();
+    return () => {
+      stopped = true;
+      if (timer !== null) clearTimeout(timer);
+      run?.cancel();
+    };
     // `ratio`: pdf.js reads the pixel ratio when it draws; a new one needs a new drawing.
   }, [page, scale, near, ratio]);
   return (

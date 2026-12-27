@@ -89,3 +89,16 @@ export function useZoomKeys(): void {
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
 }
+
+/** Ctrl + wheel and touchpad pinches never zoom the page itself. WebView2's own zoom is on
+ *  (src-tauri/tauri.windows.conf.json) only so that a pinch reaches the PDF view, which zooms
+ *  its pages; elsewhere it would zoom the whole window behind the interface zoom's back. */
+export function usePageZoomGuard(): void {
+  useEffect(() => {
+    const onWheel = (e: WheelEvent) => {
+      if (e.ctrlKey) e.preventDefault();
+    };
+    window.addEventListener("wheel", onWheel, { passive: false });
+    return () => window.removeEventListener("wheel", onWheel);
+  }, []);
+}

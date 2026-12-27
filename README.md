@@ -79,7 +79,7 @@ The script is [`install.ps1`](install.ps1) in this repository; read it before ru
   - **Translate in the figure**: each translation takes the place of the original word, at a size that fits. One that does not fit goes into a short key after the caption.
   - **Key only**: figures stay as they are, and all translations go into the key.
   - **Keep figures as they are**: only captions are translated.
-- The translated PDF and the original side by side while you read, scrolling together page by page. Each side zooms on its own: its − and + buttons, or Ctrl and the mouse wheel over it; drag with the left button to move the pages.
+- The translated PDF and the original side by side while you read, scrolling together page by page. Each side zooms on its own: its − and + buttons, Ctrl and the mouse wheel, or a pinch on the touchpad over it; drag with the left button to move the pages.
 - Links in a PDF work in every PDF view: contents lines and `\ref` jump to their page, **Back** returns, and web links open in your browser. **Contents** shows the PDF's outline.
 - Save a paper as an XLIFF 2.1 file to translate or review it in another translation tool, then read the file back. Formulas and citations travel as tags that cannot be deleted; for a PDF paper the file also carries where each block sits on its page.
 - A built-in LaTeX workspace: file tree, editor and PDF preview.
