@@ -1,30 +1,73 @@
 /** The headings of a LaTeX file, for the Files panel's outline. */
 
 export interface OutlineItem {
-  level: 1 | 2 | 3;
+  /** `part` 0, `chapter` 1, `section` 2, `subsection` 3, `subsubsection` 4, `paragraph` 5. */
+  level: 0 | 1 | 2 | 3 | 4 | 5;
   title: string;
   /** 1-based line number. */
   line: number;
+  /** The heading's `\label{…}`, when it has one. */
+  label: string | null;
 }
 
-const LEVELS: Record<string, 1 | 2 | 3> = { section: 1, subsection: 2, subsubsection: 3 };
-const HEADING = /\\(section|subsection|subsubsection)\*?\s*(?:\[[^\]]*\])?\s*\{/g;
+const LEVELS: Record<string, OutlineItem["level"]> = {
+  part: 0,
+  chapter: 1,
+  section: 2,
+  subsection: 3,
+  subsubsection: 4,
+  paragraph: 5,
+};
+const HEADING = /\\(part|chapter|section|subsection|subsubsection|paragraph)\*?\s*(?:\[[^\]]*\])?\s*\{/g;
+const LABEL = /\\label\s*\{([^{}]*)\}/;
 
-/** `\section`, `\subsection` and `\subsubsection` (starred or with a short title too), in
+/** The headings from `\part` to `\paragraph` (starred or with a short title too), in
  *  order; headings in comments are left out. The title is the text in braces, nested braces
  *  kept, cut at the end of the line when the braces do not close there. */
 export function outline(text: string): OutlineItem[] {
   const items: OutlineItem[] = [];
-  text.split(/\r?\n/).forEach((raw, index) => {
-    const line = withoutComment(raw);
-    for (const match of line.matchAll(HEADING)) {
+  const lines = text.split(/\r?\n/).map(withoutComment);
+  lines.forEach((line, index) => {
+    const matches = [...line.matchAll(HEADING)];
+    matches.forEach((match, i) => {
       const level = LEVELS[match[1] ?? ""];
-      if (!level) continue;
+      if (level === undefined) return;
       const start = (match.index ?? 0) + match[0].length;
-      items.push({ level, title: braced(line, start).trim(), line: index + 1 });
-    }
+      const next = matches[i + 1];
+      // A label belongs to the last heading before it, so the search stops at the next one.
+      const label = labelIn(line.slice(start, next?.index)) ?? (next ? null : labelBelow(lines, index));
+      items.push({ level, title: braced(line, start).trim(), line: index + 1, label });
+    });
   });
   return items;
+}
+
+/** The index of the last heading at or before `line` (1-based), or `null` above the first. */
+export function currentHeading(items: OutlineItem[], line: number): number | null {
+  let current: number | null = null;
+  for (const [index, item] of items.entries()) {
+    if (item.line > line) break;
+    current = index;
+  }
+  return current;
+}
+
+/** The index after the last heading under `items[index]`. */
+export function childrenEnd(items: OutlineItem[], index: number): number {
+  const level = items[index]?.level ?? 0;
+  const end = items.findIndex((item, i) => i > index && item.level <= level);
+  return end === -1 ? items.length : end;
+}
+
+function labelIn(text: string): string | null {
+  return LABEL.exec(text)?.[1] ?? null;
+}
+
+/** The label on the first line after `index` that has text, before any heading there. */
+function labelBelow(lines: string[], index: number): string | null {
+  const below = lines.slice(index + 1).find((line) => line.trim() !== "") ?? "";
+  const [beforeHeading = ""] = below.split(new RegExp(HEADING.source), 1);
+  return labelIn(beforeHeading);
 }
 
 /** `line` up to its first `%` that is not escaped as `\%`. */

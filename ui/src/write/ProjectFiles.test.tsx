@@ -86,7 +86,7 @@ describe("ProjectFiles", () => {
   });
 
   it("lists the outline and goes to a heading", () => {
-    const p = props({ outline: [{ level: 1, title: "Giới thiệu", line: 12 }] });
+    const p = props({ outline: [{ level: 2, title: "Giới thiệu", line: 12, label: null }] });
     render(<ProjectFiles {...p} />);
     fireEvent.click(screen.getByRole("button", { name: "Giới thiệu" }));
     expect(p.onGoto).toHaveBeenCalledWith(12);

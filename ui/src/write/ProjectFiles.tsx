@@ -268,7 +268,7 @@ export function ProjectFiles(props: Props) {
                 <button
                   type="button"
                   className="tree-item"
-                  style={{ paddingLeft: depthPad(item.level - 1) }}
+                  style={{ paddingLeft: depthPad(Math.max(0, item.level - 2)) }}
                   onClick={() => props.onGoto(item.line)}
                 >
                   <span className="t">{item.title || "…"}</span>
