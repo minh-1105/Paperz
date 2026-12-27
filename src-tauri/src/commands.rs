@@ -23,7 +23,8 @@ use paperz_pipeline::arxiv::{ArxivImportError, import_arxiv as import_from_arxiv
 use paperz_pipeline::config::{self, ConfigError, LlmSettings};
 use paperz_pipeline::connect::{self, AgentConnection};
 use paperz_pipeline::doi::{DoiImportError, import_doi as import_from_doi};
-use paperz_pipeline::original::{OriginalError, original_pdf};
+use paperz_pipeline::folders::{self, FolderChoice, FolderScan};
+use paperz_pipeline::original::{OriginalError, original_pdf, rebuild_original, sync_original};
 use paperz_pipeline::pdf::{
     PageProgress, PdfError, Sidecar, SidecarError, import_pdf as import_file,
 };
@@ -805,6 +806,34 @@ pub async fn new_tex_file(
     create_tex_file(&state.projects, Path::new(&path), engine).map_err(project_error)
 }
 
+/// The LaTeX main files in a folder the user picked, to choose a translation and its original
+/// from. Rejects `not_found`.
+#[tauri::command]
+pub async fn scan_folder(path: String) -> Result<FolderScan, String> {
+    // It reads the whole folder.
+    tokio::task::spawn_blocking(move || folders::scan_folder(Path::new(&path)))
+        .await
+        .map_err(message)?
+        .map_err(project_error)
+}
+
+/// Opens the chosen files of a folder as a project: the translation is edited where it is,
+/// the original is only read. Rejects `not_found`, `invalid_path`.
+#[tauri::command]
+pub async fn open_folder_project(
+    state: State<'_, AppState>,
+    path: String,
+    choice: FolderChoice,
+) -> Result<OpenedTex, String> {
+    let projects = state.projects.clone();
+    tokio::task::spawn_blocking(move || {
+        folders::open_folder_project(&projects, Path::new(&path), &choice)
+    })
+    .await
+    .map_err(message)?
+    .map_err(project_error)
+}
+
 /// Gives a project another name.
 #[tauri::command]
 pub async fn rename_project(
@@ -1196,6 +1225,39 @@ pub async fn project_preview(
     Ok(Response::new(bytes.unwrap_or_default()))
 }
 
+/// What `project_existing_pdf` answers: no bytes when there is no PDF to show, also for one
+/// that is a link out of the folder.
+fn existing_pdf_bytes(read: Result<Option<Vec<u8>>, ProjectError>) -> Result<Vec<u8>, String> {
+    match read {
+        Err(ProjectError::InvalidPath(_)) => Ok(Vec::new()),
+        other => other.map(Option::unwrap_or_default).map_err(project_error),
+    }
+}
+
+/// The PDF already beside the main file of a folder project, to show before the first
+/// compile, as raw bytes; empty when the project does not show one.
+#[tauri::command]
+pub async fn project_existing_pdf(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<Response, String> {
+    existing_pdf_bytes(state.projects.existing_pdf(&project_id)).map(Response::new)
+}
+
+/// Writes the last good compile over `<main stem>.pdf` in the folder the project was opened
+/// from; returns that path, relative to the folder. Rejects `not_found` (nothing compiled
+/// yet), `read_only`, `invalid_path` (not a folder project).
+#[tauri::command]
+pub async fn save_pdf_to_folder(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<String, String> {
+    state
+        .projects
+        .save_pdf_to_folder(&project_id)
+        .map_err(project_error)
+}
+
 /// Why the original paper cannot be shown, as a code the UI words itself.
 fn original_error(error: OriginalError) -> String {
     match error {
@@ -1203,6 +1265,7 @@ fn original_error(error: OriginalError) -> String {
         OriginalError::PaperMissing => "paper_missing".to_owned(),
         OriginalError::OriginalMissing(_) => "original_missing".to_owned(),
         OriginalError::NoTex => "no_tex".to_owned(),
+        OriginalError::Sync(SyncError::Missing) => "no_synctex".to_owned(),
         OriginalError::DoesNotCompile => "does_not_compile".to_owned(),
         OriginalError::TimedOut => "timed_out".to_owned(),
         OriginalError::Compile(CompileError::ToolMissing(program)) => {
@@ -1247,6 +1310,49 @@ pub async fn project_original(
         .ok_or_else(|| CANCELLED.to_owned())?
         .map_err(original_error)?;
     Ok(Response::new(bytes))
+}
+
+/// Builds the original on disk of a pair project again, changed or not, and returns that
+/// build as raw bytes. Shares `project_original`'s slot, so the newer of the two stops the
+/// other. Rejects as `project_original` does.
+#[tauri::command]
+pub async fn rebuild_project_original(
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<Response, String> {
+    let tex = tex_install(&state, false).await;
+    let secs = tex_config::compile_timeout(state.library.store())
+        .await
+        .map_err(message)?;
+    let work = rebuild_original(
+        &state.projects,
+        tex.as_ref(),
+        &project_id,
+        Duration::from_secs(secs),
+    );
+    let bytes = state
+        .compiles
+        .run(&format!("original:{project_id}"), work)
+        .await
+        .ok_or_else(|| CANCELLED.to_owned())?
+        .map_err(original_error)?;
+    Ok(Response::new(bytes))
+}
+
+/// Where a line of the original's main file is in the PDF `project_original` shows; `null`
+/// when that is not known, also without TeX. Rejects with `original_missing` or `no_synctex`.
+#[tauri::command]
+pub async fn sync_project_original(
+    state: State<'_, AppState>,
+    project_id: String,
+    line: u32,
+) -> Result<Option<PdfSpot>, String> {
+    let Some(tex) = tex_install(&state, false).await else {
+        return Ok(None);
+    };
+    sync_original(&state.projects, &tex, &project_id, line)
+        .await
+        .map_err(original_error)
 }
 
 /// A file of a project as raw bytes, for an image or a PDF shown in the preview pane.
@@ -1302,10 +1408,11 @@ mod tests {
     use paperz_core::projects::ProjectError;
     use paperz_pipeline::original::OriginalError;
     use paperz_pipeline::tex::compile::CompileError;
+    use paperz_pipeline::tex::synctex::SyncError;
 
     use super::{
-        CANCELLED, compile_failure, config_error_code, edit_error, glossary_error, openable_link,
-        original_error, project_error, until_cancelled,
+        CANCELLED, compile_failure, config_error_code, edit_error, existing_pdf_bytes,
+        glossary_error, openable_link, original_error, project_error, until_cancelled,
     };
 
     #[test]
@@ -1367,6 +1474,20 @@ mod tests {
         assert_eq!(original_error(tool.into()), "tool_missing:bibtex");
         let project = ProjectError::NotFound("p".into());
         assert_eq!(original_error(project.into()), "not_found");
+        assert_eq!(original_error(SyncError::Missing.into()), "no_synctex");
+    }
+
+    #[test]
+    fn a_pdf_linked_out_of_the_folder_reads_as_none() {
+        assert_eq!(
+            existing_pdf_bytes(Ok(Some(b"%PDF".to_vec()))),
+            Ok(b"%PDF".to_vec())
+        );
+        assert_eq!(existing_pdf_bytes(Ok(None)), Ok(Vec::new()));
+        let outside = ProjectError::InvalidPath("main.pdf".into());
+        assert_eq!(existing_pdf_bytes(Err(outside)), Ok(Vec::new()));
+        let gone = ProjectError::NotFound("p".into());
+        assert_eq!(existing_pdf_bytes(Err(gone)), Err("not_found".to_owned()));
     }
 
     #[test]

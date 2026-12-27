@@ -8,6 +8,8 @@ import type {
   Engine,
   ExportLanguage,
   FileEntry,
+  FolderChoice,
+  FolderScan,
   FromPaper,
   FromPdf,
   FromSource,
@@ -319,6 +321,23 @@ export async function pickNewTexFile(name: string): Promise<string | null> {
   return /\.tex$/i.test(path) ? path : `${path}.tex`;
 }
 
+/** Asks the user for a folder holding LaTeX files. */
+export async function pickFolder(): Promise<string | null> {
+  const path = await open({ multiple: false, directory: true });
+  return typeof path === "string" ? path : null;
+}
+
+/** The LaTeX main files in the folder at `path`. Rejects `not_found`. */
+export function scanFolder(path: string): Promise<FolderScan> {
+  return invoke("scan_folder", { path });
+}
+
+/** Opens the chosen files of the folder at `path` as a project: the translation is edited
+ *  where it is, the original is only read. Rejects `not_found`, `invalid_path`. */
+export function openFolderProject(path: string, choice: FolderChoice): Promise<OpenedTex> {
+  return invoke("open_folder_project", { path, choice });
+}
+
 export function projectTree(projectId: string): Promise<FileEntry[]> {
   return invoke("project_tree", { projectId });
 }
@@ -482,6 +501,35 @@ export async function projectPreview(projectId: string): Promise<Uint8Array | nu
  *  with a code (`paper_missing`, `no_tex`, `does_not_compile`, `timed_out`…) without one. */
 export async function projectOriginal(projectId: string): Promise<Uint8Array> {
   return new Uint8Array(await invoke<ArrayBuffer>("project_original", { projectId }));
+}
+
+/** Builds the original on disk of a pair again, changed or not, and returns that build.
+ *  Rejects with a code (`original_missing`, `no_tex`, `does_not_compile`, `timed_out`,
+ *  `tool_missing:<program>`, `refused:<file>:<line>`, or `cancelled` when a newer request for
+ *  the original started). */
+export async function rebuildProjectOriginal(projectId: string): Promise<Uint8Array> {
+  return new Uint8Array(await invoke<ArrayBuffer>("rebuild_project_original", { projectId }));
+}
+
+/** Where line `line` of the original's main file is in the PDF `projectOriginal` shows, or
+ *  `null` when that is not known (also without TeX). Rejects `original_missing`,
+ *  `no_synctex`. */
+export function syncProjectOriginal(projectId: string, line: number): Promise<PdfSpot | null> {
+  return invoke("sync_project_original", { projectId, line });
+}
+
+/** The PDF already beside the main file of a folder project, to show before the first
+ *  compile, or `null` when the project does not show one. */
+export async function projectExistingPdf(projectId: string): Promise<Uint8Array | null> {
+  const bytes = new Uint8Array(await invoke<ArrayBuffer>("project_existing_pdf", { projectId }));
+  return bytes.length > 0 ? bytes : null;
+}
+
+/** Writes the last good compile over `<main stem>.pdf` in the project's folder and returns
+ *  that path, relative to the folder. Rejects `not_found` (nothing compiled yet),
+ *  `read_only`, `invalid_path` (not a folder project). */
+export function savePdfToFolder(projectId: string): Promise<string> {
+  return invoke("save_pdf_to_folder", { projectId });
 }
 
 /** A project file's bytes (an image or a PDF for the preview pane). */
