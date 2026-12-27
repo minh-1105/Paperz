@@ -159,6 +159,18 @@ body,
   margin: 0;
 }
 
+/* The window itself never scrolls: every pane scrolls on its own. Anything that sticks out
+   (hidden screen-reader text, a long list) would otherwise give the whole page a scrollbar
+   that the wheel or a scroll-into-view moves. `clip` also refuses scrolling from script. */
+html {
+  overflow: hidden;
+}
+
+body,
+#root {
+  overflow: clip;
+}
+
 button {
   font: inherit;
   color: inherit;
