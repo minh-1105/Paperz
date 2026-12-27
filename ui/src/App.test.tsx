@@ -633,6 +633,27 @@ describe("App", () => {
     expect(JSON.parse(localStorage.getItem("paperz.project") ?? "{}").open).toContain("sec");
   });
 
+  it("marks the outline heading the editor's cursor is under", async () => {
+    projects = [thesis];
+    tree = [{ path: "main.tex", kind: "file", size: 5 }];
+    vi.mocked(readProjectFile).mockResolvedValue("x\n\\section{A}\ny\n\\section{B}\nz");
+    localStorage.setItem("paperz.shell", JSON.stringify({ mode: "write", panel: "files", panelOpen: true }));
+    localStorage.setItem(
+      "paperz.project",
+      JSON.stringify({ projectId: "luan-van", file: "main.tex", open: [] }),
+    );
+    render(<App />);
+    const b = await screen.findByRole("button", { name: "B" });
+    expect(b.getAttribute("aria-current")).toBeNull();
+    await vi.waitFor(() => expect(document.querySelector(".cm-content")).not.toBeNull());
+    fireEvent.click(b);
+    await waitFor(() => expect(b.getAttribute("aria-current")).toBe("location"));
+    const view = EditorView.findFromDOM(document.querySelector(".cm-content") as HTMLElement);
+    act(() => view?.dispatch({ selection: { anchor: view.state.doc.line(3).from } }));
+    expect(screen.getByRole("button", { name: "A" }).getAttribute("aria-current")).toBe("location");
+    expect(b.getAttribute("aria-current")).toBeNull();
+  });
+
   it("forgets recent files of a project that is gone", async () => {
     projects = [thesis];
     localStorage.setItem(

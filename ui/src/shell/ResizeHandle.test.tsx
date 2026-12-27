@@ -54,4 +54,31 @@ describe("ResizeHandle", () => {
     expect(handle.getAttribute("aria-valuemax")).toBe("80");
     expect(handle.tabIndex).toBe(0);
   });
+
+  it("a horizontal handle moves with the pointer's y and ↑ / ↓", () => {
+    const onChange = vi.fn();
+    render(
+      <ResizeHandle
+        label="Split"
+        orientation="horizontal"
+        value={50}
+        min={20}
+        max={80}
+        step={5}
+        toValue={(y) => y / 2}
+        onChange={onChange}
+      />,
+    );
+    const handle = screen.getByRole("separator", { name: "Split" });
+    expect(handle.getAttribute("aria-orientation")).toBe("horizontal");
+    fireEvent.keyDown(handle, { key: "ArrowDown" });
+    fireEvent.keyDown(handle, { key: "ArrowUp" });
+    fireEvent.keyDown(handle, { key: "ArrowLeft" });
+    fireEvent.keyDown(handle, { key: "ArrowRight" });
+    expect(onChange.mock.calls).toEqual([[55], [45]]);
+    onChange.mockClear();
+    fireEvent.pointerDown(handle, { clientX: 7, clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(handle, { clientX: 7, clientY: 120, pointerId: 1 });
+    expect(onChange.mock.calls).toEqual([[60]]);
+  });
 });

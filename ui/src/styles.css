@@ -1296,6 +1296,30 @@ select.input {
   outline: none;
 }
 
+.resize.horizontal {
+  width: auto;
+  height: 7px;
+  margin: -3px 0;
+  cursor: row-resize;
+}
+
+.resize.horizontal::before {
+  top: 3px;
+  bottom: auto;
+  left: 0;
+  right: 0;
+  border-left: 0;
+  border-top: var(--hair);
+}
+
+.resize.horizontal:hover::before,
+.resize.horizontal:focus-visible::before {
+  left: 0;
+  top: 2px;
+  border-left: 0;
+  border-top: 3px solid var(--ink);
+}
+
 /* Translate section: mode select and button in the top bar, progress in the translation
    header, a dotted outline on units the run has not reached yet. */
 .translate-actions {
@@ -2234,6 +2258,69 @@ select.input {
 
 .tree.outline .tree-item {
   font-size: 12px;
+  /* Room for the current heading's mark, so it moves nothing. */
+  border: 1px solid transparent;
+}
+
+.tree.outline .tree-item[aria-current="location"] {
+  border-color: var(--ink);
+  font-weight: 600;
+}
+
+/* One step per level, `\part` 0 to `\paragraph` 5. */
+.tree.outline .tree-row {
+  padding-left: calc(var(--level) * 12px);
+}
+
+/* The fold button, and the same room beside a heading with nothing under it. */
+.outline-fold {
+  width: 18px;
+  height: 28px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+}
+
+.outline-fold .chev,
+.outline-chev {
+  display: inline-grid;
+  transform: rotate(-90deg);
+}
+
+.outline-fold .chev.open,
+.outline-chev.open {
+  transform: none;
+}
+
+/* The tree and the outline share the panel's height; each scrolls by itself. */
+.files-split {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.files-tree {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+.files-outline {
+  flex: 1 1 0;
+  min-height: 34px;
+  display: flex;
+  flex-direction: column;
+}
+
+.files-outline .sub-label {
+  margin-top: 4px;
+  margin-bottom: 2px;
+}
+
+.files-outline-list {
+  min-height: 0;
+  overflow: auto;
 }
 
 .file-input {

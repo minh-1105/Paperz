@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ComponentProps } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import "../i18n";
 import type { FileEntry } from "../api/generated";
 import { ProjectFiles } from "./ProjectFiles";
@@ -33,6 +33,8 @@ function props(over: Partial<ComponentProps<typeof ProjectFiles>> = {}): Compone
 const row = (path: string) => document.querySelector(`[data-path="${path}"]`) as HTMLElement;
 
 describe("ProjectFiles", () => {
+  beforeEach(() => localStorage.clear());
+
   it("shows closed folders' files only when open, and opens files", () => {
     const p = props();
     const { rerender } = render(<ProjectFiles {...p} />);
@@ -89,6 +91,53 @@ describe("ProjectFiles", () => {
     const p = props({ outline: [{ level: 2, title: "Giới thiệu", line: 12, label: null }] });
     render(<ProjectFiles {...p} />);
     fireEvent.click(screen.getByRole("button", { name: "Giới thiệu" }));
-    expect(p.onGoto).toHaveBeenCalledWith(12);
+    expect(p.onGoto).toHaveBeenCalledWith(12, 0);
+  });
+
+  const headings = [{ level: 2 as const, title: "Giới thiệu", line: 1, label: null }];
+
+  it("stacks the tree and the outline with a separator, at the stored split", () => {
+    localStorage.setItem("paperz.filesOutlineSplit", "0.7");
+    render(<ProjectFiles {...props({ outline: headings })} />);
+    const handle = screen.getByRole("separator", { name: "Đổi chiều cao dàn ý" });
+    expect(handle.getAttribute("aria-orientation")).toBe("horizontal");
+    expect(handle.getAttribute("aria-valuenow")).toBe("70");
+    expect(screen.getByRole("button", { name: "main.tex" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Giới thiệu" })).toBeTruthy();
+  });
+
+  it("keeps the split within bounds and remembers a new one", () => {
+    localStorage.setItem("paperz.filesOutlineSplit", "nonsense");
+    const view = render(<ProjectFiles {...props({ outline: headings })} />);
+    const handle = () => screen.getByRole("separator");
+    expect(handle().getAttribute("aria-valuenow")).toBe("50");
+    fireEvent.keyDown(handle(), { key: "ArrowDown" });
+    expect(localStorage.getItem("paperz.filesOutlineSplit")).toBe("0.55");
+    view.unmount();
+    localStorage.setItem("paperz.filesOutlineSplit", "0.99");
+    render(<ProjectFiles {...props({ outline: headings })} />);
+    expect(handle().getAttribute("aria-valuenow")).toBe("85");
+  });
+
+  it("collapses the outline and remembers it", () => {
+    const view = render(<ProjectFiles {...props({ outline: headings })} />);
+    const collapse = screen.getByRole("button", { name: "Thu gọn dàn ý" });
+    expect(collapse.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(collapse);
+    expect(screen.queryByRole("button", { name: "Giới thiệu" })).toBeNull();
+    expect(screen.queryByRole("separator")).toBeNull();
+    expect(localStorage.getItem("paperz.filesOutlineCollapsed")).toBe("1");
+    view.unmount();
+    render(<ProjectFiles {...props({ outline: headings })} />);
+    expect(screen.queryByRole("button", { name: "Giới thiệu" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Mở dàn ý" }));
+    expect(screen.getByRole("button", { name: "Giới thiệu" })).toBeTruthy();
+    expect(localStorage.getItem("paperz.filesOutlineCollapsed")).toBe("0");
+  });
+
+  it("shows only the tree without an outline", () => {
+    render(<ProjectFiles {...props()} />);
+    expect(screen.queryByRole("separator")).toBeNull();
+    expect(screen.queryByText("Dàn ý tệp")).toBeNull();
   });
 });

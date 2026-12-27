@@ -99,7 +99,7 @@ import { GlossaryPanel } from "./panels/GlossaryPanel";
 import { SearchPanel } from "./panels/SearchPanel";
 import { NewProject, projectErrorText, texErrorText } from "./write/NewProject";
 import { EditorPane } from "./write/EditorPane";
-import { outline } from "./write/outline";
+import { currentHeading, outline } from "./write/outline";
 import { ProjectFiles } from "./write/ProjectFiles";
 import { LanguageSection } from "./settings/LanguageSection";
 import { ThemeSection } from "./settings/ThemeSection";
@@ -512,6 +512,22 @@ export function App() {
   };
   // SyncTeX: the editor's cursor line, the PDF's visible point, the place to show.
   const cursorLine = useRef(1);
+  // The line of the outline heading the cursor is under: it changes only when the cursor
+  // moves under another heading, so typing does not redraw the app.
+  const [headingLine, setHeadingLine] = useState<number | null>(null);
+  const markHeading = (line: number) => {
+    const index = currentHeading(fileOutline, line);
+    setHeadingLine(index === null ? null : (fileOutline[index]?.line ?? null));
+  };
+  // Another file opens with its cursor on the first line.
+  useEffect(() => {
+    cursorLine.current = 1;
+  }, [projectId, project.file]);
+  useEffect(() => {
+    markHeading(cursorLine.current);
+    // Only an edited or another outline moves the mark here; the cursor does in `onCursor`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fileOutline]);
   const pdfPoint = useRef<(() => PagePoint | null) | null>(null);
   const [syncTarget, setSyncTarget] = useState<{ spot: PdfSpot; seq: number } | null>(null);
   const [syncNote, setSyncNote] = useState<string | null>(null);
@@ -1162,6 +1178,7 @@ export function App() {
             file={project.file}
             dirty={openFile.dirty}
             outline={fileOutline}
+            cursorLine={headingLine}
             onGoto={(line) => project.file && goto(project.file, line)}
             {...fileActions(projectId)}
             onOpen={(path) => {
@@ -1339,6 +1356,7 @@ export function App() {
                   marks={errorLines}
                   onCursor={(line) => {
                     cursorLine.current = line;
+                    markHeading(line);
                   }}
                   visual={writeView === "visual"}
                   onLine={(line) => {
