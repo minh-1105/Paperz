@@ -704,6 +704,24 @@ describe("App", () => {
     expect(syncProjectOriginal).not.toHaveBeenCalled();
   });
 
+  it("a heading of a chapter file does not move the original: only the main file's do", async () => {
+    projects = [{ ...thesis, original_pdf: "disk", disk_original: { tex: "D:\\work\\EN\\main.tex" } }];
+    tree = [{ path: "ch.tex", kind: "file", size: 5 }];
+    vi.mocked(readProjectFile).mockResolvedValue("\\section{Một}");
+    vi.mocked(readOriginalTex).mockReset().mockResolvedValue("\\section{One}");
+    vi.mocked(projectOriginal).mockReset().mockRejectedValue("paper_missing");
+    localStorage.setItem("paperz.pdfView", JSON.stringify({ "luan-van": "original" }));
+    localStorage.setItem("paperz.shell", JSON.stringify({ mode: "write", panel: "files", panelOpen: true }));
+    localStorage.setItem(
+      "paperz.project",
+      JSON.stringify({ projectId: "luan-van", file: "ch.tex", open: [] }),
+    );
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Một" }));
+    expect(await screen.findByText("Không tìm thấy mục này trong bản gốc.")).toBeTruthy();
+    expect(readOriginalTex).not.toHaveBeenCalled();
+  });
+
   it("forgets recent files of a project that is gone", async () => {
     projects = [thesis];
     localStorage.setItem(

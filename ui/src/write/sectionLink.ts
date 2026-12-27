@@ -4,16 +4,42 @@
 import type { OutlineItem } from "./outline";
 import type { PdfOutlineItem } from "./pdfjs";
 
-/** A title as compared: TeX commands and braces removed, whitespace collapsed, lower case. */
+/** A title as compared: TeX commands, braces and math `$` removed (`\texorpdfstring` read
+ *  as its bookmark text), whitespace collapsed, lower case. */
 export function normalTitle(s: string): string {
-  return s
+  return bookmarkText(s)
     .replace(/\\\\|~/g, " ")
+    .replace(/(?<!\\)\$/g, "")
     .replace(/\\[a-zA-Z]+\*?/g, "")
     .replace(/\\(.)/g, "$1")
     .replace(/[{}]/g, "")
     .replace(/\s+/g, " ")
     .trim()
     .toLowerCase();
+}
+
+/** `s` with each `\texorpdfstring{A}{B}` replaced by B, what hyperref puts in the bookmark. */
+function bookmarkText(s: string): string {
+  const command = "\\texorpdfstring";
+  const at = s.indexOf(command);
+  if (at === -1) return s;
+  const first = group(s, at + command.length);
+  const second = first && group(s, first.end);
+  if (!second) return s;
+  return s.slice(0, at) + bookmarkText(second.text) + bookmarkText(s.slice(second.end));
+}
+
+/** The braced group that starts at `from` (after spaces), and where it ends. */
+function group(s: string, from: number): { text: string; end: number } | null {
+  const open = s.length - s.slice(from).trimStart().length;
+  if (s[open] !== "{") return null;
+  let depth = 0;
+  for (let i = open; i < s.length; i++) {
+    if (s[i] === "\\") i++;
+    else if (s[i] === "{") depth++;
+    else if (s[i] === "}" && --depth === 0) return { text: s.slice(open + 1, i), end: i + 1 };
+  }
+  return null;
 }
 
 /** For each heading of the translation, the index of its heading in the original, or `null`.
@@ -32,7 +58,7 @@ export function matchSections(translation: OutlineItem[], original: OutlineItem[
     if (item.label === null) return;
     match(index, original.findIndex((o, i) => !used.has(i) && o.label === item.label));
   });
-  const levels = [...new Set(translation.map((item) => item.level))].sort();
+  const levels = [...new Set(translation.map((item) => item.level))].sort((a, b) => a - b);
   for (const level of levels) {
     translation.forEach((item, index) => {
       if (item.level !== level || matches[index] !== null) return;

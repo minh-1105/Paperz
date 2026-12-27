@@ -1463,11 +1463,19 @@ mod tests {
 
     #[test]
     fn a_project_without_a_disk_original_has_no_original_tex() -> Result<(), ProjectError> {
-        let root = std::env::temp_dir().join(format!("paperz-original-tex-{}", std::process::id()));
-        let projects = Projects::new(&root);
+        /// Removes the folder however the test ends.
+        struct Temp(std::path::PathBuf);
+        impl Drop for Temp {
+            fn drop(&mut self) {
+                // A folder left in the temp directory is not worth failing over.
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let name = format!("paperz-original-tex-{}", std::process::id());
+        let root = Temp(std::env::temp_dir().join(name));
+        let projects = Projects::new(&root.0);
         let made = projects.create("x", Engine::PdfLatex)?;
         let read = projects.read_original_tex(&made.id);
-        std::fs::remove_dir_all(&root)?;
         assert_eq!(read.map_err(project_error), Err("invalid_path".to_owned()));
         Ok(())
     }

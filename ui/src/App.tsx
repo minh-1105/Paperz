@@ -603,6 +603,11 @@ export function App() {
     const seq = ++sectionSeq.current;
     setSyncNote(null);
     setOriginalTarget(null);
+    // Only the original's main file is read, so only the main file's headings have a match.
+    if (project.file !== projectMeta.main_file) {
+      sectionNotFound();
+      return;
+    }
     let originalItems;
     try {
       originalItems = outline(await readOriginalTex(id));
@@ -631,6 +636,7 @@ export function App() {
       },
       (e: unknown) => {
         if (at.seq !== sectionSeq.current) return;
+        // On purpose: a TeX without synctex says so, rather than "not found".
         if (String(e) === "no_synctex") syncFailed(e);
         else sectionNotFound();
       },

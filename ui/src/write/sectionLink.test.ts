@@ -22,6 +22,13 @@ describe("normalTitle", () => {
     expect(normalTitle("R\\&D  in {TeX}")).toBe("r&d in tex");
     expect(normalTitle("Giới thiệu")).toBe("giới thiệu");
   });
+
+  it("drops math delimiters and takes the bookmark text of \\texorpdfstring", () => {
+    expect(normalTitle("$O(n)$ time")).toBe("o(n) time");
+    expect(normalTitle("\\texorpdfstring{$\\alpha$}{alpha} decay")).toBe("alpha decay");
+    expect(normalTitle("\\texorpdfstring {$x_{i}$} {\\emph{x} i}")).toBe("x i");
+    expect(normalTitle("Costs in \\$")).toBe("costs in $");
+  });
 });
 
 describe("matchSections", () => {
@@ -31,7 +38,9 @@ describe("matchSections", () => {
     expect(matchSections(vi, en)).toEqual([1, 0]);
   });
 
-  it("leaves an extra section unmatched and the next ones matched by order", () => {
+  // Only because its neighbours are labelled: by order alone, an extra section cannot be told
+  // from the next one at its level.
+  it("leaves an extra section between labelled ones unmatched, the next ones matched", () => {
     const vi = [h(2, "A", "a"), h(2, "Thêm"), h(2, "B", "b"), h(2, "C"), h(2, "D")];
     const en = [h(2, "A", "a"), h(2, "B", "b"), h(2, "C"), h(2, "D")];
     expect(matchSections(vi, en)).toEqual([0, null, 1, 2, 3]);
