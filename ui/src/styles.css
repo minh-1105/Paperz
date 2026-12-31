@@ -40,7 +40,15 @@
   --editor-line: #f6f6f6;
   --editor-selection: #d9d9d9;
   --editor-math: #ededed;
-  --editor-comment: #666;
+  --editor-comment: #2a6f2e;
+  --code-command: #1a4fa0;
+  --code-argument: #a31515;
+  --code-math-delim: #8b1fa9;
+  --code-math: #0d6660;
+  --code-number: #8a5300;
+  --code-bracket: #6e5b00;
+  --code-error: #b3261e;
+  --code-text: #1a4f72;
   --radius: 6px;
   --radius-lg: 10px;
   --sans: "Be Vietnam Pro", system-ui, sans-serif;
@@ -99,6 +107,14 @@
   --editor-selection: #dccdb0;
   --editor-math: #e8ddc7;
   --editor-comment: #6b5c48;
+  --code-command: #2b5d8a;
+  --code-argument: #8a3b12;
+  --code-math-delim: #7a3e8a;
+  --code-math: #1f6a64;
+  --code-number: #6a6300;
+  --code-bracket: #7a5a00;
+  --code-error: #a52a1a;
+  --code-text: #2f5560;
 }
 
 /* Night, after the Nord palette (MIT, Arctic Ice Studio): for working in the evening. */
@@ -129,7 +145,15 @@
   --editor-line: #353c4a;
   --editor-selection: #434c5e;
   --editor-math: #3b4252;
-  --editor-comment: #a3acbb;
+  --editor-comment: #a6afbd;
+  --code-command: #88c0d0;
+  --code-argument: #a3be8c;
+  --code-math-delim: #c9a3c6;
+  --code-math: #8fbcbb;
+  --code-number: #e0a084;
+  --code-bracket: #ebcb8b;
+  --code-error: #e59aa2;
+  --code-text: #d8dee9;
 }
 
 @media (prefers-contrast: more) {

@@ -1,5 +1,6 @@
-/** LaTeX in CodeMirror, in the theme's ink (spec §5.4): commands bold, environment names
- *  underlined, comments grey italic, math on a light grey ground; `\begin…\end` folds. */
+/** LaTeX in CodeMirror: a colour per kind of token, from the theme's `--code-*` tokens
+ *  (commands, arguments, math delimiters and letters, numbers, brackets), comments italic,
+ *  errors with a wavy underline, math on its own ground; `\begin…\end` folds. */
 import { RangeSetBuilder, type EditorState, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { HighlightStyle, StreamLanguage, foldService, syntaxHighlighting } from "@codemirror/language";
@@ -8,12 +9,16 @@ import { tags } from "@lezer/highlight";
 
 const latex = StreamLanguage.define(stex);
 
-const style = HighlightStyle.define([
-  { tag: tags.tagName, fontWeight: "700" },
-  { tag: tags.keyword, fontWeight: "700" },
-  { tag: tags.atom, textDecoration: "underline" },
+/** The highlight style; every colour is a token of `styles.css`, set per theme. */
+export const latexHighlight = HighlightStyle.define([
+  { tag: tags.tagName, color: "var(--code-command)" },
+  { tag: tags.atom, color: "var(--code-argument)" },
+  { tag: tags.keyword, color: "var(--code-math-delim)" },
+  { tag: tags.special(tags.variableName), color: "var(--code-math)" },
+  { tag: tags.number, color: "var(--code-number)" },
+  { tag: tags.bracket, color: "var(--code-bracket)" },
   { tag: tags.comment, color: "var(--editor-comment)", fontStyle: "italic" },
-  { tag: tags.invalid, textDecoration: "underline wavy" },
+  { tag: tags.invalid, color: "var(--code-error)", textDecoration: "underline wavy" },
 ]);
 
 const MATH_ENVS = "equation|align|gather|multline|flalign|alignat|eqnarray|displaymath|math";
@@ -96,5 +101,5 @@ export const environmentFolding = foldService.of((state, lineStart, lineEnd) => 
 
 /** Everything LaTeX-specific the editor needs. */
 export function latexSupport(): Extension {
-  return [latex, syntaxHighlighting(style), mathGround, environmentFolding];
+  return [latex, syntaxHighlighting(latexHighlight), mathGround, environmentFolding];
 }

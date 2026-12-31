@@ -44,6 +44,32 @@ function contrast(theme: Record<string, string>, a: string, b: string): number {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
+/** The colours of LaTeX code in the editor (and of paper code blocks). */
+const CODE = [
+  "code-command",
+  "code-argument",
+  "code-math-delim",
+  "code-math",
+  "code-number",
+  "code-bracket",
+  "code-error",
+  "code-text",
+  "editor-comment",
+];
+
+describe.each(Object.entries(themes))("code colours in theme %s", (_, theme) => {
+  it.each(CODE.flatMap((fg) => ["paper", "editor-line", "editor-math"].map((bg) => [fg, bg])))(
+    "%s on %s reads at 4.5:1 or more",
+    (fg, bg) => {
+      expect(contrast(theme, fg, bg)).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+
+  it.each(CODE.map((fg) => [fg]))("%s stays legible when selected (3:1 on editor-selection)", (fg) => {
+    expect(contrast(theme, fg, "editor-selection")).toBeGreaterThanOrEqual(3);
+  });
+});
+
 describe.each(Object.entries(themes))("theme %s", (_, theme) => {
   it.each([
     ["ink", "paper"],

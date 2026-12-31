@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { EditorState } from "@codemirror/state";
-import { foldable } from "@codemirror/language";
-import { latexSupport, mathRanges } from "./latexLanguage";
+import { ensureSyntaxTree, foldable } from "@codemirror/language";
+import { highlightTree } from "@lezer/highlight";
+import { latexHighlight, latexSupport, mathRanges } from "./latexLanguage";
 
 const spans = (text: string) => mathRanges(text).map(([a, b]) => text.slice(a, b));
 
@@ -32,5 +33,36 @@ describe("environment folding", () => {
     expect(foldable(one, 0, one.doc.line(1).to)).toBeNull();
     const two = state("\\begin{x}\n\\end{x}");
     expect(foldable(two, 0, two.doc.line(1).to)).toBeNull();
+  });
+});
+
+describe("latexHighlight", () => {
+  /** The highlight class of each token of `doc`, by its text. */
+  function classes(doc: string): Map<string, string> {
+    const state = EditorState.create({ doc, extensions: latexSupport() });
+    const tree = ensureSyntaxTree(state, doc.length, 5000);
+    if (!tree) throw new Error("no tree");
+    const out = new Map<string, string>();
+    highlightTree(tree, latexHighlight, (from, to, cls) => out.set(doc.slice(from, to), cls));
+    return out;
+  }
+
+  it("colours each kind of token by its own class", () => {
+    const c = classes("\\begin{itemize} $\\frac{x}{2}$ % c");
+    expect(c.get("\\begin")).toBeDefined();
+    expect(c.get("\\frac")).toBe(c.get("\\begin"));
+    const kinds = [c.get("\\begin"), c.get("itemize"), c.get("$"), c.get("x"), c.get("2"), c.get("{"), c.get("% c")];
+    for (const kind of kinds) expect(kind).toBeDefined();
+    expect(new Set(kinds).size).toBe(kinds.length);
+  });
+
+  it("reads every colour from a token", () => {
+    const rules = latexHighlight.module?.getRules() ?? "";
+    for (const token of ["command", "argument", "math-delim", "math", "number", "bracket", "error"]) {
+      expect(rules).toContain(`var(--code-${token})`);
+    }
+    expect(rules).toContain("var(--editor-comment)");
+    expect(rules).not.toMatch(/#[0-9a-f]{3,6}\b/i);
+    expect(rules).not.toContain("font-weight");
   });
 });
