@@ -186,6 +186,10 @@
     "noProjectHint": "Tạo dự án trống, hoặc bắt đầu từ một paper đã dịch.",
     "firstProject": "Tạo dự án",
     "openTex": "Mở file .tex…",
+    "preview": {
+      "off": "Tắt xem trước",
+      "label": "Xem trước công thức"
+    },
     "complete": {
       "command": "lệnh",
       "environment": "khối",
@@ -531,6 +535,9 @@
     "model": "Model",
     "language": "Ngôn ngữ",
     "languageHint": "Ngôn ngữ của ứng dụng. Bài báo vẫn được dịch sang tiếng Việt.",
+    "editor": "Trình soạn thảo",
+    "mathPreview": "Xem trước công thức khi con trỏ ở trong",
+    "mathPreviewHint": "Khi con trỏ nằm trong một công thức ($…$, \\[…\\], equation…), một khung nhỏ phía trên dòng vẽ công thức đó. Esc ẩn khung cho đến khi con trỏ ra khỏi công thức.",
     "zoom": "Cỡ giao diện",
     "zoomHint": "Phóng to hoặc thu nhỏ cả ứng dụng, hữu ích trên laptop. Phím tắt: Ctrl + = , Ctrl + − , Ctrl + 0. Trang PDF vẫn có mức phóng riêng.",
     "theme": "Màu giao diện",

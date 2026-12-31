@@ -2275,6 +2275,53 @@ select.input {
   font-style: normal;
 }
 
+/* The math preview above the cursor's line: the formula in ink, KaTeX's message muted. */
+.latex-editor .cm-tooltip:has(> .cm-math-preview) {
+  background: var(--paper);
+  color: var(--ink);
+  border: var(--edge);
+}
+
+.latex-editor .cm-math-preview {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  max-width: 40em;
+  padding: 6px 10px;
+}
+
+.latex-editor .cm-math-preview-body {
+  overflow-x: auto;
+  min-width: 0;
+}
+
+.latex-editor .cm-math-preview-body .katex-display {
+  margin: 0;
+}
+
+.latex-editor .cm-math-preview-error {
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 12px;
+}
+
+.latex-editor .cm-math-preview-off {
+  flex: none;
+  margin-left: auto;
+  padding: 0 4px;
+  border: var(--hair);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-family: var(--sans);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.latex-editor .cm-math-preview-off:hover {
+  color: var(--ink);
+}
+
 .latex-editor .cm-matchingBracket {
   outline: 1px solid var(--ink);
   background: none;

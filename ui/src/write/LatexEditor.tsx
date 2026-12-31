@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { EditorState, RangeSet, StateEffect, StateField, type Text } from "@codemirror/state";
+import { Compartment, EditorState, RangeSet, StateEffect, StateField, type Text } from "@codemirror/state";
 import {
   EditorView,
   GutterMarker,
@@ -17,6 +17,8 @@ import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/sea
 import { latexSupport } from "./latexLanguage";
 import { latexAutocomplete } from "./latexCompletion";
 import { NO_SOURCES, type ProjectSources } from "./projectSources";
+import { mathPreview } from "./mathPreview";
+import { setMathPreview, useMathPreview } from "./mathPreviewSetting";
 
 /** Marks the lines the last compile reported errors on, in a gutter of their own. */
 const setMarks = StateEffect.define<number[]>();
@@ -91,7 +93,8 @@ interface Props {
 
 /** The LaTeX source editor (CodeMirror 6): line numbers that follow wrapped lines, undo,
  *  search and replace (Ctrl+F), bracket matching, folding of environments, suggestions of
- *  commands (after `\`, or Ctrl+Space); Ctrl+S saves, Ctrl+Enter compiles. */
+ *  commands (after `\`, or Ctrl+Space) and of labels, keys and paths inside braces, a preview
+ *  of the math at the cursor; Ctrl+S saves, Ctrl+Enter compiles. */
 export function LatexEditor({
   value,
   onChange,
@@ -107,6 +110,17 @@ export function LatexEditor({
   const { t } = useTranslation();
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
+  const preview = useMathPreview();
+  // One per editor: holds the math preview, or nothing when it is turned off.
+  const previewSlot = useRef(new Compartment());
+  const previewExtension = (on: boolean) =>
+    on
+      ? mathPreview({
+          off: t("write.preview.off"),
+          label: t("write.preview.label"),
+          onOff: () => setMathPreview(false),
+        })
+      : [];
   // The latest callbacks, read by the editor's listeners.
   const handlers = useRef({ onChange, onSave, onCompile, onCursor, project });
   useEffect(() => {
@@ -133,6 +147,7 @@ export function LatexEditor({
           search({ top: true }),
           EditorView.lineWrapping,
           latexSupport(),
+          previewSlot.current.of(previewExtension(preview.on)),
           readOnly
             ? []
             : latexAutocomplete({
@@ -187,6 +202,12 @@ export function LatexEditor({
     // One editor per file: the parent remounts this component to open another one.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    view.current?.dispatch({ effects: previewSlot.current.reconfigure(previewExtension(preview.on)) });
+    // Only a change of the setting reconfigures; the labels are read then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preview.on]);
 
   const marksKey = marks.join(",");
   useEffect(() => {

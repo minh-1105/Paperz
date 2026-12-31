@@ -119,6 +119,7 @@ import { ProjectFiles } from "./write/ProjectFiles";
 import { LanguageSection } from "./settings/LanguageSection";
 import { ThemeSection } from "./settings/ThemeSection";
 import { ZoomSection } from "./settings/ZoomSection";
+import { EditorSection } from "./settings/EditorSection";
 import { usePageZoomGuard, useZoomKeys } from "./shell/uiZoom";
 import { useAppWidth } from "./shell/useAppWidth";
 import { UpdateNotice } from "./update/UpdateNotice";
@@ -1464,6 +1465,7 @@ export function App() {
               <LanguageSection />
               <ThemeSection />
               <ZoomSection />
+              <EditorSection />
               <UpdateSection updates={updates} api={UPDATE_API} />
             </Settings>
           )}

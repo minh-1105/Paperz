@@ -186,6 +186,10 @@
     "noProjectHint": "Create an empty project, or start from a translated paper.",
     "firstProject": "Create project",
     "openTex": "Open a .tex file…",
+    "preview": {
+      "off": "Turn preview off",
+      "label": "Math preview"
+    },
     "complete": {
       "command": "cmd",
       "environment": "env",
@@ -532,6 +536,9 @@
     "model": "Model",
     "language": "Language",
     "languageHint": "The language of the app. Papers are still translated into Vietnamese.",
+    "editor": "Editor",
+    "mathPreview": "Preview math at the cursor",
+    "mathPreviewHint": "While the cursor is in a formula ($…$, \\[…\\], equation…), a small box above the line draws it. Esc hides the box until the cursor leaves the formula.",
     "zoom": "Interface size",
     "zoomHint": "Makes the whole app larger or smaller, useful on a laptop. Shortcuts: Ctrl + = , Ctrl + − , Ctrl + 0. PDF pages keep their own zoom.",
     "theme": "Theme",

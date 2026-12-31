@@ -178,7 +178,7 @@ function entryOption(entry: LatexEntry, options: LatexCompletionOptions, inMath:
 const PARAGRAPH_LINES = 300;
 
 /** The paragraph around `pos` (up to the blank lines before and after it), as `[from, to)`. */
-function paragraphAround(state: EditorState, pos: number): [number, number] {
+export function paragraphAround(state: EditorState, pos: number): [number, number] {
   const { doc } = state;
   const here = doc.lineAt(pos).number;
   let first = here;

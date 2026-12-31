@@ -9,7 +9,9 @@ import {
   startCompletion,
 } from "@codemirror/autocomplete";
 import "../i18n";
+import { act } from "react";
 import { LatexEditor, markedLines } from "./LatexEditor";
+import { setMathPreview } from "./mathPreviewSetting";
 
 function mount(value = "\\section{A}\ntext", marks?: number[], otherText?: string) {
   const onChange = vi.fn();
@@ -192,5 +194,18 @@ describe("LatexEditor", () => {
     const view = views[views.length - 1];
     view?.dispatch({ selection: { anchor: 4 } });
     expect(onCursor).toHaveBeenLastCalledWith(3);
+  });
+});
+
+describe("LatexEditor math preview", () => {
+  it("previews math at the cursor, and goes when turned off in an open editor", () => {
+    const { view } = mount("a $x^2$");
+    view.dispatch({ selection: { anchor: 4 } });
+    expect(document.querySelector(".cm-math-preview")).not.toBeNull();
+    act(() => setMathPreview(false));
+    expect(document.querySelector(".cm-math-preview")).toBeNull();
+    act(() => setMathPreview(true));
+    view.dispatch({ selection: { anchor: 5 } });
+    expect(document.querySelector(".cm-math-preview")).not.toBeNull();
   });
 });
