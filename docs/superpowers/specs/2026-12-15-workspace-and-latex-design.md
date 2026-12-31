@@ -169,7 +169,8 @@ hidden.
 ### 5.4 Write LaTeX: editor
 
 CodeMirror 6 (pending approval): LaTeX highlighting in black and white (commands bold,
-environments underlined, comments grey italic, math on a light grey ground), line numbers that
+environments underlined, comments grey italic, math on a light grey ground; since 2026-12-31 a
+colour per kind of token in every theme instead, see `2026-12-31-code-colours-design.md`), line numbers that
 follow wrapped lines, search/replace, undo, bracket matching, folding of environments, error lines
 marked with a hatched gutter. Outline of the open file (`\section`, `\subsection`) in the Files
 panel. Save on Ctrl+S and when switching files; unsaved files are marked with a dot in the tree.

@@ -66,6 +66,11 @@ Anti-goals
   | error | red `#b3261e`, wavy underline | `#a52a1a`, wavy underline | `#e0868e`, wavy underline |
   | code text | `#1a4f72` | `#2f5560` | `#d8dee9` |
 
+- **Tuned values** (2026-12-31, user asked): the table's starting values left some pairs hard to
+  tell apart (Black and white argument and error at CIEDE2000 4.2, Night command and math 6.9).
+  The values in `styles.css` keep each hue family (Night's frost commands, Ivory's muted
+  comment) and put every two code colours, and each against the ink, at CIEDE2000 15 or more;
+  `themes.test.ts` checks it, and code text on the reader's hovered row at 4.5:1.
 - **Shapes:** commands no longer bold and environment names no longer underlined, since colour
   now tells them apart (my call: bold plus colour everywhere reads heavy). Comments stay italic;
   errors keep the wavy underline.
