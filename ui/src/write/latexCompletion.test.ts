@@ -205,6 +205,15 @@ describe("latexCompletionSource inside braces", () => {
     expect(labels("\\\\ref{|", false, project)).toBeNull();
   });
 
+  it("replaces the whole key the cursor is in", () => {
+    expect(applied("\\cite{a,k|ey,b}", "k2", project)).toBe("\\cite{a,k2,b}");
+    expect(applied("\\ref{fi|g:old}", "fig:a", project)).toBe("\\ref{fig:a}");
+  });
+
+  it("offers commands, not keys, after a backslash in braces", () => {
+    expect(labels("\\cite{\\te|", false, project)).toContain("\\textbf");
+  });
+
   it("offers images and .tex paths", () => {
     expect(labels("\\includegraphics[width=3cm]{|", false, project)).toEqual(["img/a.png"]);
     expect(labels("\\input{|", false, project)).toEqual(["main.tex", "ch/one.tex"]);

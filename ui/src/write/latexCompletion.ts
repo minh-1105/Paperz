@@ -112,6 +112,19 @@ function lazySnippet(template: string): Completion["apply"] {
   return (view, completion, from, to) => snippet(template)(view, completion, from, to);
 }
 
+/** Commands whose braces take a label, a key or a path: choosing one lists those next. */
+const LISTS_INSIDE = new Set(["ref", "eqref", "autoref", "cref", "Cref", "pageref", "nameref", "vref",
+  "cite", "citep", "citet", "citealp", "citeauthor", "citeyear", "nocite", "parencite", "textcite",
+  "autocite", "footcite", "includegraphics", "input", "include", "subfile"]);
+
+/** The snippet, then the list of what goes in its braces. */
+function listingSnippet(template: string): Completion["apply"] {
+  return (view, completion, from, to) => {
+    snippet(template)(view, completion, from, to);
+    startCompletion(view);
+  };
+}
+
 /** `\begin` inserts `\begin{}` and lists the environments to fill it with. */
 function beginApply(template: string): Completion["apply"] {
   return (view, completion, from, to) => {
@@ -167,7 +180,9 @@ function entryOption(entry: LatexEntry, options: LatexCompletionOptions, inMath:
     apply:
       entry.kind === "command" && entry.name === "begin"
         ? beginApply(entry.snippet)
-        : lazySnippet(withExit(entry.snippet)),
+        : entry.kind === "command" && LISTS_INSIDE.has(entry.name)
+          ? listingSnippet(withExit(entry.snippet))
+          : lazySnippet(withExit(entry.snippet)),
     ...(inMath && entry.math ? { boost: 1 } : {}),
   };
   if (entry.snippet === label) PLAIN.add(option);
@@ -300,10 +315,13 @@ export function latexCompletionSource(options: LatexCompletionOptions): Completi
     const argument = ARGUMENT.exec(before);
     if (argument && !escaped(before, argument.index)) {
       const inside = argument[2] ?? "";
-      const part = inside.slice(inside.lastIndexOf(",") + 1);
-      const from = pos - part.trimStart().length;
-      const found = argumentOptions(argument[1] ?? "", state, from, pos, options);
-      if (found) return { from, validFor: /^[^,{}\s]*$/, options: found };
+      const part = inside.slice(inside.lastIndexOf(",") + 1).trimStart();
+      const found = part.includes("\\") ? null : argumentOptions(argument[1] ?? "", state, pos - part.length, pos, options);
+      if (found) {
+        // A choice replaces the whole key or label the cursor is in, not only its start.
+        const rest = /^[^,{}\s\\]*/.exec(line.text.slice(pos - line.from))?.[0] ?? "";
+        return { from: pos - part.length, to: pos + rest.length, validFor: /^[^,{}\s\\]*$/, options: found };
+      }
     }
 
     const begin = BEGIN_WORD.exec(before);

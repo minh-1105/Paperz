@@ -55,6 +55,8 @@ describe("EditorPane suggestions", () => {
     { path: "x_en.tex", kind: "file", size: 10, read_only: true },
     { path: "img", kind: "dir", size: 0 },
     { path: "img/a.PNG", kind: "file", size: 10 },
+    { path: "img/x_en.png", kind: "file", size: 10, read_only: true },
+    { path: "main.pdf", kind: "file", size: 10 },
   ];
 
   const pane = (path: string, value = "\\") => (
@@ -82,6 +84,33 @@ describe("EditorPane suggestions", () => {
     view.dispatch({ selection: { anchor: view.state.doc.length } });
     startCompletion(view);
     await waitFor(() => expect(currentCompletions(view.state).map((c) => c.label)).toEqual(["img/a.PNG"]));
+  });
+
+  it("offers the other .tex files, not the open one or the original's", async () => {
+    read.mockResolvedValue("");
+    render(pane("main.tex", "\\input{"));
+    const view = editor();
+    view.dispatch({ selection: { anchor: view.state.doc.length } });
+    startCompletion(view);
+    await waitFor(() =>
+      expect(currentCompletions(view.state).map((c) => c.label)).toEqual(["big.tex", "sec/intro.tex"]),
+    );
+  });
+
+  it("keeps the other files' labels while they are read again", async () => {
+    let finish: (text: string) => void = () => {};
+    read.mockImplementation((_, file) =>
+      file === "sec/intro.tex" ? new Promise((resolve) => (finish = resolve)) : Promise.resolve("\\label{in:main}"),
+    );
+    const { rerender } = render(pane("sec/intro.tex", "\\ref{"));
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    await Promise.resolve();
+    rerender(<EditorPane projectId="p" path="refs.bib" tree={tree} file={openFile(null, "\\ref{")} />);
+    const view = editor();
+    view.dispatch({ selection: { anchor: view.state.doc.length } });
+    startCompletion(view);
+    await waitFor(() => expect(currentCompletions(view.state).map((c) => c.label)).toContain("in:main"));
+    finish("");
   });
 
   it("still opens when a file cannot be read", async () => {

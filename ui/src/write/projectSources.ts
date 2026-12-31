@@ -11,7 +11,7 @@ export interface ProjectSources {
   texts: { path: string; text: string }[];
   /** Paths of the project's images, from the project folder. */
   images: string[];
-  /** Paths of every project `.tex` file, the open one included. */
+  /** Paths of the project's other `.tex` files. */
   texFiles: string[];
 }
 
@@ -115,16 +115,25 @@ export function useProjectSources(projectId: string, tree: FileEntry[], path: st
     // `key` stands for the project, the open file and the files' paths and sizes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
-  const ready = read.key === key;
+  // While another read runs, the last one of this project stays (the file just opened is
+  // taken out of it, the file just left is missing until the read lands).
+  const sameProject = read.key.split("\n", 1)[0] === projectId;
+  const texts = read.key === key || sameProject ? read.texts.filter((t) => t.path !== path) : [];
   // One object while nothing changes, so the editor sees the same sources.
   return useMemo(() => {
-    const entries = tree.filter((e) => e.kind === "file");
+    const entries = tree.filter((e) => e.kind === "file" && !e.read_only);
+    // A PDF beside a .tex of the same name is what compiling it gave, not a picture.
+    const compiled = new Set(
+      entries.filter((e) => extension(e.path) === ".tex").map((e) => `${e.path.slice(0, -".tex".length)}.pdf`),
+    );
     return {
-      texts: ready ? read.texts : [],
-      images: entries.filter((e) => IMAGE_EXTENSIONS.includes(extension(e.path))).map((e) => e.path),
-      texFiles: entries.filter((e) => extension(e.path) === ".tex").map((e) => e.path),
+      texts,
+      images: entries
+        .filter((e) => IMAGE_EXTENSIONS.includes(extension(e.path)) && !compiled.has(e.path))
+        .map((e) => e.path),
+      texFiles: entries.filter((e) => extension(e.path) === ".tex" && e.path !== path).map((e) => e.path),
     };
-    // `sizes` stands for the tree.
+    // `sizes` and `path` stand for the tree and the open file; `read` for the texts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, read, sizes]);
+  }, [read, sizes, path, sameProject]);
 }

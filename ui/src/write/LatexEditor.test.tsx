@@ -132,6 +132,14 @@ describe("LatexEditor suggestions", () => {
     expect(view.state.selection.main.head).toBe(11);
   });
 
+  it("lists labels inside the braces once \\ref is chosen", async () => {
+    const { view } = mount("", undefined, "\\label{fig:one}");
+    view.dispatch({ changes: { from: 0, insert: "\\ref" }, selection: { anchor: 4 }, userEvent: "input.type" });
+    await choose(view, "\\ref");
+    expect(view.state.doc.toString()).toBe("\\ref{}");
+    await waitFor(() => expect(labels(view)).toEqual(["fig:one"]));
+  });
+
   it("offers commands from other project files", async () => {
     const { view } = mount("\\", undefined, "\\newcommand{\\R}{x}");
     view.dispatch({ selection: { anchor: 1 } });
@@ -201,7 +209,8 @@ describe("LatexEditor math preview", () => {
   it("previews math at the cursor, and goes when turned off in an open editor", () => {
     const { view } = mount("a $x^2$");
     view.dispatch({ selection: { anchor: 4 } });
-    expect(document.querySelector(".cm-math-preview")).not.toBeNull();
+    // The box itself is the tooltip, so the theme's rules on `.cm-tooltip.cm-math-preview` apply.
+    expect(document.querySelector(".cm-tooltip.cm-math-preview")).not.toBeNull();
     act(() => setMathPreview(false));
     expect(document.querySelector(".cm-math-preview")).toBeNull();
     act(() => setMathPreview(true));

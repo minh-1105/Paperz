@@ -108,7 +108,7 @@ function render(math: MathAtCursor, options: MathPreviewOptions): HTMLElement {
 function previewField(options: MathPreviewOptions) {
   const tooltipOf = (math: MathAtCursor | null, hidden: number | null, old: Preview | null): Tooltip | null => {
     if (!math || hidden === math.from) return null;
-    const same = old?.math && old.tooltip && old.math.from === math.from && old.math.latex === math.latex;
+    const same = old?.math && old.tooltip && old.math.from === math.from && old.math.latex === math.latex && old.math.display === math.display;
     if (same) return old.tooltip;
     return { pos: math.from, above: true, create: () => ({ dom: render(math, options) }) };
   };

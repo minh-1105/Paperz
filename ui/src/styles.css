@@ -2276,7 +2276,7 @@ select.input {
 }
 
 /* The math preview above the cursor's line: the formula in ink, KaTeX's message muted. */
-.latex-editor .cm-tooltip:has(> .cm-math-preview) {
+.latex-editor .cm-tooltip.cm-math-preview {
   background: var(--paper);
   color: var(--ink);
   border: var(--edge);
