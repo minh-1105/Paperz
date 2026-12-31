@@ -100,6 +100,8 @@ As in the prototype:
   pending terms), Set aside (read; badge = count), Settings at the bottom. Clicking the active
   icon closes the panel.
 - **Side panel**: resizable 180–420 px by dragging its edge; width remembered.
+- *Changed 2026-12-31* (`2026-12-31-topbar-panels-design.md`): the rail is gone; its buttons and
+  Settings are in the top bar, and the side panel always lies over the panes.
 - **Two panes and a divider** (28 px): drag the divider to change the split (20–80 %, remembered
   per mode). Read: ⇄ on the divider swaps original/translation (still remembered). Write: two
   arrows on the divider, source → PDF and PDF → source.

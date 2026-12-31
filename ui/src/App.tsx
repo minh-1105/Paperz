@@ -348,16 +348,17 @@ export function App() {
   const setMode = (mode: Mode) => update({ mode, panel: panelForMode(shell.panel, mode) });
   const togglePanel = useCallback(() => setShell((s) => ({ ...s, panelOpen: !s.panelOpen })), []);
   const closePanel = useCallback(() => update({ panelOpen: false }), [update]);
-  /** The panel lying over the panes closes once something in it was picked: after the
-   * double-click interval, and not when that second click opened a field in it (a rename). */
+  /** The panel lies over the panes, so it closes once something in it was picked: after the
+   * double-click interval, and not when that second click opened a field in it (a rename;
+   * Search's own box, focused when it opens, is no such field). */
   const pickTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(pickTimer.current), []);
   const picked = () => {
-    if (fit === "wide") return;
     window.clearTimeout(pickTimer.current);
     pickTimer.current = window.setTimeout(() => {
       const field = document.activeElement;
-      if (field instanceof HTMLInputElement && field.closest(".side.overlay")) return;
+      if (field instanceof HTMLInputElement && field.type !== "search" && field.closest(".side.overlay"))
+        return;
       closePanel();
     }, PICK_CLOSE_MS);
   };
@@ -1298,6 +1299,8 @@ export function App() {
               picked();
             }}
             onAdd={() => {
+              // A screen in the main area: the panel would cover its form.
+              closePanel();
               if (shell.mode !== "read") setMode("read");
               setAdding(true);
             }}
@@ -1308,9 +1311,18 @@ export function App() {
               openProject(id);
               picked();
             }}
-            onNewProject={startProject}
-            onOpenTex={openTex}
-            onOpenFolder={openFolder}
+            onNewProject={() => {
+              closePanel();
+              startProject();
+            }}
+            onOpenTex={() => {
+              closePanel();
+              return openTex();
+            }}
+            onOpenFolder={() => {
+              closePanel();
+              return openFolder();
+            }}
             onRenamePaper={(id, title) =>
               renamePaper(id, title).then(() => {
                 reloadPapers();
@@ -1362,6 +1374,7 @@ export function App() {
               if (!project.file) return;
               goto(project.file, line);
               void showSection(index);
+              picked();
             }}
             {...fileActions(projectId)}
             onOpen={(path) => {
@@ -1387,7 +1400,10 @@ export function App() {
           <GlossaryPanel
             glossary={glossary}
             at={reading && docId && sectionId && !screen ? { docId, sectionId } : null}
-            onOpenSettings={() => setScreen("settings")}
+            onOpenSettings={() => {
+              closePanel();
+              setScreen("settings");
+            }}
           />
         );
       case "setAside":
@@ -1434,7 +1450,6 @@ export function App() {
             }
             width={shell.panelWidth}
             onWidth={(px) => update({ panelWidth: clampPanelWidth(px) })}
-            overlay={fit !== "wide"}
             onClose={closePanel}
           >
             {panelBody()}

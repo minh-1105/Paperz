@@ -245,6 +245,22 @@ async function openPaper() {
   await screen.findByText("Recurrent models.");
 }
 
+/** A window wide enough for both panes and the panel beside them, before this change. */
+function wide() {
+  Object.defineProperty(window, "innerWidth", { value: 1300, configurable: true, writable: true });
+}
+
+/** The panel starts closed: opens the one with this name from the top bar, unless it is open. */
+function openPanel(name: string) {
+  if (!screen.queryByRole("complementary", { name })) fireEvent.click(screen.getByRole("button", { name }));
+}
+
+/** Write mode on project luan-van with `file` open. */
+function writeProject(file: string) {
+  localStorage.setItem("paperz.shell", JSON.stringify({ mode: "write", panel: "files" }));
+  localStorage.setItem("paperz.project", JSON.stringify({ projectId: "luan-van", file, open: [] }));
+}
+
 describe("App", () => {
   it("the Contents panel lists the open paper's sections", async () => {
     render(<App />);
@@ -297,19 +313,20 @@ describe("App", () => {
     expect(document.querySelector(".rail")).toBeNull();
   });
 
-  it("Ctrl+B hides and shows the side panel", async () => {
+  it("Ctrl+B shows and hides the side panel, which starts closed", async () => {
     render(<App />);
-    expect(screen.getByRole("complementary", { name: "Mục lục" })).toBeTruthy();
-    fireEvent.keyDown(window, { key: "b", ctrlKey: true });
     expect(screen.queryByRole("complementary")).toBeNull();
-    expect(savedShell().panelOpen).toBe(false);
     fireEvent.keyDown(window, { key: "b", ctrlKey: true });
     expect(screen.getByRole("complementary", { name: "Mục lục" })).toBeTruthy();
     expect(savedShell().panelOpen).toBe(true);
+    fireEvent.keyDown(window, { key: "b", ctrlKey: true });
+    expect(screen.queryByRole("complementary")).toBeNull();
+    expect(savedShell().panelOpen).toBe(false);
   });
 
   it("switching to Viết LaTeX shows Project files and the empty state; back shows Contents", () => {
     render(<App />);
+    openPanel("Mục lục");
     fireEvent.click(screen.getByRole("radio", { name: "Viết LaTeX" }));
     expect(screen.getByRole("complementary", { name: "Tệp của dự án" })).toBeTruthy();
     expect(screen.getAllByText("Chưa có dự án LaTeX nào.").length).toBe(2);
@@ -346,8 +363,8 @@ describe("App", () => {
     expect(savedShell()?.layout ?? "both").toBe("both");
   });
 
-  it("lays the side panel over the panes in a medium window, closing it after a pick", async () => {
-    Object.defineProperty(window, "innerWidth", { value: 1000, configurable: true, writable: true });
+  it("lays the panel over the panes in a wide window, closing it after a pick", async () => {
+    wide();
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Thư viện" }));
     const panel = screen.getByRole("complementary", { name: "Thư viện" });
@@ -357,6 +374,102 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Thư viện" }));
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(screen.queryByRole("complementary")).toBeNull();
+  });
+
+  it("closes the panel after an outline heading is picked", async () => {
+    wide();
+    projects = [thesis];
+    tree = [{ path: "main.tex", kind: "file", size: 5 }];
+    vi.mocked(readProjectFile).mockResolvedValue("x\n\\section{A}\ny");
+    writeProject("main.tex");
+    render(<App />);
+    openPanel("Tệp của dự án");
+    fireEvent.click(await screen.findByRole("button", { name: "A" }));
+    await waitFor(() => expect(screen.queryByRole("complementary")).toBeNull());
+  });
+
+  it("closes the panel when Add paper opens", () => {
+    wide();
+    render(<App />);
+    openPanel("Thư viện");
+    fireEvent.click(screen.getByRole("button", { name: "Thêm paper" }));
+    expect(screen.queryByRole("complementary")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Thêm paper" })).toBeTruthy();
+  });
+
+  it("closes the panel when New project opens", async () => {
+    wide();
+    render(<App />);
+    openPanel("Thư viện");
+    fireEvent.click(await screen.findByRole("button", { name: "Dự án mới" }));
+    expect(screen.queryByRole("complementary")).toBeNull();
+    expect(screen.getByLabelText("Tên dự án")).toBeTruthy();
+  });
+
+  it("Escape closes only the panel, then Settings", () => {
+    wide();
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Cài đặt" }));
+    openPanel("Thư viện");
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(screen.queryByRole("complementary")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Cài đặt" })).toBeTruthy();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(screen.queryByRole("heading", { name: "Cài đặt" })).toBeNull();
+  });
+
+  it("Escape in a field inside the panel does not close it", async () => {
+    wide();
+    render(<App />);
+    openPanel("Thư viện");
+    const row = await screen.findByText("Attention Is All You Need");
+    fireEvent.doubleClick(row);
+    const panel = screen.getByRole("complementary", { name: "Thư viện" });
+    const box = within(panel).getByRole("textbox");
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(screen.getByRole("complementary", { name: "Thư viện" })).toBeTruthy();
+  });
+
+  it("pressing in the top bar keeps the panel open", () => {
+    wide();
+    render(<App />);
+    openPanel("Thư viện");
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Bố cục" }));
+    fireEvent.click(screen.getByRole("button", { name: "Bố cục" }));
+    expect(screen.getByRole("complementary", { name: "Thư viện" })).toBeTruthy();
+    expect(
+      screen.getByRole("menuitemcheckbox", { name: "Bảng bên" }).getAttribute("aria-checked"),
+    ).toBe("true");
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    fireEvent.pointerDown(screen.getByRole("radio", { name: "Viết LaTeX" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Viết LaTeX" }));
+    expect(screen.getByRole("complementary", { name: "Thư viện" })).toBeTruthy();
+  });
+
+  it("the panel can be resized while over the panes", () => {
+    wide();
+    render(<App />);
+    openPanel("Thư viện");
+    const panel = screen.getByRole("complementary", { name: "Thư viện" });
+    const edge = within(panel).getByRole("separator", { name: "Đổi độ rộng bảng bên" });
+    const before = Number(edge.getAttribute("aria-valuenow"));
+    fireEvent.keyDown(edge, { key: "ArrowRight" });
+    expect(Number(edge.getAttribute("aria-valuenow"))).toBe(before + 10);
+    expect(savedShell().panelWidth).toBe(before + 10);
+  });
+
+  it("returns focus to where it was after Escape", () => {
+    wide();
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Cài đặt" }));
+    const field = document.createElement("input");
+    document.body.append(field);
+    field.focus();
+    fireEvent.keyDown(window, { key: "b", ctrlKey: true });
+    expect(document.activeElement).not.toBe(field);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(document.activeElement).toBe(field);
+    field.remove();
   });
 
   it("keeps the medium overlay open when a double-click on a row starts a rename", async () => {
@@ -644,6 +757,7 @@ describe("App", () => {
       JSON.stringify({ projectId: "luan-van", file: "main.tex", open: [] }),
     );
     render(<App />);
+    openPanel("Tệp của dự án");
     await screen.findByRole("button", { name: "main.tex" });
     fireEvent.keyDown(window, { key: "p", ctrlKey: true });
     const box = screen.getByRole("combobox", { name: "Mở nhanh" });
@@ -664,6 +778,7 @@ describe("App", () => {
       JSON.stringify({ projectId: "luan-van", file: "main.tex", open: [] }),
     );
     render(<App />);
+    openPanel("Tệp của dự án");
     const b = await screen.findByRole("button", { name: "B" });
     expect(b.getAttribute("aria-current")).toBeNull();
     await vi.waitFor(() => expect(document.querySelector(".cm-content")).not.toBeNull());
@@ -695,6 +810,7 @@ describe("App", () => {
       JSON.stringify({ projectId: "luan-van", file: "main.tex", open: [] }),
     );
     render(<App />);
+    openPanel("Tệp của dự án");
     fireEvent.click(await screen.findByRole("button", { name: "Hai" }));
     expect(readOriginalTex).not.toHaveBeenCalled();
 
@@ -732,6 +848,7 @@ describe("App", () => {
       JSON.stringify({ projectId: "luan-van", file: "main.tex", open: [] }),
     );
     render(<App />);
+    openPanel("Tệp của dự án");
     await waitFor(() => expect(projectOriginal).toHaveBeenCalled());
     fireEvent.click(await screen.findByRole("button", { name: "Bài tập" }));
     await waitFor(() => expect(syncProjectOriginal).toHaveBeenCalledWith("luan-van", 2));
@@ -752,6 +869,7 @@ describe("App", () => {
       JSON.stringify({ projectId: "luan-van", file: "x_en.tex", open: [] }),
     );
     render(<App />);
+    openPanel("Tệp của dự án");
     await vi.waitFor(() =>
       expect(document.querySelector(".cm-content")?.getAttribute("aria-readonly")).toBe("true"),
     );
@@ -780,6 +898,7 @@ describe("App", () => {
       JSON.stringify({ projectId: "luan-van", file: "x_en.tex", open: [] }),
     );
     render(<App />);
+    openPanel("Tệp của dự án");
     const content = () => document.querySelector(".cm-content");
     await vi.waitFor(() => expect(content()?.getAttribute("aria-readonly")).toBe("true"));
     const editor = content();
@@ -811,6 +930,7 @@ describe("App", () => {
       JSON.stringify({ projectId: "luan-van", file: "ch.tex", open: [] }),
     );
     render(<App />);
+    openPanel("Tệp của dự án");
     await waitFor(() => expect(projectOriginal).toHaveBeenCalled()); // the original is on screen
     fireEvent.click(await screen.findByRole("button", { name: "Một" }));
     expect(await screen.findByText("Không tìm thấy mục này trong bản gốc.")).toBeTruthy();
@@ -883,6 +1003,7 @@ describe("App", () => {
       JSON.stringify({ projectId: "luan-van", file: "main.tex", open: [] }),
     );
     render(<App />);
+    openPanel("Tệp của dự án");
     const content = await vi.waitFor(() => {
       const el = document.querySelector(".cm-content");
       if (!el) throw new Error("no editor");
@@ -1612,6 +1733,7 @@ describe("App", () => {
         JSON.stringify({ projectId: "luan-van", file: null, open: [] }),
       );
       render(<App />);
+      openPanel("Tệp của dự án");
       fireEvent.click(await screen.findByRole("button", { name: "main.tex" }));
       const content = await vi.waitFor(() => {
         const el = document.querySelector(".cm-content");
@@ -1641,6 +1763,7 @@ describe("App", () => {
         JSON.stringify({ projectId: "luan-van", file: "main.tex", open: [] }),
       );
       render(<App />);
+      openPanel("Tệp của dự án");
       await vi.waitFor(() => {
         if (!document.querySelector(".cm-content")) throw new Error("no editor");
       });
@@ -1676,6 +1799,7 @@ describe("App", () => {
         JSON.stringify({ projectId: "luan-van", file: "main.tex", open: [] }),
       );
       render(<App />);
+      openPanel("Tệp của dự án");
       const content = await vi.waitFor(() => {
         const el = document.querySelector(".cm-content");
         if (!el) throw new Error("no editor");

@@ -27,7 +27,7 @@ const SPLIT_DEFAULT = 50;
 export const DEFAULT_SHELL: ShellState = {
   mode: "read",
   panel: "contents",
-  panelOpen: true,
+  panelOpen: false,
   panelWidth: PANEL_DEFAULT,
   split: { read: SPLIT_DEFAULT, write: SPLIT_DEFAULT },
   layout: "both",
@@ -80,7 +80,8 @@ export function loadShell(storage: Storage = localStorage): ShellState {
       ),
       mode,
     ),
-    panelOpen: typeof v.panelOpen === "boolean" ? v.panelOpen : DEFAULT_SHELL.panelOpen,
+    // The panel lies over the text: it starts closed, whatever was stored.
+    panelOpen: false,
     panelWidth: clampPanelWidth(num(v.panelWidth)),
     split: { read: clampSplit(num(split.read)), write: clampSplit(num(split.write)) },
     layout: oneOf(v.layout, ["both", "left", "right"] as const, DEFAULT_SHELL.layout),

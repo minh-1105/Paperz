@@ -80,7 +80,7 @@ describe("loadShell", () => {
     expect(state.panelWidth).toBe(420);
     expect(state.split).toEqual({ read: 20, write: 50 });
     expect(state.layout).toBe("both");
-    expect(state.panelOpen).toBe(true);
+    expect(state.panelOpen).toBe(false);
   });
 
   it("keeps the panel in step with the mode", () => {
@@ -164,5 +164,16 @@ describe("narrow windows", () => {
     expect(shownLayout("both", "narrow", "right", "write", "right")).toBe("right");
     expect(shownLayout("left", "narrow", null, "read", "right")).toBe("left");
     expect(shownLayout("left", "narrow", "right", "read", "right")).toBe("right");
+  });
+
+  it("starts with the panel closed whatever was stored", () => {
+    const storage = new Map<string, string>();
+    const fake = {
+      getItem: (k: string) => storage.get(k) ?? null,
+      setItem: (k: string, v: string) => void storage.set(k, v),
+    } as unknown as Storage;
+    fake.setItem(SHELL_KEY, JSON.stringify({ mode: "write", panel: "files", panelOpen: true }));
+    expect(loadShell(fake)).toMatchObject({ mode: "write", panel: "files", panelOpen: false });
+    expect(DEFAULT_SHELL.panelOpen).toBe(false);
   });
 });
