@@ -5,6 +5,7 @@ import {
   autocompletion,
   closeCompletion,
   completionStatus,
+  pickedCompletion,
   selectedCompletion,
   snippet,
   startCompletion,
@@ -25,6 +26,8 @@ export interface LatexCompletionOptions {
   describe: (key: string) => string;
   /** Kind mark (i18n). */
   kindMark: (kind: CompletionKind) => string;
+  /** "n arguments" (i18n), shown beside a project command that takes some. */
+  args: (count: number) => string;
   /** Text of other project files to look for definitions in (read each time the list opens). */
   otherText: () => string;
 }
@@ -94,21 +97,62 @@ const COMMAND_WORD = /\\[A-Za-z]*\*?$/;
 const BEGIN_WORD = /\\begin\{[A-Za-z*]*$/;
 const BEGIN = "\\begin{";
 
+/** `template` with a last stop after it, so Tab leaves the braces once the fields are filled:
+ *  `\textbf{${}}` becomes `\textbf{${1}}${0}`. Templates without fields are kept. */
+export function withExit(template: string): string {
+  if (!template.includes("${}")) return template;
+  let n = 0;
+  return `${template.replace(/\$\{\}/g, () => `\${${++n}}`)}\${0}`;
+}
+
+/** Parses the snippet only when it is chosen, not each time the list opens. */
+function lazySnippet(template: string): Completion["apply"] {
+  return (view, completion, from, to) => snippet(template)(view, completion, from, to);
+}
+
 /** `\begin` inserts `\begin{}` and lists the environments to fill it with. */
 function beginApply(template: string): Completion["apply"] {
-  const insert = snippet(template);
   return (view, completion, from, to) => {
-    insert(view, completion, from, to);
+    snippet(template)(view, completion, from, to);
     startCompletion(view);
   };
 }
 
-/** An environment's name and frame, over a `}` already after the cursor. */
-function environmentApply(template: string): Completion["apply"] {
-  const insert = snippet(template);
+/** Where the name in the `\end{name}` closing the environment opened before `after` starts,
+ *  nested ones of the same name counted; null when it is not closed. */
+function matchingEnd(text: string, after: number, name: string): number | null {
+  const begin = `\\begin{${name}}`;
+  const end = `\\end{${name}}`;
+  let depth = 1;
+  for (let i = after; i < text.length; i++) {
+    if (text.startsWith(begin, i)) depth++;
+    else if (text.startsWith(end, i) && --depth === 0) return i + "\\end{".length;
+  }
+  return null;
+}
+
+/** An environment chosen inside `\begin{`. Over an existing, closed name, the name is changed
+ *  in both `\begin` and its `\end`; otherwise the whole frame goes in, over the rest of a name
+ *  and the `}` already after the cursor. */
+function environmentApply(name: string, template: string): Completion["apply"] {
   return (view, completion, from, to) => {
-    const end = view.state.sliceDoc(to, to + 1) === "}" ? to + 1 : to;
-    insert(view, completion, from, end);
+    const { state } = view;
+    const rest = /^[A-Za-z*]*\}/.exec(state.sliceDoc(to, to + 64))?.[0] ?? "";
+    const old = state.sliceDoc(from, to) + rest.slice(0, -1);
+    const closing = rest && old ? matchingEnd(state.doc.toString(), to + rest.length, old) : null;
+    if (closing === null) {
+      snippet(template)(view, completion, from, to + rest.length);
+      return;
+    }
+    view.dispatch({
+      changes: [
+        { from, to: to + rest.length - 1, insert: name },
+        { from: closing, to: closing + old.length, insert: name },
+      ],
+      selection: { anchor: from + name.length + 1 },
+      annotations: pickedCompletion.of(completion),
+      userEvent: "input.complete",
+    });
   };
 }
 
@@ -118,29 +162,62 @@ function entryOption(entry: LatexEntry, options: LatexCompletionOptions, inMath:
     label,
     detail: options.describe(entry.key),
     type: entry.kind,
-    apply: entry.kind === "command" && entry.name === "begin" ? beginApply(entry.snippet) : snippet(entry.snippet),
+    apply:
+      entry.kind === "command" && entry.name === "begin"
+        ? beginApply(entry.snippet)
+        : lazySnippet(withExit(entry.snippet)),
     ...(inMath && entry.math ? { boost: 1 } : {}),
   };
   if (entry.snippet === label) PLAIN.add(option);
   return option;
 }
 
-/** Whether `at` is inside math, the word being typed (`from`…`to`) left out: a lone `\` just
- *  typed before a closing `$` would otherwise read as an escaped dollar. */
-function mathAt(text: string, from: number, to: number): boolean {
-  const masked = text.slice(0, from) + " ".repeat(to - from) + text.slice(to);
-  return mathRanges(masked).some(([start, end]) => start < from && from < end);
+/** Lines looked at around the cursor for math: math never runs across a blank line. */
+const PARAGRAPH_LINES = 300;
+
+/** The paragraph around `pos` (up to the blank lines before and after it), as `[from, to)`. */
+function paragraphAround(state: EditorState, pos: number): [number, number] {
+  const { doc } = state;
+  const here = doc.lineAt(pos).number;
+  let first = here;
+  while (first > 1 && here - first < PARAGRAPH_LINES && doc.line(first - 1).text.trim() !== "") first--;
+  let last = here;
+  while (last < doc.lines && last - here < PARAGRAPH_LINES && doc.line(last + 1).text.trim() !== "") last++;
+  return [doc.line(first).from, doc.line(last).to];
+}
+
+/** Whether `from` (where the word being typed starts, up to the cursor `to`) is inside math. The
+ *  word is left out: a lone `\` just typed before a closing `$` would read as an escaped dollar. */
+function mathAt(state: EditorState, from: number, to: number): boolean {
+  const [start, end] = paragraphAround(state, to);
+  const text = state.sliceDoc(start, from) + " ".repeat(to - from) + state.sliceDoc(to, end);
+  const at = from - start;
+  return mathRanges(text).some(([a, b]) => a < at && at < b);
+}
+
+/** The definitions of the other text, kept while it does not change. */
+let other = { text: "", found: [] as { name: string; args: number }[] };
+
+function otherDefinitions(text: string): { name: string; args: number }[] {
+  if (text !== other.text) other = { text, found: definedCommands(text) };
+  return other.found;
 }
 
 function commandOptions(context: CompletionContext, options: LatexCompletionOptions, from: number): Completion[] {
   const { state, pos } = context;
-  const inMath = mathAt(state.doc.toString(), from, pos);
+  const inMath = mathAt(state, from, pos);
   const list = LATEX_ENTRIES.map((entry) => entryOption(entry, options, inMath));
   const known = new Set(LATEX_ENTRIES.filter((e) => e.kind === "command").map((e) => e.name));
-  for (const { name, args } of [...definedCommands(state.doc.toString()), ...definedCommands(options.otherText())]) {
+  const defined = [...definedCommands(state.doc.toString()), ...otherDefinitions(options.otherText())];
+  for (const { name, args } of defined) {
     if (known.has(name)) continue;
     known.add(name);
-    const option: Completion = { label: `\\${name}`, type: "project", apply: snippet(`\\${name}${"{${}}".repeat(args)}`) };
+    const option: Completion = {
+      label: `\\${name}`,
+      type: "project",
+      apply: lazySnippet(withExit(`\\${name}${"{${}}".repeat(args)}`)),
+      ...(args > 0 ? { detail: options.args(args) } : {}),
+    };
     if (args === 0) PLAIN.add(option);
     list.push(option);
   }
@@ -164,7 +241,7 @@ export function latexCompletionSource(options: LatexCompletionOptions): Completi
           label: entry.name,
           detail: options.describe(entry.key),
           type: "environment",
-          apply: environmentApply(entry.snippet.slice(BEGIN.length)),
+          apply: environmentApply(entry.name, withExit(entry.snippet.slice(BEGIN.length))),
         })),
       };
     }

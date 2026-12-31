@@ -92,6 +92,14 @@ describe("LATEX_ENTRIES", () => {
     }
   });
 
+  it("says what \\arg, \\sim, \\text and \\hbar are", () => {
+    expect(vi.write.cmd.arg).toContain("số phức");
+    expect(en.write.cmd.arg).toContain("complex number");
+    expect(vi.write.cmd.sim).not.toContain("tương đương");
+    expect(vi.write.cmd.text).toContain("văn bản");
+    expect(en.write.cmd.hbar).toContain("ℏ");
+  });
+
   it("gives minipage and subfigure their width", () => {
     expect(entry("environment", "minipage")?.snippet.startsWith("\\begin{minipage}{${}}")).toBe(true);
     expect(entry("environment", "subfigure")?.snippet.startsWith("\\begin{subfigure}{${}}")).toBe(true);

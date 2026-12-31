@@ -137,6 +137,7 @@ export function LatexEditor({
             : latexAutocomplete({
                 describe: (key) => t(`write.cmd.${key}`),
                 kindMark: (kind) => t(`write.complete.${kind}`),
+                args: (count) => t("write.complete.args", { count }),
                 otherText: () => handlers.current.otherText,
               }),
           EditorState.phrases.of({ Completions: t("write.complete.label") }),

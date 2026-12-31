@@ -108,6 +108,28 @@ describe("LatexEditor suggestions", () => {
     expect(view.state.doc.toString()).toBe("\\hline\n");
   });
 
+  it("leaves the braces with Tab after the last field", async () => {
+    const { view, content } = mount("");
+    type(view, "\\textb");
+    await choose(view, "\\textbf");
+    type(view, "x");
+    fireEvent.keyDown(content, { key: "Tab", code: "Tab" });
+    expect(view.state.doc.toString()).toBe("\\textbf{x}");
+    expect(view.state.selection.main.head).toBe(10);
+  });
+
+  it("moves through the fields of \\frac with Tab", async () => {
+    const { view, content } = mount("");
+    type(view, "\\fra");
+    await choose(view, "\\frac");
+    type(view, "a");
+    fireEvent.keyDown(content, { key: "Tab", code: "Tab" });
+    type(view, "b");
+    fireEvent.keyDown(content, { key: "Tab", code: "Tab" });
+    expect(view.state.doc.toString()).toBe("\\frac{a}{b}");
+    expect(view.state.selection.main.head).toBe(11);
+  });
+
   it("offers commands from otherText", async () => {
     const { view } = mount("\\", undefined, "\\newcommand{\\R}{x}");
     view.dispatch({ selection: { anchor: 1 } });

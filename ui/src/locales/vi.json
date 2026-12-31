@@ -190,7 +190,8 @@
       "command": "lệnh",
       "environment": "khối",
       "project": "dự án",
-      "label": "Gợi ý lệnh LaTeX"
+      "label": "Gợi ý lệnh LaTeX",
+      "args_other": "{{count}} đối số"
     },
     "cmd": {
       "addbibresource": "tệp .bib cho biblatex",
@@ -198,7 +199,7 @@
       "and": "ngăn cách các tác giả",
       "appendix": "từ đây là phụ lục",
       "approx": "xấp xỉ ≈",
-      "arg": "đối số",
+      "arg": "acgumen (góc) của số phức",
       "author": "tác giả",
       "autoref": "tham chiếu kèm chữ \"Hình\", \"Mục\" (hyperref)",
       "bar": "gạch trên",
@@ -424,7 +425,7 @@
       "sectionStar": "mục không đánh số",
       "setminus": "hiệu tập hợp ∖",
       "sigma": "chữ Hy Lạp σ",
-      "sim": "tương đương ∼",
+      "sim": "đồng dạng, xấp xỉ, có phân phối ∼",
       "sin": "sin",
       "small": "cỡ chữ nhỏ",
       "smallskip": "cách dọc nhỏ",
@@ -442,7 +443,7 @@
       "tag": "đặt số phương trình tự chọn",
       "tan": "tan",
       "tau": "chữ Hy Lạp τ",
-      "text": "chữ thường trong công thức",
+      "text": "chữ văn bản trong công thức",
       "textbf": "chữ đậm",
       "textcolor": "chữ màu (gói xcolor)",
       "textit": "chữ nghiêng",

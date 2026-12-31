@@ -7,6 +7,7 @@ import { definedCommands, latexCompletionSource, type LatexCompletionOptions } f
 const options = (otherText = ""): LatexCompletionOptions => ({
   describe: (key) => `d:${key}`,
   kindMark: (kind) => kind,
+  args: (n) => `args:${n}`,
   otherText: () => otherText,
 });
 
@@ -106,6 +107,25 @@ describe("latexCompletionSource", () => {
     expect(applied("\\newcommand\\vect[1]{x}\n\\ve|", "\\vect")).toBe("\\newcommand\\vect[1]{x}\n\\vect{}");
   });
 
+  it("shows how many arguments a project command takes", () => {
+    expect(option("\\newcommand\\pair[2]{(#1,#2)}\n\\|", "\\pair")?.detail).toBe("args:2");
+    expect(option("\\newcommand{\\R}{x}\n\\|", "\\R")?.detail).toBeUndefined();
+  });
+
+  it("renames an environment and its end when choosing inside an existing name", () => {
+    expect(applied("\\begin{|table}\nx\n\\end{table}", "figure")).toBe("\\begin{figure}\nx\n\\end{figure}");
+    expect(applied("\\begin{ta|ble}\n\\begin{table}y\\end{table}\n\\end{table}", "figure")).toBe(
+      "\\begin{figure}\n\\begin{table}y\\end{table}\n\\end{figure}",
+    );
+  });
+
+  it("replaces the rest of a name that has no end", () => {
+    const out = applied("\\begin{|tab}", "figure");
+    expect(out.startsWith("\\begin{figure}\n")).toBe(true);
+    expect(out.endsWith("\\end{figure}")).toBe(true);
+    expect(out).not.toContain("tab}");
+  });
+
   it("keeps one entry for a redefined built-in", () => {
     const all = labels("\\renewcommand{\\vec}[1]{x}\n\\|") ?? [];
     expect(all.filter((l) => l === "\\vec")).toHaveLength(1);
@@ -116,6 +136,11 @@ describe("latexCompletionSource", () => {
     expect(option("$\\|$", "\\frac")?.boost).toBe(1);
     expect(option("$\\|$", "\\textbf")?.boost ?? 0).toBe(0);
     expect(option("\\|", "\\frac")?.boost ?? 0).toBe(0);
+    expect(option("\\begin{align}\na &= \\|\n\\end{align}", "\\frac")?.boost).toBe(1);
+  });
+
+  it("does not let math run across a blank line", () => {
+    expect(option("$$a\n\nb \\|$$", "\\frac")?.boost ?? 0).toBe(0);
   });
 });
 
