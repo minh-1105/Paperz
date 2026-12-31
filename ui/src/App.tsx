@@ -1427,7 +1427,15 @@ export function App() {
         );
       case "setAside":
         return docId ? (
-          <SetAsidePanel entries={asides} onReuse={startReuse} onDrop={dropAside} />
+          <SetAsidePanel
+            entries={asides}
+            onReuse={(entry) => {
+              // The block is picked in the text, which the panel would cover.
+              closePanel();
+              startReuse(entry);
+            }}
+            onDrop={dropAside}
+          />
         ) : (
           <p className="muted">{t("main.pickPaper")}</p>
         );

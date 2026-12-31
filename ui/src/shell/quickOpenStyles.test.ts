@@ -25,3 +25,11 @@ describe("quick open and editor styles", () => {
     expect(rule(".latex-editor .cm-scroller")).toContain("font-variant-ligatures: none");
   });
 });
+
+describe("menus over the side panel", () => {
+  const z = (selector: string) => Number(/z-index:\s*(\d+)/.exec(rule(selector))?.[1] ?? NaN);
+
+  it("draws the top bar's menus above the panel lying over the panes", () => {
+    expect(z(".menu")).toBeGreaterThan(z(".side.overlay"));
+  });
+});

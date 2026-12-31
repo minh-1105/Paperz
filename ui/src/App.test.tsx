@@ -458,6 +458,34 @@ describe("App", () => {
     expect(savedShell().panelWidth).toBe(before + 10);
   });
 
+  it("returns focus to where it was after Escape from Search, whose box takes focus", () => {
+    wide();
+    render(<App />);
+    const field = document.createElement("input");
+    document.body.append(field);
+    field.focus();
+    fireEvent.keyDown(window, { key: "F", code: "KeyF", ctrlKey: true, shiftKey: true });
+    expect(document.activeElement).toBe(screen.getByRole("searchbox"));
+    fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+    expect(screen.queryByRole("complementary")).toBeNull();
+    expect(document.activeElement).toBe(field);
+    field.remove();
+  });
+
+  it("returns focus to where it was when Ctrl+B closes the panel", () => {
+    wide();
+    render(<App />);
+    const field = document.createElement("input");
+    document.body.append(field);
+    field.focus();
+    fireEvent.keyDown(window, { key: "b", ctrlKey: true });
+    expect(document.activeElement).not.toBe(field);
+    fireEvent.keyDown(window, { key: "b", ctrlKey: true });
+    expect(screen.queryByRole("complementary")).toBeNull();
+    expect(document.activeElement).toBe(field);
+    field.remove();
+  });
+
   it("returns focus to where it was after Escape", () => {
     wide();
     render(<App />);
@@ -1174,6 +1202,14 @@ describe("App", () => {
         fromSetAside: 5,
       });
       expect(screen.queryByText("Chọn khối để đặt bản dịch này vào.")).toBeNull();
+    });
+
+    it("Dùng lại closes the panel, so the text to pick from is not covered", async () => {
+      asides = [oldOne];
+      await openAsides();
+      fireEvent.click(await screen.findByRole("button", { name: "Dùng lại" }));
+      expect(screen.queryByRole("complementary")).toBeNull();
+      expect(screen.getByText("Chọn khối để đặt bản dịch này vào.")).toBeTruthy();
     });
 
     it("asks before putting it on a block holding your translation", async () => {

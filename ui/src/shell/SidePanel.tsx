@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { PANEL_MAX, PANEL_MIN, clampPanelWidth } from "./layout";
 import { ResizeHandle } from "./ResizeHandle";
@@ -14,20 +14,29 @@ interface Props {
 }
 
 /** The panel at the left, lying over the panes, resized by dragging its right edge. It closes
- *  on Escape (that Escape goes no further, and focus goes back where it was) and on a press
- *  outside it and the top bar (whose buttons open and close it). */
+ *  on Escape (that Escape goes no further) and on a press outside it and the top bar (whose
+ *  buttons open and close it); focus then goes back where it was. */
 export function SidePanel({ title, tools, width, onWidth, children, onClose }: Props) {
   const { t } = useTranslation();
   const box = useRef<HTMLElement>(null);
 
-  // Focus moves in on opening, and back on Escape: typing goes where the panel was opened from.
-  const before = useRef<Element | null>(null);
+  // Focus moves in on opening, and back when the panel closes with focus still in it (a pick
+  // that led somewhere keeps its own): typing goes on where the panel was opened from. Taken
+  // while rendering, before a field inside (Search's box) focuses itself.
+  const [before] = useState(() => document.activeElement);
   useEffect(() => {
-    before.current = document.activeElement;
     const panel = box.current;
-    const field = panel?.querySelector<HTMLElement>(".side-body input");
-    (field ?? panel)?.focus({ preventScroll: true });
-  }, []);
+    if (!panel?.contains(document.activeElement)) {
+      const field = panel?.querySelector<HTMLElement>(".side-body input");
+      (field ?? panel)?.focus({ preventScroll: true });
+    }
+    return () => {
+      const now = document.activeElement;
+      const lost = !now || now === document.body || Boolean(panel?.contains(now));
+      if (lost && before instanceof HTMLElement && before.isConnected && !panel?.contains(before))
+        before.focus({ preventScroll: true });
+    };
+  }, [before]);
 
   useEffect(() => {
     const press = (e: PointerEvent) => {
@@ -40,9 +49,7 @@ export function SidePanel({ title, tools, width, onWidth, children, onClose }: P
     const key = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       e.stopPropagation();
-      const back = before.current;
       onClose();
-      if (back instanceof HTMLElement && back.isConnected) back.focus({ preventScroll: true });
     };
     document.addEventListener("pointerdown", press);
     document.addEventListener("keydown", key);

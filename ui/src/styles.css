@@ -1169,7 +1169,8 @@ select.input {
   position: absolute;
   right: 0;
   top: 34px;
-  z-index: 20;
+  /* Above the side panel lying over the panes (30), under quick open (40). */
+  z-index: 35;
   min-width: 220px;
   background: var(--paper);
   border: var(--edge);
