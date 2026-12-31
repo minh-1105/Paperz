@@ -17,6 +17,15 @@ describe("mathRanges", () => {
     expect(spans("% $not math$\n$yes$")).toEqual(["$yes$"]);
     expect(spans("50\\% then $m$")).toEqual(["$m$"]);
   });
+
+  it("does not pair an escaped dollar with a later one", () => {
+    expect(spans("costs \\$5 and $x$ and $y$")).toEqual(["$x$", "$y$"]);
+  });
+
+  it("reads a line break before [ or ( as text, not as math", () => {
+    expect(spans("a & b \\\\[2pt] c & d \\\\(e) $f$ \\]")).toEqual(["$f$"]);
+    expect(spans("end\\\\$x$")).toEqual(["$x$"]);
+  });
 });
 
 describe("environment folding", () => {

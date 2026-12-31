@@ -137,19 +137,21 @@ const MATH = new RegExp(
     "\\\\\\[[\\s\\S]*?\\\\\\]",
     "\\\\\\([\\s\\S]*?\\\\\\)",
     `\\\\begin\\{(${MATH_ENVS})\\*?\\}[\\s\\S]*?\\\\end\\{\\1\\*?\\}`,
+    // An escaped character (`\$`, or `\\` before a `[2pt]`): stepped over whole, so it opens nothing.
+    "(?<escaped>\\\\[\\s\\S])",
     "\\$(?:[^$\\\\\\n]|\\\\.)+\\$",
   ].join("|"),
   "g",
 );
 
 /** The math of `text` as `[from, to)` offsets: `$…$`, `$$…$$`, `\[…\]`, `\(…\)` and display
- *  environments. Comments are skipped, and an escaped `\$` opens nothing. */
+ *  environments. Comments are skipped, and an escaped character (`\$`, `\\[2pt]`) opens nothing. */
 export function mathRanges(text: string): [number, number][] {
   const ranges: [number, number][] = [];
   const masked = maskComments(text);
   for (const match of masked.matchAll(MATH)) {
+    if (match.groups?.escaped) continue;
     const from = match.index ?? 0;
-    if (from > 0 && masked[from - 1] === "\\") continue;
     ranges.push([from, from + match[0].length]);
   }
   return ranges;

@@ -102,15 +102,25 @@ describe("EditorPane suggestions", () => {
     read.mockImplementation((_, file) =>
       file === "sec/intro.tex" ? new Promise((resolve) => (finish = resolve)) : Promise.resolve("\\label{in:main}"),
     );
-    const { rerender } = render(pane("sec/intro.tex", "\\ref{"));
-    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    const more: FileEntry[] = [...tree, { path: "other.tex", kind: "file", size: 10 }];
+    const { rerender } = render(
+      <EditorPane projectId="p" path="sec/intro.tex" tree={more} file={openFile(null, "\\ref{")} />,
+    );
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(3));
     await Promise.resolve();
-    rerender(<EditorPane projectId="p" path="refs.bib" tree={tree} file={openFile(null, "\\ref{")} />);
+    rerender(<EditorPane projectId="p" path="other.tex" tree={more} file={openFile(null, "\\ref{")} />);
     const view = editor();
     view.dispatch({ selection: { anchor: view.state.doc.length } });
     startCompletion(view);
     await waitFor(() => expect(currentCompletions(view.state).map((c) => c.label)).toContain("in:main"));
     finish("");
+  });
+
+  it("reads nothing for a file that gets no suggestions", async () => {
+    read.mockResolvedValue("");
+    render(<EditorPane projectId="p" path="refs.bib" tree={tree} file={openFile(null)} />);
+    await Promise.resolve();
+    expect(read).not.toHaveBeenCalled();
   });
 
   it("still opens when a file cannot be read", async () => {

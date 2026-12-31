@@ -93,8 +93,12 @@ function filesToRead(tree: FileEntry[], open: string | null): string[] {
 
 /** The sources of the project around the open file `path`, read from `tree`. */
 export function useProjectSources(projectId: string, tree: FileEntry[], path: string | null): ProjectSources {
-  const files = filesToRead(tree, path);
-  const sizes = tree.map((e) => `${e.path}:${e.size}`).join("|");
+  const files = useMemo(() => filesToRead(tree, path), [tree, path]);
+  // What the reads depend on: a file paired as an original (read-only) after the fact counts.
+  const sizes = useMemo(
+    () => tree.map((e) => `${e.kind}:${e.read_only ? "ro" : "rw"}:${e.path}:${e.size}`).join("|"),
+    [tree],
+  );
   const key = `${projectId}\n${path ?? ""}\n${sizes}`;
   const [read, setRead] = useState<{ key: string; texts: ProjectSources["texts"] }>({ key: "", texts: [] });
   useEffect(() => {

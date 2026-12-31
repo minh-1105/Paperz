@@ -210,6 +210,12 @@ describe("latexCompletionSource inside braces", () => {
     expect(applied("\\ref{fi|g:old}", "fig:a", project)).toBe("\\ref{fig:a}");
   });
 
+  it("filters by what was typed before the cursor, not the rest of the key", () => {
+    // The package filters by `from..to`: the result must end at the cursor.
+    const { result } = run("\\ref{fi|g:old}", false, project);
+    expect(result?.to ?? "\\ref{fi".length).toBe("\\ref{fi".length);
+  });
+
   it("offers commands, not keys, after a backslash in braces", () => {
     expect(labels("\\cite{\\te|", false, project)).toContain("\\textbf");
   });

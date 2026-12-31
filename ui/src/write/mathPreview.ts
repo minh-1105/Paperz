@@ -71,6 +71,12 @@ interface Preview {
   tooltip: Tooltip | null;
 }
 
+/** Where the box sits: above the math, or above the cursor's line in math over several lines,
+ *  so it stays in view while a long environment is edited. */
+function anchorOf(state: EditorState, math: MathAtCursor): number {
+  return Math.max(math.from, state.doc.lineAt(state.selection.main.head).from);
+}
+
 export interface MathPreviewOptions {
   /** The button that turns the preview off (i18n). */
   off: string;
@@ -106,16 +112,26 @@ function render(math: MathAtCursor, options: MathPreviewOptions): HTMLElement {
 }
 
 function previewField(options: MathPreviewOptions) {
-  const tooltipOf = (math: MathAtCursor | null, hidden: number | null, old: Preview | null): Tooltip | null => {
+  const tooltipOf = (
+    state: EditorState,
+    math: MathAtCursor | null,
+    hidden: number | null,
+    old: Preview | null,
+  ): Tooltip | null => {
     if (!math || hidden === math.from) return null;
-    const same = old?.math && old.tooltip && old.math.from === math.from && old.math.latex === math.latex && old.math.display === math.display;
+    const pos = anchorOf(state, math);
+    const same =
+      old?.math &&
+      old.tooltip?.pos === pos &&
+      old.math.latex === math.latex &&
+      old.math.display === math.display;
     if (same) return old.tooltip;
-    return { pos: math.from, above: true, create: () => ({ dom: render(math, options) }) };
+    return { pos, above: true, create: () => ({ dom: render(math, options) }) };
   };
   return StateField.define<Preview>({
     create(state) {
       const math = mathIn(state);
-      return { math, hidden: null, tooltip: tooltipOf(math, null, null) };
+      return { math, hidden: null, tooltip: tooltipOf(state, math, null, null) };
     },
     update(value, tr) {
       const asked = tr.effects.some((e) => e.is(hide));
@@ -124,7 +140,7 @@ function previewField(options: MathPreviewOptions) {
       let hidden = value.hidden === null ? null : tr.changes.mapPos(value.hidden);
       if (asked && math) hidden = math.from;
       if (!math || hidden !== math.from) hidden = null;
-      return { math, hidden, tooltip: tooltipOf(math, hidden, value) };
+      return { math, hidden, tooltip: tooltipOf(tr.state, math, hidden, value) };
     },
     provide: (field) => showTooltip.from(field, (value) => value.tooltip),
   });

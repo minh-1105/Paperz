@@ -46,7 +46,9 @@ export function EditorPane({
   tree = NO_ENTRIES,
 }: Props) {
   const { t } = useTranslation();
-  const sources = useProjectSources(projectId, tree, path);
+  // Only an editable .tex file in code view gets suggestions: no reads for anything else.
+  const suggests = path !== null && path.endsWith(".tex") && !visual && !readOnly;
+  const sources = useProjectSources(projectId, suggests ? tree : NO_ENTRIES, path);
   if (!path) return <Blank icon="files" title={t("write.pickFile")} />;
   const { text } = file;
   if (text.status === "loading") return null;

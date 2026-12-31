@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { EditorState } from "@codemirror/state";
-import { EditorView } from "@codemirror/view";
+import { EditorView, showTooltip } from "@codemirror/view";
 import { mathAtCursor, mathPreview } from "./mathPreview";
 
 describe("mathAtCursor", () => {
@@ -64,6 +64,18 @@ describe("mathPreview", () => {
     expect(box()).toBeNull();
     v.dispatch({ selection: { anchor: 10 } });
     expect(box()).not.toBeNull();
+  });
+
+  it("sits above the cursor's line in math over several lines", () => {
+    const doc = "\\begin{align}\na &= b \\\\\nc &= d\n\\end{align}";
+    const v = mount(doc, doc.indexOf("c &"));
+    const at = () => v.state.facet(showTooltip).find((t) => t !== null)?.pos;
+    expect(at()).toBe(doc.indexOf("c &"));
+    v.dispatch({ selection: { anchor: doc.indexOf("b ") } });
+    expect(at()).toBe(doc.indexOf("a &"));
+    v.destroy();
+    const inline = mount("text $x + y$", 8);
+    expect(inline.state.facet(showTooltip).find((t) => t !== null)?.pos).toBe(5);
   });
 
   it("turns off from its button", () => {

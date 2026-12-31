@@ -212,16 +212,16 @@ function mathAt(state: EditorState, from: number, to: number): boolean {
   return mathRanges(text).some(([a, b]) => a < at && at < b);
 }
 
-/** What `read` found in a text, kept while the text does not change (one cache per reader). */
-function cached<T>(read: (text: string) => T): (text: string) => T {
-  const seen = new Map<string, T>();
-  return (text) => {
-    let found = seen.get(text);
-    if (found === undefined) {
-      if (seen.size > 400) seen.clear();
-      found = read(text);
-      seen.set(text, found);
-    }
+/** What `read` found in a file, kept while its text does not change (one cache per reader):
+ *  only the last text of each path is kept, so old versions do not pile up. */
+function cached<T>(read: (text: string) => T): (path: string, text: string) => T {
+  const seen = new Map<string, { text: string; found: T }>();
+  return (path, text) => {
+    const last = seen.get(path);
+    if (last?.text === text) return last.found;
+    if (!last && seen.size > 400) seen.clear();
+    const found = read(text);
+    seen.set(path, { text, found });
     return found;
   };
 }
@@ -238,7 +238,7 @@ function commandOptions(context: CompletionContext, options: LatexCompletionOpti
   // The word being typed is left out, so a definition being written does not offer its own name.
   const text = state.sliceDoc(0, from) + " ".repeat(pos - from) + state.sliceDoc(pos);
   const others = options.project().texts.filter((t) => t.path.endsWith(".tex"));
-  const defined = [...definedCommands(text), ...others.flatMap((t) => definitionsOf(t.text))];
+  const defined = [...definedCommands(text), ...others.flatMap((t) => definitionsOf(t.path, t.text))];
   for (const { name, args } of defined) {
     if (known.has(name)) continue;
     known.add(name);
@@ -260,6 +260,21 @@ const CITE_COMMANDS = new Set([
   "parencite", "textcite", "autocite", "footcite",
 ]);
 
+/** The rest of a key, label or path after the cursor. */
+const KEY_REST = /^[^,{}\s\\]*/;
+
+/** A label, key or path chosen inside braces replaces the whole one the cursor is in, not only
+ *  its start. The result itself ends at the cursor, so the list is filtered by what was typed. */
+const replaceKey: Completion["apply"] = (view, completion, from, to) => {
+  const rest = KEY_REST.exec(view.state.sliceDoc(to, view.state.doc.lineAt(to).to))?.[0] ?? "";
+  view.dispatch({
+    changes: { from, to: to + rest.length, insert: completion.label },
+    selection: { anchor: from + completion.label.length },
+    annotations: pickedCompletion.of(completion),
+    userEvent: "input.complete",
+  });
+};
+
 /** A command and the braces being typed in, up to the cursor: `\cite[p.~2]{a, b` */
 const ARGUMENT = /\\([A-Za-z]+)\*?(?:\[[^\]\n]*\])*\{([^{}\n]*)$/;
 
@@ -276,6 +291,7 @@ function argumentOptions(
   const plain = (label: string, type: CompletionKind, detail?: string): Completion => ({
     label,
     type,
+    apply: replaceKey,
     ...(detail ? { detail } : {}),
   });
   const unique = (list: Completion[]) => {
@@ -288,14 +304,14 @@ function argumentOptions(
       ...labelsIn(own).map((l) => plain(l, "ref")),
       ...project.texts
         .filter((t) => t.path.endsWith(".tex"))
-        .flatMap((t) => labelsOf(t.text).map((l) => plain(l, "ref", t.path))),
+        .flatMap((t) => labelsOf(t.path, t.text).map((l) => plain(l, "ref", t.path))),
     ]);
   }
   if (CITE_COMMANDS.has(name)) {
     return unique(
       project.texts
         .filter((t) => t.path.endsWith(".bib"))
-        .flatMap((t) => bibOf(t.text).map((e) => plain(e.key, "cite", e.title))),
+        .flatMap((t) => bibOf(t.path, t.text).map((e) => plain(e.key, "cite", e.title))),
     );
   }
   if (name === "includegraphics") return project.images.map((p) => plain(p, "file"));
@@ -317,11 +333,7 @@ export function latexCompletionSource(options: LatexCompletionOptions): Completi
       const inside = argument[2] ?? "";
       const part = inside.slice(inside.lastIndexOf(",") + 1).trimStart();
       const found = part.includes("\\") ? null : argumentOptions(argument[1] ?? "", state, pos - part.length, pos, options);
-      if (found) {
-        // A choice replaces the whole key or label the cursor is in, not only its start.
-        const rest = /^[^,{}\s\\]*/.exec(line.text.slice(pos - line.from))?.[0] ?? "";
-        return { from: pos - part.length, to: pos + rest.length, validFor: /^[^,{}\s\\]*$/, options: found };
-      }
+      if (found) return { from: pos - part.length, validFor: /^[^,{}\s\\]*$/, options: found };
     }
 
     const begin = BEGIN_WORD.exec(before);
