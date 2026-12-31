@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { snippet } from "@codemirror/autocomplete";
+import { EditorState } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
 import en from "../locales/en.json";
 import vi from "../locales/vi.json";
 import { LATEX_ENTRIES } from "./latexCommands";
@@ -62,5 +65,35 @@ describe("LATEX_ENTRIES", () => {
     expect(entry("command", "alpha")?.math).toBe(true);
     expect(entry("command", "sum")?.math).toBe(true);
     expect(entry("command", "textbf")?.math).toBeFalsy();
+  });
+
+  it("inserts every snippet as written, fields left empty", () => {
+    for (const e of LATEX_ENTRIES) {
+      const view = new EditorView({ state: EditorState.create({ doc: "" }) });
+      snippet(e.snippet)(view, { label: e.name }, 0, 0);
+      // The template's own rules: fields go, `\{` / `\}` are braces, tabs are indent units.
+      const expected = e.snippet
+        .replace(/\$\{\d*\}/g, "")
+        .replace(/\\([{}])/g, "$1")
+        .replace(/^\t+/gm, (tabs) => "  ".repeat(tabs.length));
+      expect(view.state.doc.toString(), e.name).toBe(expected);
+      view.destroy();
+    }
+  });
+
+  it("keeps the backslash of the name a definition asks for", () => {
+    for (const name of ["newcommand", "renewcommand", "DeclareMathOperator"]) {
+      const e = entry("command", name);
+      if (!e) throw new Error(name);
+      const view = new EditorView({ state: EditorState.create({ doc: "" }) });
+      snippet(e.snippet)(view, { label: name }, 0, 0);
+      expect(view.state.doc.toString()).toBe(`\\${name}{\\}{}`);
+      view.destroy();
+    }
+  });
+
+  it("gives minipage and subfigure their width", () => {
+    expect(entry("environment", "minipage")?.snippet.startsWith("\\begin{minipage}{${}}")).toBe(true);
+    expect(entry("environment", "subfigure")?.snippet.startsWith("\\begin{subfigure}{${}}")).toBe(true);
   });
 });

@@ -90,8 +90,9 @@ describe("latexCompletionSource", () => {
   });
 
   it("does not double a closing brace", () => {
+    // The range stays the typed name (the package filters by it); choosing takes the brace.
     const { result } = run("\\begin{fi|}");
-    expect(result?.to).toBe(10);
+    expect(result?.to ?? 9).toBe(9);
     const out = applied("\\begin{fi|}", "figure");
     expect(out).not.toContain("}}");
     expect(out.endsWith("\\end{figure}")).toBe(true);

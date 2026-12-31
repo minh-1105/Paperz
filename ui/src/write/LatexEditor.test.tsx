@@ -1,7 +1,13 @@
 import { fireEvent, render, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { EditorView } from "@codemirror/view";
-import { completionStatus, currentCompletions, startCompletion } from "@codemirror/autocomplete";
+import {
+  acceptCompletion,
+  completionStatus,
+  currentCompletions,
+  setSelectedCompletion,
+  startCompletion,
+} from "@codemirror/autocomplete";
 import "../i18n";
 import { LatexEditor, markedLines } from "./LatexEditor";
 
@@ -45,6 +51,61 @@ describe("LatexEditor suggestions", () => {
     if (!view) throw new Error("no editor");
     startCompletion(view);
     expect(completionStatus(view.state)).toBeNull();
+  });
+
+  /** Picks `label` from the open list and accepts it. */
+  async function choose(view: EditorView, label: string) {
+    await waitFor(() => expect(labels(view)).toContain(label));
+    view.dispatch({ effects: setSelectedCompletion(labels(view).indexOf(label)) });
+    // The package ignores a choice in the first 75 ms after the list opens (`interactionDelay`).
+    await new Promise((r) => setTimeout(r, 100));
+    expect(acceptCompletion(view)).toBe(true);
+  }
+
+  const type = (view: EditorView, text: string) => {
+    const at = view.state.selection.main.head;
+    view.dispatch({ changes: { from: at, insert: text }, selection: { anchor: at + text.length }, userEvent: "input.type" });
+  };
+
+  it("lists environments before a closing brace and does not double it", async () => {
+    const { view } = mount("\\begin{fi}");
+    view.dispatch({ selection: { anchor: 9 } });
+    startCompletion(view);
+    await choose(view, "figure");
+    const text = view.state.doc.toString();
+    expect(text.startsWith("\\begin{figure}\n")).toBe(true);
+    expect(text).not.toContain("}}");
+    expect(text.endsWith("\\end{figure}")).toBe(true);
+  });
+
+  it("asks for the environment after \\begin", async () => {
+    const { view } = mount("");
+    type(view, "\\begi");
+    await choose(view, "\\begin");
+    await waitFor(() => expect(labels(view)).toContain("itemize"));
+    await choose(view, "itemize");
+    expect(view.state.doc.toString()).toBe("\\begin{itemize}\n  \\item \n\\end{itemize}");
+  });
+
+  it("closes a list opened with Ctrl+Space once plain text is typed", async () => {
+    const { view, content } = mount("abc ");
+    view.dispatch({ selection: { anchor: 4 } });
+    fireEvent.keyDown(content, { key: " ", code: "Space", ctrlKey: true });
+    await waitFor(() => expect(labels(view)).toContain("\\textbf"));
+    type(view, "h");
+    await waitFor(() => expect(completionStatus(view.state)).toBeNull());
+    await new Promise((r) => setTimeout(r, 250));
+    expect(completionStatus(view.state)).toBeNull();
+    fireEvent.keyDown(content, { key: "Enter", code: "Enter" });
+    expect(view.state.doc.toString()).toBe("abc h\n");
+  });
+
+  it("makes a new line on Enter after a whole command with nothing to fill", async () => {
+    const { view, content } = mount("");
+    type(view, "\\hline");
+    await waitFor(() => expect(labels(view)).toContain("\\hline"));
+    fireEvent.keyDown(content, { key: "Enter", code: "Enter" });
+    expect(view.state.doc.toString()).toBe("\\hline\n");
   });
 
   it("offers commands from otherText", async () => {
