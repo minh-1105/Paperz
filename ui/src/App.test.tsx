@@ -1409,10 +1409,12 @@ describe("App", () => {
     const bar = await screen.findByRole("toolbar", { name: "Công cụ PDF" });
     const panes = () => document.querySelectorAll(".write-panes > .pane");
     expect(panes()[0]?.contains(bar)).toBe(true);
+    expect(await within(bar).findByText("main.tex", { selector: ".file-chip *" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Bố cục" }));
     fireEvent.click(screen.getByRole("menuitemradio", { name: /^Chỉ PDF/ }));
     const moved = await screen.findByRole("toolbar", { name: "Công cụ PDF" });
     expect(panes()[1]?.contains(moved)).toBe(true);
+    expect(moved.querySelector(".file-chip")).toBeNull();
   });
 
   describe("LaTeX projects", () => {
@@ -1858,7 +1860,9 @@ describe("App", () => {
       const view = EditorView.findFromDOM(content);
       act(() => view?.dispatch({ changes: { from: view.state.doc.length, insert: " B" } }));
       expect(await screen.findByRole("img", { name: "chưa lưu" })).toBeTruthy();
-      expect(screen.getByRole("button", { name: "A" })).toBeTruthy();
+      // The pick closed the panel; open it again to see the file's outline.
+      openPanel("Tệp của dự án");
+      expect(await screen.findByRole("button", { name: "A" })).toBeTruthy();
       fireEvent.keyDown(content, { key: "s", code: "KeyS", ctrlKey: true });
       expect(writeProjectFile).toHaveBeenCalledWith("luan-van", "main.tex", "\\section{A} B");
       await vi.waitFor(() => expect(screen.queryByRole("img", { name: "chưa lưu" })).toBeNull());

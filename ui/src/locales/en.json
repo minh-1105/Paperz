@@ -812,6 +812,7 @@
     "compileHint": "Compile (Ctrl+Enter)",
     "compiling": "Compiling…",
     "engine": "Engine",
+    "options": "Compile options",
     "auto": "Auto compile",
     "autoHint": "Compile again when you stop typing",
     "success": "Compiled · {{seconds}} s",

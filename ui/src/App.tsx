@@ -112,6 +112,7 @@ import { commonFolder, isOriginalFile, parentFolder, relativeIn, samePath } from
 import { NewProject, projectErrorText, texErrorText } from "./write/NewProject";
 import { OpenFolder } from "./write/OpenFolder";
 import { EditorPane } from "./write/EditorPane";
+import { FileChip } from "./write/FileChip";
 import { currentHeading, outline } from "./write/outline";
 import type { PdfJump } from "./write/PdfView";
 import { earlierKeys, headingKey, matchSections } from "./write/sectionLink";
@@ -1586,6 +1587,7 @@ export function App() {
               split={shell.split.write}
               onSplit={(pct) => update({ split: { ...shell.split, write: clampSplit(pct) } })}
               sync={synctexReady && project.file ? { toPdf, toSource: () => toSource() } : undefined}
+              lead={<FileChip path={project.file} dirty={openFile.dirty} />}
               left={
                 <EditorPane
                   projectId={projectId}

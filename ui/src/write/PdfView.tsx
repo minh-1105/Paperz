@@ -162,6 +162,7 @@ export function PdfView({
                 {
                   id: "zoom",
                   fold: tools.fold?.zoom ?? 6,
+                  end: tools.viewAtEnd,
                   node: <ZoomBar zoom={zoom} scale={scale} onZoom={setZoom} />,
                 },
               ]

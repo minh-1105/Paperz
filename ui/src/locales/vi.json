@@ -811,6 +811,7 @@
     "compileHint": "Biên dịch (Ctrl+Enter)",
     "compiling": "Đang biên dịch…",
     "engine": "Bộ biên dịch",
+    "options": "Tùy chọn biên dịch",
     "auto": "Tự biên dịch",
     "autoHint": "Biên dịch lại khi ngừng gõ",
     "success": "Biên dịch xong · {{seconds}} giây",

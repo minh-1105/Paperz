@@ -3106,6 +3106,62 @@ button.log-item:hover {
   min-width: 4px;
 }
 
+/* Write mode, above the editor: the open file first. It gives way before any control. */
+.file-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 200px;
+  flex: 0 1 auto;
+  padding: 0 8px 0 4px;
+  margin-right: 4px;
+  border-right: var(--hair);
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.file-chip > svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.file-chip .name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-chip .unsaved {
+  flex: none;
+  font-size: 15px;
+  line-height: 1;
+}
+
+/* Compile and the menu of its settings, one control. */
+.compile-split {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+.compile-split .compile-more {
+  width: 18px;
+}
+
+/* At the start of the row: the menu opens rightwards, the row cuts what goes past its sides. */
+.compile-split > .menu {
+  left: 0;
+  right: auto;
+}
+
+.pdf-toolbar > .tool-state {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
 .pdf-toolbar > .tool-fold,
 .pdf-toolbar > .tool-extra,
 .pdf-toolbar > .tool-status {

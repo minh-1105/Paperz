@@ -15,6 +15,8 @@ interface Props {
   right: ReactNode;
   /** SyncTeX jumps, as two arrows on the divider; left out when `synctex` is missing. */
   sync?: { toPdf: () => void; toSource: () => void };
+  /** What the toolbar above the editor starts with (the open file). */
+  lead?: ReactNode;
 }
 
 /** The PDF pane never gets narrower than this when both show: room for the two headers of
@@ -26,7 +28,7 @@ const PDF_PANE_MIN = 280;
 const EDITOR_PANE_MIN = 280;
 
 /** Write mode's two panes (source, PDF) with a divider to drag or move with ← / →. */
-export function WritePanes({ layout, split, onSplit, left, right, sync }: Props) {
+export function WritePanes({ layout, split, onSplit, left, right, sync, lead }: Props) {
   const { t } = useTranslation();
   const box = useRef<HTMLDivElement>(null);
   // The PDF pane's toolbar goes above the editor while both show, giving the PDF the row. With
@@ -87,7 +89,7 @@ export function WritePanes({ layout, split, onSplit, left, right, sync }: Props)
         <div className="pane-divider" aria-hidden />
       )}
       <div className={layout === "left" ? "pane hidden" : "pane"}>
-        <ToolbarHostContext.Provider value={hosted ? host : null}>{right}</ToolbarHostContext.Provider>
+        <ToolbarHostContext.Provider value={hosted && host ? { el: host, lead } : null}>{right}</ToolbarHostContext.Provider>
       </div>
     </div>
   );

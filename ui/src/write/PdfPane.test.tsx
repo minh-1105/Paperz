@@ -278,10 +278,41 @@ describe("PdfPane", () => {
     expect(screen.getByRole("alert").textContent).toContain("không có lualatex");
   });
 
-  it("changes the engine", () => {
+  it("changes the engine from the compile options, which then close", () => {
     const { handlers } = mount({ status: "idle" });
-    fireEvent.change(screen.getByRole("combobox", { name: "Bộ biên dịch" }), { target: { value: "pdf_latex" } });
+    const options = screen.getByRole("button", { name: "Tùy chọn biên dịch" });
+    fireEvent.click(options);
+    const menu = screen.getByRole("menu", { name: "Tùy chọn biên dịch" });
+    expect(within(menu).getByRole("menuitemradio", { name: "XeLaTeX" }).getAttribute("aria-checked")).toBe("true");
+    expect(within(menu).getByRole("menuitemradio", { name: "pdfLaTeX" }).getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(within(menu).getByRole("menuitemradio", { name: "pdfLaTeX" }));
     expect(handlers.onEngine).toHaveBeenCalledWith("pdf_latex");
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(options);
+  });
+
+  it("has no engine select in the row", () => {
+    mount({ status: "idle" });
+    expect(screen.queryByRole("combobox", { name: "Bộ biên dịch" })).toBeNull();
+  });
+
+  it("starts the row with compile and its state, the PDF's own controls after them", async () => {
+    mount({ status: "done", result: { ...failed, status: "success", messages: [] } }, api(), {
+      project: translatedPaper,
+    });
+    await screen.findAllByRole("img", { name: "Trang 1" });
+    const bar = screen.getByRole("toolbar", { name: "Công cụ PDF" });
+    const compile = within(bar).getByRole("button", { name: "Biên dịch" });
+    const state = within(bar).getByRole("button", { name: /^Thông báo biên dịch/ });
+    const views = within(bar).getByRole("radiogroup", { name: "Bản PDF đang xem" });
+    const save = within(bar).getByRole("button", { name: "Lưu" });
+    const before = (a: Element, b: Element) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(before(compile, state)).toBe(true);
+    expect(before(state, views)).toBe(true);
+    expect(before(views, save)).toBe(true);
+    const spacer = bar.querySelector(".spacer") as Element;
+    expect(before(spacer, views)).toBe(true);
   });
 
   it("saves the PDF under the project's name", async () => {
@@ -311,7 +342,7 @@ describe("PdfPane", () => {
 
   it("hides the compile log from its toggle, and remembers it", async () => {
     mount({ status: "done", result: { ...failed, status: "success", messages: [] } });
-    const toggle = screen.getByRole("button", { name: "Thông báo biên dịch" });
+    const toggle = screen.getByRole("button", { name: "Thông báo biên dịch: Biên dịch xong · 2.3 giây" });
     expect(toggle.getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByRole("region", { name: "Thông báo biên dịch" })).toBeTruthy();
     fireEvent.click(toggle);
@@ -329,9 +360,16 @@ describe("PdfPane", () => {
     expect(localStorage.getItem("paperz.compileLog")).toBe("0");
   });
 
-  it("cannot show a log before the first compile", () => {
+  it("has no log toggle before the first compile", () => {
     mount({ status: "idle" });
-    expect((screen.getByRole("button", { name: "Thông báo biên dịch" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: /Thông báo biên dịch/ })).toBeNull();
+  });
+
+  it("toggles the last compile's log from the state while compiling again", () => {
+    localStorage.setItem("paperz.compileLog", "0");
+    mount({ status: "running", last: { ...failed, status: "success", messages: [] } });
+    fireEvent.click(screen.getByRole("button", { name: "Thông báo biên dịch: Đang biên dịch…" }));
+    expect(screen.getByRole("region", { name: "Thông báo biên dịch" })).toBeTruthy();
   });
 
   it("shows a project image, and goes back", async () => {
@@ -394,12 +432,15 @@ describe("PdfPane", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("main.tex có chữ của s1.b4 hai lần.");
   });
 
-  it("turns auto compile on from its toggle", () => {
+  it("turns auto compile on from the compile options", () => {
     const { handlers } = mount({ status: "idle" });
-    const toggle = screen.getByRole("button", { name: "Tự biên dịch" });
-    expect(toggle.getAttribute("aria-pressed")).toBe("false");
-    fireEvent.click(toggle);
+    expect(screen.queryByRole("button", { name: "Tự biên dịch" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Tùy chọn biên dịch" }));
+    const auto = screen.getByRole("menuitemcheckbox", { name: "Tự biên dịch" });
+    expect(auto.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(auto);
     expect(handlers.onAuto).toHaveBeenCalledWith(true);
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 });
 

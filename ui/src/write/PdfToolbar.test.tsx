@@ -98,6 +98,25 @@ describe("PdfToolbar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Thêm" }));
     expect(screen.getAllByRole("combobox", { name: "Engine" })).toHaveLength(2);
   });
+
+  it("puts the tail and the controls marked end after the spacer, in that order", () => {
+    render(
+      <PdfToolbar
+        label="PDF"
+        start={<button type="button">Start</button>}
+        buttons={[open(), link({ end: true })]}
+        extras={[{ id: "zoom", fold: 6, end: true, node: <button type="button">Zoom</button> }]}
+        tail={<button type="button">Tail</button>}
+      />,
+    );
+    const bar = screen.getByRole("toolbar", { name: "PDF" });
+    const order = [...bar.children].map((el) =>
+      el.classList.contains("spacer")
+        ? "|"
+        : el.textContent || (el.getAttribute("aria-label") ?? el.querySelector("button")?.getAttribute("aria-label")),
+    );
+    expect(order.slice(0, 6)).toEqual(["Start", "Mở project", "|", "Tail", "Liên kết", "Zoom"]);
+  });
 });
 
 describe("PdfToolbar in a toolbar host", () => {
@@ -107,7 +126,7 @@ describe("PdfToolbar in a toolbar host", () => {
       <>
         <div data-testid="host" ref={setHost} />
         <div data-testid="pane">
-          <ToolbarHostContext.Provider value={host}>
+          <ToolbarHostContext.Provider value={host ? { el: host, lead: <span>main.tex</span> } : null}>
             <PdfToolbar label="PDF" buttons={[link(), open()]} />
           </ToolbarHostContext.Provider>
         </div>
@@ -122,5 +141,11 @@ describe("PdfToolbar in a toolbar host", () => {
     expect(within(screen.getByTestId("pane")).queryByRole("toolbar")).toBeNull();
     fireEvent.click(within(bar).getByRole("button", { name: "Thêm" }));
     expect(within(host).getByRole("menu")).toBeTruthy();
+  });
+
+  it("starts with the host's lead (the open file)", () => {
+    render(<Hosted />);
+    const bar = within(screen.getByTestId("host")).getByRole("toolbar", { name: "PDF" });
+    expect(bar.firstElementChild?.textContent).toBe("main.tex");
   });
 });

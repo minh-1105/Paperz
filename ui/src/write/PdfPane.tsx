@@ -10,7 +10,8 @@ import { CompileLog } from "./CompileLog";
 import { useLogShown } from "./logShown";
 import { texErrorText } from "./NewProject";
 import { useOverlayEdits } from "./overlayEdits";
-import { PdfToolbar, type PdfTools, type ToolStatus } from "./PdfToolbar";
+import { CompileButton } from "./CompileButton";
+import { PdfToolbar, StatusMark, type PdfTools, type ToolStatus } from "./PdfToolbar";
 import { PdfView, type PagePoint, type PdfJump } from "./PdfView";
 import { PdfViews } from "./PdfViews";
 import { loadPdfChoice, savePdfChoice, type PdfChoice } from "./pdfPlace";
@@ -53,13 +54,6 @@ export function previewKind(path: string): "image" | "pdf" | null {
   if (ext === "pdf") return "pdf";
   return ext in IMAGE_TYPES ? "image" : null;
 }
-
-const ENGINES: Engine[] = ["xe_latex", "pdf_latex", "lua_latex"];
-const ENGINE_LABEL: Record<Engine, string> = {
-  xe_latex: "XeLaTeX",
-  pdf_latex: "pdfLaTeX",
-  lua_latex: "LuaLaTeX",
-};
 
 interface Props {
   api: PdfPaneApi;
@@ -193,6 +187,7 @@ export function PdfPane(props: Props) {
   }, [showsOriginal, onOriginalShown]);
 
   const log = useLogShown(result);
+  const status = compileStatus(run, bytes !== null, t);
   const edits = useOverlayEdits(comparable ? props.onReadEdits : undefined, props.onOpenAt);
   const save = (kind: SaveKind) => {
     setSaveError(null);
@@ -252,48 +247,30 @@ export function PdfPane(props: Props) {
 
   const tools: PdfTools = {
     start: (
-      <Tooltip content={t("compile.compile")} shortcut="Ctrl+Enter" side="bottom">
-        <button
-          type="button"
-          className="ibtn compile-btn"
-          aria-label={t("compile.compile")}
-          onClick={compile.compile}
-          aria-busy={run.status === "running"}
-        >
-          <Icon name="play" />
-        </button>
-      </Tooltip>
+      <>
+        <CompileButton
+          onCompile={compile.compile}
+          busy={run.status === "running"}
+          auto={props.auto}
+          onAuto={props.onAuto}
+          engine={project.engine}
+          onEngine={props.onEngine}
+        />
+        {status && (
+          <span className="tool-state">
+            <StatusMark
+              status={status}
+              toggle={
+                result !== null
+                  ? { label: t("compile.log"), pressed: log.shown, onClick: log.toggle }
+                  : undefined
+              }
+            />
+          </span>
+        )}
+      </>
     ),
-    extras: [
-      {
-        id: "engine",
-        fold: 2,
-        node: (
-          <select
-            className="input narrow"
-            aria-label={t("compile.engine")}
-            title={t("compile.engine")}
-            value={project.engine}
-            onChange={(e) => props.onEngine(e.target.value as Engine)}
-          >
-            {ENGINES.map((e) => (
-              <option key={e} value={e}>
-                {ENGINE_LABEL[e]}
-              </option>
-            ))}
-          </select>
-        ),
-      },
-    ],
     buttons: [
-      {
-        id: "auto",
-        icon: "auto",
-        label: t("compile.auto"),
-        pressed: props.auto,
-        onClick: () => props.onAuto(!props.auto),
-        fold: 3,
-      },
       ...(edits.button ? [edits.button] : []),
       ...(pair && shownView !== "translated"
         ? [
@@ -304,25 +281,13 @@ export function PdfPane(props: Props) {
               disabled: original.status === "loading",
               onClick: rebuild,
               fold: 5 as const,
+              end: true,
             },
           ]
         : []),
     ],
-    status: compileStatus(run, bytes !== null, t),
     end: (
       <>
-        <Tooltip content={t("compile.log")} side="bottom">
-          <button
-            type="button"
-            className="ibtn"
-            aria-label={t("compile.log")}
-            aria-pressed={result !== null && log.shown}
-            disabled={result === null}
-            onClick={log.toggle}
-          >
-            <Icon name="log" />
-          </button>
-        </Tooltip>
         <SaveMenu
           hasPdf={bytes !== null}
           folder={
@@ -360,7 +325,8 @@ export function PdfPane(props: Props) {
         {edits.below}
       </>
     ),
-    fold: { source: 4, zoom: 4 },
+    fold: { source: 6, zoom: 5 },
+    viewAtEnd: true,
   };
 
   return (

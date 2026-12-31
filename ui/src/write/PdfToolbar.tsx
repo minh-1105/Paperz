@@ -24,6 +24,8 @@ export interface ToolButton {
   shortcut?: string;
   /** Left out: never folds. */
   fold?: Fold;
+  /** After the spacer, with the PDF's own controls, instead of before it. */
+  end?: boolean;
 }
 
 /** A control that is not a plain button (the engine select), folding like one. In the
@@ -32,6 +34,8 @@ export interface ToolExtra {
   id: string;
   fold: Fold;
   node: ReactNode;
+  /** After the spacer, as for a button. */
+  end?: boolean;
 }
 
 export interface ToolStatus {
@@ -53,6 +57,9 @@ export interface PdfTools {
   below?: ReactNode;
   /** Fold levels of the view's own controls. */
   fold?: { source?: Fold; zoom?: Fold };
+  /** The view's own controls (view choice, linked scrolling, zoom) after the spacer, so the
+   *  row starts with the pane's (Write: the open file, compile, its state). */
+  viewAtEnd?: boolean;
 }
 
 /** The status folds last. */
@@ -66,6 +73,8 @@ interface Props {
   buttons: ToolButton[];
   extras?: ToolExtra[];
   status?: ToolStatus;
+  /** First after the spacer, never folds. */
+  tail?: ReactNode;
   /** Last in the row (before the more button), never folds. */
   end?: ReactNode;
 }
@@ -73,7 +82,7 @@ interface Props {
 /** One row of icon buttons above a PDF, or above the editor when the panes give it a slot
  *  there (`ToolbarHostContext`). It never wraps: as it gets narrower, the controls with a fold
  *  level go, in order, into the more menu at its end (CSS container queries). */
-export function PdfToolbar({ label, start, buttons, extras = [], status, end }: Props) {
+export function PdfToolbar({ label, start, buttons, extras = [], status, tail, end }: Props) {
   const { t } = useTranslation();
   const [menu, setMenu] = useState(false);
   const more = useRef<HTMLButtonElement>(null);
@@ -87,16 +96,14 @@ export function PdfToolbar({ label, start, buttons, extras = [], status, end }: 
   const host = useContext(ToolbarHostContext);
   const bar = (
     <div className="pdf-toolbar" role="toolbar" aria-label={label}>
+      {host?.lead}
       {start}
-      {buttons.map((b) => (
-        <ToolIcon key={b.id} button={b} />
-      ))}
-      {extras.map((x) => (
-        <span key={x.id} className="tool-extra" data-fold={x.fold}>
-          {x.node}
-        </span>
-      ))}
+      {buttons.filter((b) => !b.end).map(toolIcon)}
+      {extras.filter((x) => !x.end).map(toolExtra)}
       <span className="spacer" />
+      {tail}
+      {buttons.filter((b) => b.end).map(toolIcon)}
+      {extras.filter((x) => x.end).map(toolExtra)}
       {status && (
         <span className="tool-status" data-fold={STATUS_FOLD}>
           <StatusMark status={status} />
@@ -132,8 +139,15 @@ export function PdfToolbar({ label, start, buttons, extras = [], status, end }: 
       )}
     </div>
   );
-  return host ? createPortal(bar, host) : bar;
+  return host ? createPortal(bar, host.el) : bar;
 }
+
+const toolIcon = (b: ToolButton) => <ToolIcon key={b.id} button={b} />;
+const toolExtra = (x: ToolExtra) => (
+  <span key={x.id} className="tool-extra" data-fold={x.fold}>
+    {x.node}
+  </span>
+);
 
 function ToolIcon({ button: b }: { button: ToolButton }) {
   const node = (
@@ -221,15 +235,37 @@ const STATUS_ICON: Record<Exclude<ToolStatus["kind"], "running">, IconName> = {
   info: "statusInfo",
 };
 
-/** A small mark for a state, its words in a tooltip and for screen readers. */
-export function StatusMark({ status }: { status: ToolStatus }) {
+/** A small mark for a state, its words in a tooltip and for screen readers. With `toggle`
+ *  it is a button too (the compile state opens its log). */
+export function StatusMark({
+  status,
+  toggle,
+}: {
+  status: ToolStatus;
+  toggle?: { label: string; pressed: boolean; onClick: () => void };
+}) {
+  const mark = status.kind === "running" ? <Spinner size={14} /> : <Icon name={STATUS_ICON[status.kind]} />;
   return (
     <>
-      <Tooltip content={status.text} side="bottom">
-        <span className={`status-mark ${status.kind}`} aria-hidden>
-          {status.kind === "running" ? <Spinner size={14} /> : <Icon name={STATUS_ICON[status.kind]} />}
-        </span>
-      </Tooltip>
+      {toggle ? (
+        <Tooltip content={`${status.text} · ${toggle.label}`} side="bottom">
+          <button
+            type="button"
+            className={`ibtn status-mark ${status.kind}`}
+            aria-label={`${toggle.label}: ${status.text}`}
+            aria-pressed={toggle.pressed}
+            onClick={toggle.onClick}
+          >
+            {mark}
+          </button>
+        </Tooltip>
+      ) : (
+        <Tooltip content={status.text} side="bottom">
+          <span className={`status-mark ${status.kind}`} aria-hidden>
+            {mark}
+          </span>
+        </Tooltip>
+      )}
       {status.shown && (
         <span className="status-text" aria-hidden>
           {status.text}

@@ -32,12 +32,17 @@ describe("WritePanes", () => {
   it("puts a toolbar slot over the left pane and hands it to the right one", () => {
     function Probe() {
       const host = useContext(ToolbarHostContext);
-      return <span data-testid="probe">{String(host?.className)}</span>;
+      return (
+        <span data-testid="probe">
+          {String(host?.el.className)}
+          {host?.lead}
+        </span>
+      );
     }
     const { container, rerender } = render(
-      <WritePanes layout="both" split={50} onSplit={() => {}} left="L" right={<Probe />} />,
+      <WritePanes layout="both" split={50} onSplit={() => {}} left="L" right={<Probe />} lead="main.tex" />,
     );
-    expect(screen.getByTestId("probe").textContent).toBe("pane-toolbar");
+    expect(screen.getByTestId("probe").textContent).toBe("pane-toolbarmain.tex");
     expect(container.querySelector(".pane:first-child > .pane-toolbar")).toBeTruthy();
     rerender(<WritePanes layout="right" split={50} onSplit={() => {}} left="L" right={<Probe />} />);
     expect(screen.getByTestId("probe").textContent).toBe("undefined");

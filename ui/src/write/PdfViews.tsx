@@ -66,6 +66,7 @@ export function PdfViews(props: Props) {
   const left = useRef<PdfPagesHandle>(null);
   const right = useRef<PdfPagesHandle>(null);
   const both = view === "both";
+  const atEnd = tools.viewAtEnd ?? false;
 
   const link = (on: boolean) => {
     setLinked(on);
@@ -83,6 +84,7 @@ export function PdfViews(props: Props) {
                 label: t("compare.linked"),
                 pressed: linked,
                 onClick: () => link(!linked),
+                end: atEnd,
               },
             ]
           : []),
@@ -94,6 +96,7 @@ export function PdfViews(props: Props) {
                 label: props.wide ? t("compare.showSource") : t("compare.hideSource"),
                 onClick: () => props.onWide?.(!props.wide),
                 fold: tools.fold?.source ?? 4,
+                end: atEnd,
               },
             ]
           : []),
@@ -102,7 +105,7 @@ export function PdfViews(props: Props) {
   const single = view === "original" ? originalZoom : translatedZoom;
   const zoom = both
     ? []
-    : [{ id: "zoom", fold: tools.fold?.zoom ?? 6, node: <SideZoom zoom={single} /> }];
+    : [{ id: "zoom", fold: tools.fold?.zoom ?? 6, end: atEnd, node: <SideZoom zoom={single} /> }];
   const choice = (value: PdfChoice, icon: IconName, label: string) => ({
     value,
     ariaLabel: label,
@@ -114,27 +117,36 @@ export function PdfViews(props: Props) {
     ),
   });
 
+  const views = (
+    <SegmentedControl<PdfChoice>
+      variant="tray"
+      size="sm"
+      aria-label={t("compare.view")}
+      value={view}
+      onChange={props.onView}
+      options={[
+        choice("original", "original", t("compare.original")),
+        choice("translated", "translated", t("compare.translated")),
+        choice("both", "sideBySide", t("compare.both")),
+      ]}
+    />
+  );
+
   return (
     <div className="pdf-view">
       <PdfToolbar
         label={t("toolbar.pdf")}
         start={
-          <>
-            {tools.start}
-            <SegmentedControl<PdfChoice>
-              variant="tray"
-              size="sm"
-              aria-label={t("compare.view")}
-              value={view}
-              onChange={props.onView}
-              options={[
-                choice("original", "original", t("compare.original")),
-                choice("translated", "translated", t("compare.translated")),
-                choice("both", "sideBySide", t("compare.both")),
-              ]}
-            />
-          </>
+          atEnd ? (
+            tools.start
+          ) : (
+            <>
+              {tools.start}
+              {views}
+            </>
+          )
         }
+        tail={atEnd ? views : undefined}
         buttons={[...own, ...(tools.buttons ?? [])]}
         extras={[...(tools.extras ?? []), ...zoom]}
         status={tools.status}
