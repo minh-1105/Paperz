@@ -56,6 +56,30 @@ describe("latexHighlight", () => {
     expect(new Set(kinds).size).toBe(kinds.length);
   });
 
+  /** The class stex gives an unmatched closing brace: its error. */
+  const errorClass = () => classes("a }").get("}");
+
+  it("does not mark valid math as an error", () => {
+    expect(errorClass()).toBeDefined();
+    const c = classes("\\[ f(x) = y. \\] $\\text{với mọi} \\|v\\| \\, a \\\\ b \\ c$");
+    expect([...c.values()]).not.toContain(errorClass());
+  });
+
+  it("colours a math environment like inline math", () => {
+    const inline = classes("$x^2$");
+    const env = classes("\\begin{equation}\nx^2 + \\alpha\n\\end{equation}");
+    expect(env.get("x")).toBe(inline.get("x"));
+    expect(env.get("2")).toBe(inline.get("2"));
+    expect(env.get("\\alpha")).toBe(inline.get("\\begin") ?? env.get("\\begin"));
+    expect(env.get("equation")).toBe(classes("\\begin{itemize}").get("itemize"));
+  });
+
+  it("colours an environment name inside math as an argument", () => {
+    const c = classes("\\[ \\begin{aligned} a \\end{aligned} \\]");
+    expect(c.get("aligned")).toBe(classes("\\begin{itemize}").get("itemize"));
+    expect(c.get("a")).toBe(classes("$a$").get("a"));
+  });
+
   it("reads every colour from a token", () => {
     const rules = latexHighlight.module?.getRules() ?? "";
     for (const token of ["command", "argument", "math-delim", "math", "number", "bracket", "error"]) {

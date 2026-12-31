@@ -90,6 +90,23 @@ const props = (over: Partial<ComponentProps<typeof Reader>> = {}): ComponentProp
   ...over,
 });
 
+describe("code and tables", () => {
+  it("marks a code block as code, a table not", () => {
+    const blocks: SectionView["blocks"] = [
+      { block: { type: "code", id: "s1.c", text: "x = 1" }, checks: [] },
+      { block: { type: "table", id: "s1.t", markdown: "| a |" }, checks: [] },
+    ];
+    const { container } = render(<Reader {...props({ view: { ...view, blocks } })} />);
+    const pres = [...container.querySelectorAll("pre.code")];
+    const code = pres.filter((p) => p.textContent === "x = 1");
+    const table = pres.filter((p) => p.textContent === "| a |");
+    expect(code.length).toBeGreaterThan(0);
+    expect(table.length).toBeGreaterThan(0);
+    for (const p of code) expect(p.classList.contains("code-block")).toBe(true);
+    for (const p of table) expect(p.classList.contains("code-block")).toBe(false);
+  });
+});
+
 describe("readerColumns", () => {
   it("sizes the panes for each layout", () => {
     expect(readerColumns("both", 35)).toBe("35% 28px 1fr");

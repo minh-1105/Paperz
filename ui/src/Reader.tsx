@@ -409,7 +409,7 @@ function Original({ block, view }: { block: Block; view: SectionView }) {
     case "equation":
       return <Formula latex={block.latex} display />;
     case "code":
-      return <pre className="code">{block.text}</pre>;
+      return <pre className="code code-block">{block.text}</pre>;
     case "figure":
       return (
         <figure>

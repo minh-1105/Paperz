@@ -68,6 +68,10 @@ describe.each(Object.entries(themes))("code colours in theme %s", (_, theme) => 
   it.each(CODE.map((fg) => [fg]))("%s stays legible when selected (3:1 on editor-selection)", (fg) => {
     expect(contrast(theme, fg, "editor-selection")).toBeGreaterThanOrEqual(3);
   });
+
+  it("sets paper code apart from the prose around it", () => {
+    expect(contrast(theme, "code-text", "ink")).toBeGreaterThanOrEqual(1.4);
+  });
 });
 
 describe.each(Object.entries(themes))("theme %s", (_, theme) => {
@@ -101,9 +105,16 @@ function rule(selector: string): string {
 }
 
 describe("themes", () => {
-  it("shows paper code in the code colour", () => {
-    expect(rule(".code")).toContain("color: var(--code-text);");
+  it("shows paper code in the code colour, tables in ink", () => {
+    expect(rule(".code-block")).toContain("color: var(--code-text);");
+    expect(rule(".code")).not.toContain("color:");
     expect(rule(".visual-block pre")).toContain("color: var(--code-text);");
+  });
+
+  it("marks the other matches of the selection with a token, not CodeMirror's green", () => {
+    const match = rule(".latex-editor .cm-editor .cm-selectionMatch");
+    expect(match).toContain("background: none;");
+    expect(match).toContain("var(--");
   });
 
   it("keep PDF pages white", () => {

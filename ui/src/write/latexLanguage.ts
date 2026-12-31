@@ -3,11 +3,16 @@
  *  errors with a wavy underline, math on its own ground; `\begin…\end` folds. */
 import { RangeSetBuilder, type EditorState, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
-import { HighlightStyle, StreamLanguage, foldService, syntaxHighlighting } from "@codemirror/language";
+import {
+  HighlightStyle,
+  StreamLanguage,
+  foldService,
+  syntaxHighlighting,
+  type StreamParser,
+  type StringStream,
+} from "@codemirror/language";
 import { stex } from "@codemirror/legacy-modes/mode/stex";
 import { tags } from "@lezer/highlight";
-
-const latex = StreamLanguage.define(stex);
 
 /** The highlight style; every colour is a token of `styles.css`, set per theme. */
 export const latexHighlight = HighlightStyle.define([
@@ -22,6 +27,110 @@ export const latexHighlight = HighlightStyle.define([
 ]);
 
 const MATH_ENVS = "equation|align|gather|multline|flalign|alignat|eqnarray|displaymath|math";
+const MATH_BEGIN = new RegExp(`^\\\\begin\\{(${MATH_ENVS})(\\*?)\\}`);
+
+interface LatexState {
+  /** stex's own state, for the text outside math. */
+  inner: unknown;
+  /** What closes the math being read (`$`, `$$`, `\]`, `\)`, `\end{name}`), or null. */
+  close: string | null;
+  /** A math environment's `\begin{name}` is being read; its math starts at column `end`. */
+  opening: { name: string; end: number } | null;
+  /** In math, after `\begin` / `\end`: 1 before its `{`, 2 inside it. */
+  envName: 0 | 1 | 2;
+}
+
+/** A token of math. stex's own math mode marks every character it does not list (a full stop,
+ *  `\\`, `\|`, a Vietnamese letter) as an error, and does not enter math inside `equation`. */
+function mathToken(stream: StringStream, state: LatexState): string | null {
+  if (stream.eatSpace()) return null;
+  if (state.envName === 1) {
+    if (stream.eat("{")) {
+      state.envName = 2;
+      return "bracket";
+    }
+    state.envName = 0;
+  }
+  if (state.envName === 2) {
+    if (stream.match(/^[A-Za-z*]+/)) return "atom";
+    state.envName = 0;
+    if (stream.eat("}")) return "bracket";
+  }
+  if (stream.match(/^\\(?:begin|end)(?=\{)/)) {
+    state.envName = 1;
+    return "tag";
+  }
+  if (stream.match(/^\\[A-Za-z@]+/) || stream.match(/^\\./) || stream.match(/^[\^_&]/)) return "tag";
+  if (stream.match(/^\p{L}+/u)) return "variableName.special";
+  if (stream.match(/^(\d+\.\d*|\d*\.\d+|\d+)/)) return "number";
+  const ch = stream.next();
+  if (ch === "%") {
+    stream.skipToEnd();
+    return "comment";
+  }
+  return ch !== undefined && "{}[]()".includes(ch) ? "bracket" : null;
+}
+
+const MATH_OPENERS: [string, string][] = [
+  ["$$", "$$"],
+  ["$", "$"],
+  ["\\[", "\\]"],
+  ["\\(", "\\)"],
+];
+
+/** stex for the text, own tokens for math: `$…$`, `\[…\]`, `\(…\)` and math environments. */
+const latexParser: StreamParser<LatexState> = {
+  ...(stex as StreamParser<unknown>),
+  name: "latex",
+  startState: (unit) => ({ inner: stex.startState?.(unit), close: null, opening: null, envName: 0 }),
+  copyState: (state) => ({
+    inner: stex.copyState ? stex.copyState(state.inner) : state.inner,
+    close: state.close,
+    opening: state.opening && { ...state.opening },
+    envName: state.envName,
+  }),
+  blankLine: (state, unit) => {
+    // Math never runs across a blank line.
+    state.close = null;
+    state.opening = null;
+    state.envName = 0;
+    stex.blankLine?.(state.inner, unit);
+  },
+  token(stream, state) {
+    const { close } = state;
+    if (close !== null) {
+      if (close.startsWith("\\end{")) {
+        if (!stream.match(close, false)) return mathToken(stream, state);
+        state.close = null;
+        return stex.token(stream, state.inner);
+      }
+      if (stream.match(close)) {
+        state.close = null;
+        return "keyword";
+      }
+      return mathToken(stream, state);
+    }
+    for (const [open, end] of MATH_OPENERS) {
+      if (stream.match(open)) {
+        state.close = end;
+        return "keyword";
+      }
+    }
+    const begin = stream.match(MATH_BEGIN, false);
+    if (begin && typeof begin === "object") {
+      state.opening = { name: `${begin[1] ?? ""}${begin[2] ?? ""}`, end: stream.pos + begin[0].length };
+    }
+    const style = stex.token(stream, state.inner);
+    if (state.opening && stream.pos >= state.opening.end) {
+      state.close = `\\end{${state.opening.name}}`;
+      state.opening = null;
+    }
+    return style;
+  },
+};
+
+const latex = StreamLanguage.define(latexParser);
+
 const MATH = new RegExp(
   [
     "\\$\\$[\\s\\S]*?\\$\\$",

@@ -153,7 +153,7 @@
   --code-number: #e0a084;
   --code-bracket: #ebcb8b;
   --code-error: #e59aa2;
-  --code-text: #d8dee9;
+  --code-text: #93b2cd;
 }
 
 @media (prefers-contrast: more) {
@@ -767,12 +767,16 @@ button {
 .code {
   font-family: var(--mono);
   font-size: 13px;
-  color: var(--code-text);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   border-left: 2px solid var(--ink);
   padding-left: 10px;
   margin: 6px 0;
+}
+
+/* A paper's code (not a table, which shares `.code`): in the code colour, apart from prose. */
+.code-block {
+  color: var(--code-text);
 }
 
 .math.display {
@@ -2278,6 +2282,14 @@ select.input {
 
 .latex-editor .cm-searchMatch {
   outline: 1px dashed var(--ink);
+  background: none;
+}
+
+/* The other places of the selected word: an outline in the muted ink, not CodeMirror's green,
+ * which hides the code colours in Night. */
+.latex-editor .cm-editor .cm-selectionMatch {
+  outline: 1px solid var(--muted);
+  outline-offset: -1px;
   background: none;
 }
 
