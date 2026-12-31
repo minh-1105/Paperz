@@ -93,7 +93,19 @@ describe.each(Object.entries(themes))("theme %s", (_, theme) => {
   });
 });
 
+/** The body of the first rule written exactly as `selector {`. */
+function rule(selector: string): string {
+  const start = css.indexOf(`\n${selector} {`);
+  if (start < 0) throw new Error(`no ${selector}`);
+  return css.slice(start, css.indexOf("\n}", start));
+}
+
 describe("themes", () => {
+  it("shows paper code in the code colour", () => {
+    expect(rule(".code")).toContain("color: var(--code-text);");
+    expect(rule(".visual-block pre")).toContain("color: var(--code-text);");
+  });
+
   it("keep PDF pages white", () => {
     for (const theme of Object.values(themes)) expect(theme.page).toBe("#fff");
   });

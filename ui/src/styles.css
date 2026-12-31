@@ -767,6 +767,7 @@ button {
 .code {
   font-family: var(--mono);
   font-size: 13px;
+  color: var(--code-text);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   border-left: 2px solid var(--ink);
@@ -2980,6 +2981,7 @@ button.log-item:hover {
 }
 
 .visual-block pre {
+  color: var(--code-text);
   margin: 6px 0 12px;
   padding: 8px 10px;
   border: var(--hair);

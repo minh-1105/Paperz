@@ -45,6 +45,9 @@ The user dropped the black-and-white-only rule (2026-12-24) and asked for three 
 - The rule "black and white only" goes from `AGENTS.md`, the UI spec and the header of `styles.css`; "status by shape, never by colour alone" stays (Claude's call, see anti-goals).
 - The two new themes and their colours above (Claude's call, open to the user's change after trying them).
 - PDF pages untouched: no tint, dimming or inversion (user).
+- 2026-12-31 (user): LaTeX code in the editor and paper code blocks are coloured in every theme,
+  Black and white included (`2026-12-31-code-colours-design.md`); the rest of Black and white
+  stays as it was.
 
 ## Left to the builder
 
