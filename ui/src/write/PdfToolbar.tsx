@@ -1,9 +1,11 @@
-import { useCallback, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useContext, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Spinner } from "../components/ui/spinner-clean";
 import { Tooltip } from "../components/ui/tooltip-clean";
 import { Icon, type IconName } from "../shell/icons";
 import { useDismiss } from "../shell/useDismiss";
+import { ToolbarHostContext } from "./toolbarHost";
 
 /** How soon a control folds into the more menu: each level hides below a fixed toolbar
  *  width (styles.css, "PDF toolbar": 1 at 760 px … 7 at 340 px). A toolbar picks levels for
@@ -68,8 +70,9 @@ interface Props {
   end?: ReactNode;
 }
 
-/** One row of icon buttons above a PDF. It never wraps: as it gets narrower, the controls
- *  with a fold level go, in order, into the more menu at its end (CSS container queries). */
+/** One row of icon buttons above a PDF, or above the editor when the panes give it a slot
+ *  there (`ToolbarHostContext`). It never wraps: as it gets narrower, the controls with a fold
+ *  level go, in order, into the more menu at its end (CSS container queries). */
 export function PdfToolbar({ label, start, buttons, extras = [], status, end }: Props) {
   const { t } = useTranslation();
   const [menu, setMenu] = useState(false);
@@ -81,7 +84,8 @@ export function PdfToolbar({ label, start, buttons, extras = [], status, end }: 
     setMenu(false);
     more.current?.focus();
   }, []);
-  return (
+  const host = useContext(ToolbarHostContext);
+  const bar = (
     <div className="pdf-toolbar" role="toolbar" aria-label={label}>
       {start}
       {buttons.map((b) => (
@@ -128,6 +132,7 @@ export function PdfToolbar({ label, start, buttons, extras = [], status, end }: 
       )}
     </div>
   );
+  return host ? createPortal(bar, host) : bar;
 }
 
 function ToolIcon({ button: b }: { button: ToolButton }) {

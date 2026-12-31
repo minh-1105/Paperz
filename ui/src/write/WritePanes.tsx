@@ -1,9 +1,10 @@
-import { useRef, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { readerColumns } from "../Reader";
 import { Icon } from "../shell/icons";
 import { ResizeHandle } from "../shell/ResizeHandle";
 import { SPLIT_MAX, SPLIT_MIN, clampSplit, type Layout } from "../shell/layout";
+import { ToolbarHostContext } from "./toolbarHost";
 
 interface Props {
   layout: Layout;
@@ -24,6 +25,9 @@ const PDF_PANE_MIN = 280;
 export function WritePanes({ layout, split, onSplit, left, right, sync }: Props) {
   const { t } = useTranslation();
   const box = useRef<HTMLDivElement>(null);
+  // The PDF pane's toolbar goes above the editor while that pane shows, giving the PDF the row.
+  const [host, setHost] = useState<HTMLDivElement | null>(null);
+  const editorShown = layout !== "right";
   const toPct = (clientX: number) => {
     const rect = box.current?.getBoundingClientRect();
     if (!rect || rect.width <= 0) return split;
@@ -35,7 +39,10 @@ export function WritePanes({ layout, split, onSplit, left, right, sync }: Props)
       ref={box}
       style={{ gridTemplateColumns: readerColumns(layout, split, 28, PDF_PANE_MIN) }}
     >
-      <div className={layout === "right" ? "pane hidden" : "pane"}>{left}</div>
+      <div className={editorShown ? "pane" : "pane hidden"}>
+        {editorShown && <div className="pane-toolbar" ref={setHost} />}
+        {left}
+      </div>
       {layout === "both" ? (
         <ResizeHandle
           className="pane-divider"
@@ -73,7 +80,9 @@ export function WritePanes({ layout, split, onSplit, left, right, sync }: Props)
       ) : (
         <div className="pane-divider" aria-hidden />
       )}
-      <div className={layout === "left" ? "pane hidden" : "pane"}>{right}</div>
+      <div className={layout === "left" ? "pane hidden" : "pane"}>
+        <ToolbarHostContext.Provider value={editorShown ? host : null}>{right}</ToolbarHostContext.Provider>
+      </div>
     </div>
   );
 }

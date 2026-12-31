@@ -1,7 +1,9 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import "../i18n";
 import { PdfToolbar, type ToolButton } from "./PdfToolbar";
+import { ToolbarHostContext } from "./toolbarHost";
 
 const open = (over: Partial<ToolButton> = {}): ToolButton => ({
   id: "open",
@@ -95,5 +97,30 @@ describe("PdfToolbar", () => {
     expect(screen.getAllByRole("combobox", { name: "Engine" })).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Thêm" }));
     expect(screen.getAllByRole("combobox", { name: "Engine" })).toHaveLength(2);
+  });
+});
+
+describe("PdfToolbar in a toolbar host", () => {
+  function Hosted() {
+    const [host, setHost] = useState<HTMLDivElement | null>(null);
+    return (
+      <>
+        <div data-testid="host" ref={setHost} />
+        <div data-testid="pane">
+          <ToolbarHostContext.Provider value={host}>
+            <PdfToolbar label="PDF" buttons={[link(), open()]} />
+          </ToolbarHostContext.Provider>
+        </div>
+      </>
+    );
+  }
+
+  it("renders into the host when there is one, its more menu too", () => {
+    render(<Hosted />);
+    const host = screen.getByTestId("host");
+    const bar = within(host).getByRole("toolbar", { name: "PDF" });
+    expect(within(screen.getByTestId("pane")).queryByRole("toolbar")).toBeNull();
+    fireEvent.click(within(bar).getByRole("button", { name: "Thêm" }));
+    expect(within(host).getByRole("menu")).toBeTruthy();
   });
 });

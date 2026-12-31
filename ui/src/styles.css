@@ -2155,6 +2155,18 @@ select.input {
   visibility: hidden;
 }
 
+/* The slot above the editor that holds the PDF pane's toolbar. */
+.pane-toolbar {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pane-toolbar:empty {
+  display: none;
+}
+
 .pane-divider.resize {
   width: auto;
   margin: 0;

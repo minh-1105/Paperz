@@ -1400,6 +1400,21 @@ describe("App", () => {
     expect(screen.queryByRole("complementary")).toBeNull();
   });
 
+  it("shows the PDF toolbar above the editor, and above the PDF with only the PDF shown", async () => {
+    wide();
+    projects = [thesis];
+    tree = [{ path: "main.tex", kind: "file", size: 5 }];
+    writeProject("main.tex");
+    render(<App />);
+    const bar = await screen.findByRole("toolbar", { name: "Công cụ PDF" });
+    const panes = () => document.querySelectorAll(".write-panes > .pane");
+    expect(panes()[0]?.contains(bar)).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Bố cục" }));
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /^Chỉ PDF/ }));
+    const moved = await screen.findByRole("toolbar", { name: "Công cụ PDF" });
+    expect(panes()[1]?.contains(moved)).toBe(true);
+  });
+
   describe("LaTeX projects", () => {
     it("the Library lists projects; opening one switches to write mode with its name", async () => {
       projects = [thesis];
