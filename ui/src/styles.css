@@ -2194,6 +2194,58 @@ select.input {
   background: var(--editor-selection) !important;
 }
 
+/* Suggestions (Ctrl+Space or after \): the theme's paper and ink, the row picked shown with the
+ * selection ground and an outline, so it does not rest on colour alone. */
+.latex-editor .cm-tooltip.cm-latex-complete {
+  background: var(--paper);
+  color: var(--ink);
+  border: var(--edge);
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+
+.latex-editor .cm-tooltip.cm-latex-complete > ul {
+  max-height: 16em;
+  min-width: 22em;
+}
+
+.latex-editor .cm-tooltip.cm-latex-complete > ul > li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 8px;
+}
+
+.latex-editor .cm-editor .cm-tooltip.cm-latex-complete > ul > li[aria-selected] {
+  background: var(--editor-selection);
+  color: var(--ink);
+  outline: 1px solid var(--ink);
+  outline-offset: -1px;
+}
+
+.latex-editor .cm-latex-kind {
+  flex: none;
+  min-width: 4.5em;
+  padding: 0 4px;
+  border: var(--hair);
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 10.5px;
+  text-align: center;
+}
+
+.latex-editor .cm-latex-complete .cm-completionMatchedText {
+  text-decoration: underline;
+}
+
+.latex-editor .cm-latex-complete .cm-completionDetail {
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-style: normal;
+}
+
 .latex-editor .cm-matchingBracket {
   outline: 1px solid var(--ink);
   background: none;

@@ -1551,6 +1551,7 @@ export function App() {
                   path={project.file}
                   file={openFile}
                   readOnly={openReadOnly}
+                  mainFile={projectMeta?.main_file ?? null}
                   gotoLine={gotoLine}
                   onCompile={compile.compile}
                   marks={errorLines}

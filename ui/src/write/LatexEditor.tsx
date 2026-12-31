@@ -15,6 +15,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirro
 import { bracketMatching, foldGutter, foldKeymap, indentOnInput } from "@codemirror/language";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
 import { latexSupport } from "./latexLanguage";
+import { latexAutocomplete } from "./latexCompletion";
 
 /** Marks the lines the last compile reported errors on, in a gutter of their own. */
 const setMarks = StateEffect.define<number[]>();
@@ -82,11 +83,14 @@ interface Props {
   /** No change gets in (the original's file of a pair); it can still be read and searched.
    *  Read when the editor opens, as `value` is. */
   readOnly?: boolean;
+  /** Text of other project files (the main file) whose `\newcommand`s are suggested too; a
+   *  later value is used the next time the list opens. */
+  otherText?: string;
 }
 
 /** The LaTeX source editor (CodeMirror 6): line numbers that follow wrapped lines, undo,
- *  search and replace (Ctrl+F), bracket matching, folding of environments; Ctrl+S saves,
- *  Ctrl+Enter compiles. */
+ *  search and replace (Ctrl+F), bracket matching, folding of environments, suggestions of
+ *  commands (after `\`, or Ctrl+Space); Ctrl+S saves, Ctrl+Enter compiles. */
 export function LatexEditor({
   value,
   onChange,
@@ -97,14 +101,15 @@ export function LatexEditor({
   gotoLine,
   label,
   readOnly = false,
+  otherText = "",
 }: Props) {
   const { t } = useTranslation();
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   // The latest callbacks, read by the editor's listeners.
-  const handlers = useRef({ onChange, onSave, onCompile, onCursor });
+  const handlers = useRef({ onChange, onSave, onCompile, onCursor, otherText });
   useEffect(() => {
-    handlers.current = { onChange, onSave, onCompile, onCursor };
+    handlers.current = { onChange, onSave, onCompile, onCursor, otherText };
   });
 
   useEffect(() => {
@@ -127,6 +132,14 @@ export function LatexEditor({
           search({ top: true }),
           EditorView.lineWrapping,
           latexSupport(),
+          readOnly
+            ? []
+            : latexAutocomplete({
+                describe: (key) => t(`write.cmd.${key}`),
+                kindMark: (kind) => t(`write.complete.${kind}`),
+                otherText: () => handlers.current.otherText,
+              }),
+          EditorState.phrases.of({ Completions: t("write.complete.label") }),
           keymap.of([
             {
               key: "Mod-s",

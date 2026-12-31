@@ -1,10 +1,11 @@
-import { fireEvent, render } from "@testing-library/react";
+import { fireEvent, render, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { EditorView } from "@codemirror/view";
+import { completionStatus, currentCompletions, startCompletion } from "@codemirror/autocomplete";
 import "../i18n";
 import { LatexEditor, markedLines } from "./LatexEditor";
 
-function mount(value = "\\section{A}\ntext", marks?: number[]) {
+function mount(value = "\\section{A}\ntext", marks?: number[], otherText?: string) {
   const onChange = vi.fn();
   const onSave = vi.fn();
   const onCompile = vi.fn();
@@ -15,6 +16,7 @@ function mount(value = "\\section{A}\ntext", marks?: number[]) {
       onSave={onSave}
       onCompile={onCompile}
       marks={marks}
+      otherText={otherText}
       label="main.tex"
     />,
   );
@@ -23,6 +25,35 @@ function mount(value = "\\section{A}\ntext", marks?: number[]) {
   if (!view) throw new Error("no editor");
   return { onChange, onSave, onCompile, content, view, utils };
 }
+
+const labels = (view: EditorView) => currentCompletions(view.state).map((c) => c.label);
+
+describe("LatexEditor suggestions", () => {
+  it("opens suggestions after a backslash, with descriptions", async () => {
+    const { view } = mount("");
+    view.dispatch({ changes: { from: 0, insert: "\\textb" }, selection: { anchor: 6 }, userEvent: "input.type" });
+    await waitFor(() => expect(labels(view)).toContain("\\textbf"));
+    await waitFor(() => expect(document.querySelector(".cm-tooltip-autocomplete")).not.toBeNull());
+    const list = document.querySelector(".cm-tooltip-autocomplete") as HTMLElement;
+    expect(list.textContent).toContain("chữ đậm");
+    expect(list.querySelector("[role=listbox]")?.getAttribute("aria-label")).toBe("Gợi ý lệnh LaTeX");
+  });
+
+  it("has no suggestions when read-only", () => {
+    render(<LatexEditor value="\\te" onChange={vi.fn()} onSave={vi.fn()} label="x_en.tex" readOnly />);
+    const view = EditorView.findFromDOM(document.querySelector(".cm-content") as HTMLElement);
+    if (!view) throw new Error("no editor");
+    startCompletion(view);
+    expect(completionStatus(view.state)).toBeNull();
+  });
+
+  it("offers commands from otherText", async () => {
+    const { view } = mount("\\", undefined, "\\newcommand{\\R}{x}");
+    view.dispatch({ selection: { anchor: 1 } });
+    startCompletion(view);
+    await waitFor(() => expect(labels(view)).toContain("\\R"));
+  });
+});
 
 describe("LatexEditor", () => {
   it("shows the text and reports changes", () => {
