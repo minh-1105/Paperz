@@ -259,9 +259,8 @@ export function PdfPages({
   const [marks, setMarks] = useState<{ pages: PdfPage[]; links: PdfLink[][]; outline: PdfOutlineItem[] } | null>(
     null,
   );
-  /** Where links and outline entries were followed from, last one last. */
+  /** Where links and bookmarks were followed from, last one last. */
   const [trail, setTrail] = useState<PdfPlace[]>([]);
-  const [outlineOpen, setOutlineOpen] = useState(false);
   /** The pointer moved since the left button went down: the release ends a drag, not a click. */
   const dragged = useRef(false);
   const [error, setError] = useState<{ bytes: Uint8Array; message: string } | null>(null);
@@ -531,7 +530,6 @@ export function PdfPages({
   }, [jump, marks, shown, memoryRef]);
 
   const links = marks && marks.pages === shown?.pages ? marks.links : null;
-  const outline = marks && marks.pages === shown?.pages ? marks.outline : [];
 
   const pick = (page: number) => (e: MouseEvent<HTMLDivElement>) => {
     if (!onPick) return;
@@ -574,70 +572,16 @@ export function PdfPages({
           </div>
         ))}
       </div>
-      {(trail.length > 0 || outline.length > 0) && (
+      {trail.length > 0 && (
         <div className="pdf-float">
-          {trail.length > 0 && (
-            <Tooltip content={t("compile.linkBack")} side="bottom">
-              <button type="button" className="ibtn" aria-label={t("compile.linkBack")} onClick={back}>
-                <Icon name="back" size={14} />
-              </button>
-            </Tooltip>
-          )}
-          {outline.length > 0 && (
-            <Tooltip content={t("compile.outline")} side="bottom">
-              <button
-                type="button"
-                className="ibtn"
-                aria-label={t("compile.outline")}
-                aria-expanded={outlineOpen}
-                onClick={() => setOutlineOpen((o) => !o)}
-              >
-                <Icon name="contents" size={14} />
-              </button>
-            </Tooltip>
-          )}
+          <Tooltip content={t("compile.linkBack")} side="bottom">
+            <button type="button" className="ibtn" aria-label={t("compile.linkBack")} onClick={back}>
+              <Icon name="back" size={14} />
+            </button>
+          </Tooltip>
         </div>
       )}
-      {outlineOpen && outline.length > 0 && (
-        <nav
-          className="pdf-outline"
-          aria-label={t("compile.outline")}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") setOutlineOpen(false);
-          }}
-        >
-          <OutlineList
-            items={outline}
-            onPick={(item) => {
-              setOutlineOpen(false);
-              follow(item);
-            }}
-          />
-        </nav>
-      )}
     </div>
-  );
-}
-
-/** The outline's entries, each under the one it belongs to. */
-function OutlineList({
-  items,
-  onPick,
-}: {
-  items: PdfOutlineItem[];
-  onPick: (item: PdfOutlineItem) => void;
-}) {
-  return (
-    <ul>
-      {items.map((item, k) => (
-        <li key={k}>
-          <button type="button" disabled={!item.dest && !item.url} onClick={() => onPick(item)}>
-            {item.title}
-          </button>
-          {item.items.length > 0 && <OutlineList items={item.items} onPick={onPick} />}
-        </li>
-      ))}
-    </ul>
   );
 }
 

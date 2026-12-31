@@ -847,7 +847,6 @@
     "saveZipFailed": "Không lưu được tệp zip: {{message}}",
     "pdfFailed": "Không mở được PDF: {{message}}",
     "page": "Trang {{n}}",
-    "outline": "Mục lục",
     "linkBack": "Quay lại chỗ trước",
     "linkTo": "Đi tới chỗ được liên kết",
     "backToPdf": "Về bản PDF",

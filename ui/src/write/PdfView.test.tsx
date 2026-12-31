@@ -147,29 +147,13 @@ describe("PdfView", () => {
     expect(pdf.resolve).not.toHaveBeenCalled();
   });
 
-  it("lists the outline, nested, and goes to the entry picked", async () => {
-    pdf.outline = [
-      { title: "1 Introduction", dest: "s1", items: [{ title: "1.1 Background", dest: "s11", items: [] }] },
-      { title: "2 Method", dest: "s2", items: [] },
-    ];
-    render(<PdfView bytes={new Uint8Array([1])} />);
-    const toggle = await screen.findByRole("button", { name: "Mục lục" });
-    expect(screen.queryByRole("navigation", { name: "Mục lục" })).toBeNull();
-    fireEvent.click(toggle);
-    const nav = screen.getByRole("navigation", { name: "Mục lục" });
-    const background = screen.getByRole("button", { name: "1.1 Background" });
-    expect(background.closest("ul")?.parentElement?.closest("li")?.textContent).toContain("1 Introduction");
-    expect(nav).toBeTruthy();
-    fireEvent.click(background);
-    expect(pdf.resolve).toHaveBeenCalledWith("s11");
-    expect(screen.queryByRole("navigation", { name: "Mục lục" })).toBeNull();
-  });
-
-  it("has no outline button for a PDF without one", async () => {
+  it("has no outline button or list, even for a PDF with an outline (the side panel has one)", async () => {
+    pdf.outline = [{ title: "1 Introduction", dest: "s1", items: [] }];
     render(<PdfView bytes={new Uint8Array([1])} />);
     await screen.findByRole("img", { name: "Trang 2" });
     await act(async () => {});
     expect(screen.queryByRole("button", { name: "Mục lục" })).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Mục lục" })).toBeNull();
   });
 });
 

@@ -2965,52 +2965,6 @@ button.log-item:hover {
   background: var(--hover);
 }
 
-.pdf-float .ibtn[aria-expanded="true"] {
-  border: var(--rule);
-}
-
-.pdf-outline {
-  position: absolute;
-  top: 46px;
-  right: 22px;
-  width: min(360px, calc(100% - 44px));
-  max-height: calc(100% - 58px);
-  overflow: auto;
-  padding: 6px;
-  background: var(--paper);
-  border: var(--edge);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-menu);
-}
-
-.pdf-outline ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.pdf-outline ul ul {
-  padding-left: 14px;
-}
-
-.pdf-outline button {
-  display: block;
-  width: 100%;
-  text-align: left;
-  padding: 4px 8px;
-  border-radius: var(--radius);
-  color: var(--ink);
-  line-height: 1.35;
-}
-
-.pdf-outline button:hover:not(:disabled) {
-  background: var(--hover);
-}
-
-.pdf-outline button:disabled {
-  color: var(--muted);
-}
-
 /* The place SyncTeX found: a dashed outline (shape, not colour). */
 .sync-mark {
   position: absolute;
