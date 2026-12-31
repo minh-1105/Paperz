@@ -39,20 +39,31 @@ function marked(text: string, query: string): ReactNode[] {
   return out;
 }
 
-type Found =
+export type Found =
   | { query: string; results: SearchResults }
   | { query: string; error: string };
+
+/** What the panel shows, kept by its owner while the panel is closed. */
+export interface SearchMemory {
+  query: string;
+  found: Found | null;
+}
 
 interface Props {
   search: (query: string) => Promise<SearchResults>;
   onOpen: (hit: SearchHit) => void;
+  /** Where to start from: the query and hits shown when the panel last closed. */
+  memory?: SearchMemory;
+  /** Told whenever the query or the hits change. */
+  onMemory?: (memory: SearchMemory) => void;
 }
 
 /** Search the library's titles, original texts and translations. Inside a `SidePanel`. */
-export function SearchPanel({ search, onOpen }: Props) {
+export function SearchPanel({ search, onOpen, memory, onMemory }: Props) {
   const { t } = useTranslation();
-  const [query, setQuery] = useState("");
-  const [found, setFound] = useState<Found | null>(null);
+  const [query, setQuery] = useState(memory?.query ?? "");
+  const [found, setFound] = useState<Found | null>(memory?.found ?? null);
+  useEffect(() => onMemory?.({ query, found }), [query, found, onMemory]);
   // Only the answer to the latest query is shown.
   const latest = useRef(0);
   const trimmed = query.trim();

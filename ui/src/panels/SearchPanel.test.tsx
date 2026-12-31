@@ -101,4 +101,22 @@ describe("SearchPanel", () => {
     });
     expect(screen.getByText("Không tìm thấy.")).toBeTruthy();
   });
+
+  it("starts from the remembered query and hits, and reports changes", () => {
+    const one = hit("s2.b1", "Self-Attention, sometimes called intra-attention");
+    const onMemory = vi.fn();
+    render(
+      <SearchPanel
+        search={vi.fn(() => new Promise<SearchResults>(() => {}))}
+        onOpen={vi.fn()}
+        memory={{ query: "attention", found: { query: "attention", results: results([one]) } }}
+        onMemory={onMemory}
+      />,
+    );
+    const box = screen.getByRole("searchbox", { name: "Tìm trong thư viện" }) as HTMLInputElement;
+    expect(box.value).toBe("attention");
+    expect(screen.getByRole("button", { name: /Attention Is All You Need · Background/ })).toBeTruthy();
+    type("attentionx");
+    expect(onMemory).toHaveBeenLastCalledWith(expect.objectContaining({ query: "attentionx" }));
+  });
 });

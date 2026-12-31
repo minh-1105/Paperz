@@ -1301,6 +1301,32 @@ describe("App", () => {
     expect(row.classList.contains("on")).toBe(true);
   });
 
+  it("Search shows the same hits after a pick and reopening", async () => {
+    vi.mocked(searchLibrary).mockResolvedValue({
+      total: 1,
+      hits: [
+        {
+          doc_id: "d1",
+          title: "Attention Is All You Need",
+          section_id: "s1",
+          block_id: "s1.b1",
+          section_heading: "Introduction",
+          snippet: "Recurrent models.",
+        },
+      ],
+    });
+    render(<App />);
+    openPanel("Tìm kiếm");
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "recurrent" } });
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Attention Is All You Need · Introduction/ }),
+    );
+    await waitFor(() => expect(screen.queryByRole("complementary")).toBeNull());
+    openPanel("Tìm kiếm");
+    expect((screen.getByRole("searchbox") as HTMLInputElement).value).toBe("recurrent");
+    expect(screen.getByRole("button", { name: /Attention Is All You Need · Introduction/ })).toBeTruthy();
+  });
+
   describe("LaTeX projects", () => {
     it("the Library lists projects; opening one switches to write mode with its name", async () => {
       projects = [thesis];

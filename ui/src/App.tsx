@@ -107,7 +107,7 @@ import type { XliffApi } from "./read/XliffActions";
 import { OverwriteBar } from "./read/OverwriteBar";
 import { SetAsidePanel } from "./read/SetAsidePanel";
 import { GlossaryPanel } from "./panels/GlossaryPanel";
-import { SearchPanel } from "./panels/SearchPanel";
+import { SearchPanel, type SearchMemory } from "./panels/SearchPanel";
 import { commonFolder, isOriginalFile, parentFolder, relativeIn, samePath } from "./write/commonFolder";
 import { NewProject, projectErrorText, texErrorText } from "./write/NewProject";
 import { OpenFolder } from "./write/OpenFolder";
@@ -352,6 +352,11 @@ export function App() {
    * double-click interval, and not when that second click opened a field in it (a rename;
    * Search's own box, focused when it opens, is no such field). */
   const pickTimer = useRef<number | undefined>(undefined);
+  // Search's query and hits outlive its panel, which closes on every hit.
+  const searchMemory = useRef<SearchMemory>({ query: "", found: null });
+  const rememberSearch = useCallback((memory: SearchMemory) => {
+    searchMemory.current = memory;
+  }, []);
   useEffect(() => () => window.clearTimeout(pickTimer.current), []);
   const picked = () => {
     window.clearTimeout(pickTimer.current);
@@ -1389,6 +1394,8 @@ export function App() {
         return (
           <SearchPanel
             search={searchLibrary}
+            memory={searchMemory.current}
+            onMemory={rememberSearch}
             onOpen={(hit) => {
               openHit(hit);
               picked();
