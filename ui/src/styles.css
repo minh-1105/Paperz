@@ -1653,12 +1653,15 @@ select.input {
   margin: 6px 0 0;
 }
 
-/* Rail count badge: an ink disc with the number. */
-.rail button {
+/* Panel buttons' count badge: an ink disc with the number. */
+.rail button,
+.panel-buttons button,
+.panel-menu > button {
   position: relative;
 }
 
-.rail .badge {
+.rail .badge,
+.panel-buttons .badge {
   position: absolute;
   top: 1px;
   right: 1px;
@@ -1673,6 +1676,52 @@ select.input {
   line-height: 15px;
   font-weight: 600;
   text-align: center;
+}
+
+/* The narrow Panels button: a dot when a panel has a count. */
+.panel-menu .dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: 0 0 0 1.5px var(--chrome);
+}
+
+/* The panels' buttons at the left of the top bar, set off from the mode switch. */
+.panel-buttons {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 8px;
+  border-right: var(--hair);
+}
+
+.panel-buttons .ibtn,
+.panel-menu > .ibtn,
+.topbar-settings {
+  color: var(--muted);
+}
+
+.panel-buttons .ibtn:hover,
+.panel-menu > .ibtn:hover,
+.topbar-settings:hover {
+  color: var(--ink);
+}
+
+.panel-buttons .ibtn[aria-pressed="true"],
+.panel-menu > .ibtn[aria-expanded="true"],
+.topbar-settings[aria-pressed="true"] {
+  background: var(--wash-strong);
+  color: var(--ink);
+}
+
+/* Its menu opens to the right, under the button at the bar's left. */
+.panel-menu > .menu {
+  left: 0;
+  right: auto;
 }
 
 /* Set-aside panel. */

@@ -160,7 +160,10 @@
     "setAside": "Bản dịch bị gác lại",
     "counted": "{{label}} ({{count}})",
     "search": "Tìm kiếm",
-    "glossary": "Thuật ngữ"
+    "glossary": "Thuật ngữ",
+    "panels": "Bảng",
+    "panelsCounted": "Bảng, có số đếm",
+    "withKey": "{{label}} ({{key}})"
   },
   "contents": {
     "running": "Đang dịch",

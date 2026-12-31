@@ -160,7 +160,10 @@
     "setAside": "Set-aside translations",
     "counted": "{{label}} ({{count}})",
     "search": "Search",
-    "glossary": "Glossary"
+    "glossary": "Glossary",
+    "panels": "Panels",
+    "panelsCounted": "Panels, with counts",
+    "withKey": "{{label}} ({{key}})"
   },
   "contents": {
     "running": "Translating",

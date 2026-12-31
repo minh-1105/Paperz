@@ -9,3 +9,9 @@ export function isMac(userAgent: string = navigator.userAgent): boolean {
 export function quickOpenKey(mac: boolean = isMac()): string {
   return mac ? "⌘P" : "Ctrl+P";
 }
+
+/** The keys that open Files (or Contents) and Search, as the platform writes them. */
+export function panelKey(which: "files" | "search", mac: boolean = isMac()): string {
+  const letter = which === "files" ? "E" : "F";
+  return mac ? `⇧⌘${letter}` : `Ctrl+Shift+${letter}`;
+}
