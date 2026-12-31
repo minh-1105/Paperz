@@ -2157,6 +2157,8 @@ select.input {
 
 /* The slot above the editor that holds the PDF pane's toolbar. */
 .pane-toolbar {
+  position: relative;
+  z-index: 2;
   flex: none;
   display: flex;
   flex-direction: column;
@@ -2194,6 +2196,9 @@ select.input {
   min-height: 0;
   display: flex;
   flex-direction: column;
+  /* CodeMirror's own layers (its search panel is z-index 300) stay inside: the PDF toolbar's
+     menus above open over them. */
+  isolation: isolate;
 }
 
 .editor-pane .notice {

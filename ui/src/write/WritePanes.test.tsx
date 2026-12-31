@@ -42,5 +42,17 @@ describe("WritePanes", () => {
     rerender(<WritePanes layout="right" split={50} onSplit={() => {}} left="L" right={<Probe />} />);
     expect(screen.getByTestId("probe").textContent).toBe("undefined");
     expect(container.querySelector(".pane-toolbar")).toBeNull();
+    // Only the editor: the PDF pane's notices and log would be hidden, so its toolbar stays there.
+    rerender(<WritePanes layout="left" split={50} onSplit={() => {}} left="L" right={<Probe />} />);
+    expect(screen.getByTestId("probe").textContent).toBe("undefined");
+    expect(container.querySelector(".pane-toolbar")).toBeNull();
+  });
+
+  it("keeps the editor pane wide enough for the toolbar's controls that never fold", () => {
+    const { container } = render(
+      <WritePanes layout="both" split={20} onSplit={() => {}} left="L" right="R" />,
+    );
+    const grid = (container.querySelector(".write-panes") as HTMLElement).style.gridTemplateColumns;
+    expect(grid).toContain("max(280px");
   });
 });

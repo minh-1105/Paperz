@@ -112,6 +112,9 @@ describe("readerColumns", () => {
     expect(readerColumns("both", 35)).toBe("35% 28px 1fr");
     expect(readerColumns("left", 35)).toBe("1fr 28px 0");
     expect(readerColumns("right", 35)).toBe("0 28px 1fr");
+    expect(readerColumns("both", 20, 28, 280, 280)).toBe(
+      "max(280px, min(20%, calc(100% - 308px))) 28px 1fr",
+    );
     // Keeps room for the right pane: never less than `minRight` px.
     expect(readerColumns("both", 80, 28, 280)).toBe("min(80%, calc(100% - 308px)) 28px 1fr");
   });

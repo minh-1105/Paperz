@@ -26,12 +26,20 @@ export type Side = "left" | "right";
 /** The sheet's divider column: room for the rule and the marks beside a translation. */
 const SHEET_DIVIDER = 44;
 
-/** The sheet's grid columns: left pane, divider, right pane. A hidden pane gets no width. */
-export function readerColumns(layout: Layout, split: number, divider = 28, minRight = 0): string {
+/** The sheet's grid columns: left pane, divider, right pane. A hidden pane gets no width. With
+ *  both shown, the right pane keeps `minRight` px, and the left one `minLeft` px before that. */
+export function readerColumns(
+  layout: Layout,
+  split: number,
+  divider = 28,
+  minRight = 0,
+  minLeft = 0,
+): string {
   if (layout === "left") return `1fr ${divider}px 0`;
   if (layout === "right") return `0 ${divider}px 1fr`;
-  if (minRight > 0) return `min(${split}%, calc(100% - ${minRight + divider}px)) ${divider}px 1fr`;
-  return `${split}% ${divider}px 1fr`;
+  let left = minRight > 0 ? `min(${split}%, calc(100% - ${minRight + divider}px))` : `${split}%`;
+  if (minLeft > 0) left = `max(${minLeft}px, ${left})`;
+  return `${left} ${divider}px 1fr`;
 }
 
 interface Props {

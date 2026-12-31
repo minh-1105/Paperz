@@ -17,17 +17,23 @@ interface Props {
   sync?: { toPdf: () => void; toSource: () => void };
 }
 
-/** The PDF pane never gets narrower than this when both show: room for its toolbar's
- *  controls that never fold, and the more button. */
+/** The PDF pane never gets narrower than this when both show: room for the two headers of
+ *  the side-by-side view and for its notices. */
 const PDF_PANE_MIN = 280;
+
+/** Nor the editor pane, which then holds the PDF toolbar: room for its controls that never
+ *  fold, and the more button. */
+const EDITOR_PANE_MIN = 280;
 
 /** Write mode's two panes (source, PDF) with a divider to drag or move with ← / →. */
 export function WritePanes({ layout, split, onSplit, left, right, sync }: Props) {
   const { t } = useTranslation();
   const box = useRef<HTMLDivElement>(null);
-  // The PDF pane's toolbar goes above the editor while that pane shows, giving the PDF the row.
+  // The PDF pane's toolbar goes above the editor while both show, giving the PDF the row. With
+  // only the editor it stays in the hidden PDF pane, with the log and notices it opens there.
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const editorShown = layout !== "right";
+  const hosted = layout === "both";
   const toPct = (clientX: number) => {
     const rect = box.current?.getBoundingClientRect();
     if (!rect || rect.width <= 0) return split;
@@ -37,10 +43,10 @@ export function WritePanes({ layout, split, onSplit, left, right, sync }: Props)
     <div
       className="write-panes"
       ref={box}
-      style={{ gridTemplateColumns: readerColumns(layout, split, 28, PDF_PANE_MIN) }}
+      style={{ gridTemplateColumns: readerColumns(layout, split, 28, PDF_PANE_MIN, EDITOR_PANE_MIN) }}
     >
       <div className={editorShown ? "pane" : "pane hidden"}>
-        {editorShown && <div className="pane-toolbar" ref={setHost} />}
+        {hosted && <div className="pane-toolbar" ref={setHost} />}
         {left}
       </div>
       {layout === "both" ? (
@@ -81,7 +87,7 @@ export function WritePanes({ layout, split, onSplit, left, right, sync }: Props)
         <div className="pane-divider" aria-hidden />
       )}
       <div className={layout === "left" ? "pane hidden" : "pane"}>
-        <ToolbarHostContext.Provider value={editorShown ? host : null}>{right}</ToolbarHostContext.Provider>
+        <ToolbarHostContext.Provider value={hosted ? host : null}>{right}</ToolbarHostContext.Provider>
       </div>
     </div>
   );

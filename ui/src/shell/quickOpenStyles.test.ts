@@ -33,3 +33,11 @@ describe("menus over the side panel", () => {
     expect(z(".menu")).toBeGreaterThan(z(".side.overlay"));
   });
 });
+
+describe("the PDF toolbar above the editor", () => {
+  it("keeps the editor's own layers (its search panel) under the toolbar's menus", () => {
+    expect(rule(".editor-pane")).toContain("isolation: isolate");
+    expect(rule(".pane-toolbar")).toMatch(/position: relative/);
+    expect(rule(".pane-toolbar")).toMatch(/z-index: [1-9]/);
+  });
+});
