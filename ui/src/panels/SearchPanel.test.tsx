@@ -109,7 +109,7 @@ describe("SearchPanel", () => {
       <SearchPanel
         search={vi.fn(() => new Promise<SearchResults>(() => {}))}
         onOpen={vi.fn()}
-        memory={{ query: "attention", found: { query: "attention", results: results([one]) } }}
+        memory={() => ({ query: "attention", found: { query: "attention", results: results([one]) } })}
         onMemory={onMemory}
       />,
     );

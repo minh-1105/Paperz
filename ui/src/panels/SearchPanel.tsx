@@ -52,8 +52,8 @@ export interface SearchMemory {
 interface Props {
   search: (query: string) => Promise<SearchResults>;
   onOpen: (hit: SearchHit) => void;
-  /** Where to start from: the query and hits shown when the panel last closed. */
-  memory?: SearchMemory;
+  /** Where to start from: the query and hits shown when the panel last closed (read once). */
+  memory?: () => SearchMemory;
   /** Told whenever the query or the hits change. */
   onMemory?: (memory: SearchMemory) => void;
 }
@@ -61,8 +61,8 @@ interface Props {
 /** Search the library's titles, original texts and translations. Inside a `SidePanel`. */
 export function SearchPanel({ search, onOpen, memory, onMemory }: Props) {
   const { t } = useTranslation();
-  const [query, setQuery] = useState(memory?.query ?? "");
-  const [found, setFound] = useState<Found | null>(memory?.found ?? null);
+  const [query, setQuery] = useState(() => memory?.().query ?? "");
+  const [found, setFound] = useState<Found | null>(() => memory?.().found ?? null);
   useEffect(() => onMemory?.({ query, found }), [query, found, onMemory]);
   // Only the answer to the latest query is shown.
   const latest = useRef(0);

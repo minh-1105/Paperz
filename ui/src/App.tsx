@@ -357,6 +357,7 @@ export function App() {
   const rememberSearch = useCallback((memory: SearchMemory) => {
     searchMemory.current = memory;
   }, []);
+  const recallSearch = useCallback(() => searchMemory.current, []);
   useEffect(() => () => window.clearTimeout(pickTimer.current), []);
   const picked = () => {
     window.clearTimeout(pickTimer.current);
@@ -389,11 +390,22 @@ export function App() {
     return () => window.removeEventListener("keydown", key, true);
   }, []);
 
-  // Ctrl/Cmd+B toggles the side panel; Escape closes the overwrite question, else Add paper or
+  // Ctrl/Cmd+B toggles the side panel, Ctrl/Cmd+Shift+E Files (Contents in read mode) and
+  // Ctrl/Cmd+Shift+F Search; Escape closes the overwrite question, else Add paper or
   // Settings. Menus handle their own Escape first and stop it, so one press closes only the menu.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "b") {
+      const mod = (e.ctrlKey || e.metaKey) && !e.altKey;
+      // By code: Shift changes the key, and other layouts its letter.
+      const shortcut: PanelId | null =
+        mod && e.shiftKey ? (e.code === "KeyE" ? "files" : e.code === "KeyF" ? "search" : null) : null;
+      if (shortcut) {
+        e.preventDefault();
+        setShell((s) => ({
+          ...s,
+          ...railClick(s, shortcut === "files" && s.mode === "read" ? "contents" : shortcut),
+        }));
+      } else if (mod && !e.shiftKey && e.key.toLowerCase() === "b") {
         e.preventDefault();
         togglePanel();
       } else if (e.key === "Escape") {
@@ -1394,7 +1406,7 @@ export function App() {
         return (
           <SearchPanel
             search={searchLibrary}
-            memory={searchMemory.current}
+            memory={recallSearch}
             onMemory={rememberSearch}
             onOpen={(hit) => {
               openHit(hit);

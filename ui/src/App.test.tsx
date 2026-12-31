@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import "./i18n";
 import {
@@ -1325,6 +1325,43 @@ describe("App", () => {
     openPanel("Tìm kiếm");
     expect((screen.getByRole("searchbox") as HTMLInputElement).value).toBe("recurrent");
     expect(screen.getByRole("button", { name: /Attention Is All You Need · Introduction/ })).toBeTruthy();
+  });
+
+  it("Ctrl+Shift+E opens Contents in Read and Files in Write, and closes it again", () => {
+    render(<App />);
+    const keys = { key: "E", code: "KeyE", ctrlKey: true, shiftKey: true };
+    fireEvent.keyDown(window, keys);
+    expect(screen.getByRole("complementary", { name: "Mục lục" })).toBeTruthy();
+    fireEvent.keyDown(window, keys);
+    expect(screen.queryByRole("complementary")).toBeNull();
+    fireEvent.click(screen.getByRole("radio", { name: "Viết LaTeX" }));
+    fireEvent.keyDown(window, keys);
+    expect(screen.getByRole("complementary", { name: "Tệp của dự án" })).toBeTruthy();
+  });
+
+  it("Ctrl+Shift+F opens Search from inside the editor", async () => {
+    projects = [thesis];
+    tree = [{ path: "main.tex", kind: "file", size: 5 }];
+    writeProject("main.tex");
+    render(<App />);
+    await vi.waitFor(() => expect(document.querySelector(".cm-content")).not.toBeNull());
+    const content = document.querySelector(".cm-content") as HTMLElement;
+    const event = createEvent.keyDown(content, { key: "F", code: "KeyF", ctrlKey: true, shiftKey: true });
+    fireEvent(content, event);
+    expect(screen.getByRole("complementary", { name: "Tìm kiếm" })).toBeTruthy();
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it("Ctrl+F alone does not open Search", () => {
+    render(<App />);
+    fireEvent.keyDown(window, { key: "f", code: "KeyF", ctrlKey: true });
+    expect(screen.queryByRole("complementary")).toBeNull();
+  });
+
+  it("Ctrl+Shift+B does not toggle the panel", () => {
+    render(<App />);
+    fireEvent.keyDown(window, { key: "B", code: "KeyB", ctrlKey: true, shiftKey: true });
+    expect(screen.queryByRole("complementary")).toBeNull();
   });
 
   describe("LaTeX projects", () => {
