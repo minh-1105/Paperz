@@ -18,8 +18,9 @@ import { Prec, StateEffect, StateField, type EditorState, type Extension } from 
 import { keymap, type EditorView } from "@codemirror/view";
 import { LATEX_ENTRIES, type LatexEntry } from "./latexCommands";
 import { maskComments, mathRanges } from "./latexLanguage";
+import { bibEntries, labelsIn, type ProjectSources } from "./projectSources";
 
-export type CompletionKind = "command" | "environment" | "project";
+export type CompletionKind = "command" | "environment" | "project" | "ref" | "cite" | "file";
 
 export interface LatexCompletionOptions {
   /** Description of an entry from its key (i18n). */
@@ -28,8 +29,9 @@ export interface LatexCompletionOptions {
   kindMark: (kind: CompletionKind) => string;
   /** "n arguments" (i18n), shown beside a project command that takes some. */
   args: (count: number) => string;
-  /** Text of other project files to look for definitions in (read each time the list opens). */
-  otherText: () => string;
+  /** The other project files: definitions, labels, citation keys and paths are taken from them
+   *  (read each time the list opens). */
+  project: () => ProjectSources;
 }
 
 const DEFINITION = new RegExp(
@@ -195,13 +197,23 @@ function mathAt(state: EditorState, from: number, to: number): boolean {
   return mathRanges(text).some(([a, b]) => a < at && at < b);
 }
 
-/** The definitions of the other text, kept while it does not change. */
-let other = { text: "", found: [] as { name: string; args: number }[] };
-
-function otherDefinitions(text: string): { name: string; args: number }[] {
-  if (text !== other.text) other = { text, found: definedCommands(text) };
-  return other.found;
+/** What `read` found in a text, kept while the text does not change (one cache per reader). */
+function cached<T>(read: (text: string) => T): (text: string) => T {
+  const seen = new Map<string, T>();
+  return (text) => {
+    let found = seen.get(text);
+    if (found === undefined) {
+      if (seen.size > 400) seen.clear();
+      found = read(text);
+      seen.set(text, found);
+    }
+    return found;
+  };
 }
+
+const definitionsOf = cached(definedCommands);
+const labelsOf = cached(labelsIn);
+const bibOf = cached(bibEntries);
 
 function commandOptions(context: CompletionContext, options: LatexCompletionOptions, from: number): Completion[] {
   const { state, pos } = context;
@@ -210,7 +222,8 @@ function commandOptions(context: CompletionContext, options: LatexCompletionOpti
   const known = new Set(LATEX_ENTRIES.filter((e) => e.kind === "command").map((e) => e.name));
   // The word being typed is left out, so a definition being written does not offer its own name.
   const text = state.sliceDoc(0, from) + " ".repeat(pos - from) + state.sliceDoc(pos);
-  const defined = [...definedCommands(text), ...otherDefinitions(options.otherText())];
+  const others = options.project().texts.filter((t) => t.path.endsWith(".tex"));
+  const defined = [...definedCommands(text), ...others.flatMap((t) => definitionsOf(t.text))];
   for (const { name, args } of defined) {
     if (known.has(name)) continue;
     known.add(name);
@@ -226,6 +239,56 @@ function commandOptions(context: CompletionContext, options: LatexCompletionOpti
   return list;
 }
 
+const REF_COMMANDS = new Set(["ref", "eqref", "autoref", "cref", "Cref", "pageref", "nameref", "vref"]);
+const CITE_COMMANDS = new Set([
+  "cite", "citep", "citet", "citealp", "citeauthor", "citeyear", "nocite",
+  "parencite", "textcite", "autocite", "footcite",
+]);
+
+/** A command and the braces being typed in, up to the cursor: `\cite[p.~2]{a, b` */
+const ARGUMENT = /\\([A-Za-z]+)\*?(?:\[[^\]\n]*\])*\{([^{}\n]*)$/;
+
+/** Suggestions inside the braces of `\ref`, `\cite`, `\includegraphics`, `\input`... from the
+ *  open text (the part being typed left out) and the other project files. */
+function argumentOptions(
+  name: string,
+  state: EditorState,
+  from: number,
+  pos: number,
+  options: LatexCompletionOptions,
+): Completion[] | null {
+  const project = options.project();
+  const plain = (label: string, type: CompletionKind, detail?: string): Completion => ({
+    label,
+    type,
+    ...(detail ? { detail } : {}),
+  });
+  const unique = (list: Completion[]) => {
+    const seen = new Set<string>();
+    return list.filter((o) => !seen.has(o.label) && seen.add(o.label));
+  };
+  if (REF_COMMANDS.has(name)) {
+    const own = state.sliceDoc(0, from) + " ".repeat(pos - from) + state.sliceDoc(pos);
+    return unique([
+      ...labelsIn(own).map((l) => plain(l, "ref")),
+      ...project.texts
+        .filter((t) => t.path.endsWith(".tex"))
+        .flatMap((t) => labelsOf(t.text).map((l) => plain(l, "ref", t.path))),
+    ]);
+  }
+  if (CITE_COMMANDS.has(name)) {
+    return unique(
+      project.texts
+        .filter((t) => t.path.endsWith(".bib"))
+        .flatMap((t) => bibOf(t.text).map((e) => plain(e.key, "cite", e.title))),
+    );
+  }
+  if (name === "includegraphics") return project.images.map((p) => plain(p, "file"));
+  if (name === "input" || name === "subfile") return project.texFiles.map((p) => plain(p, "file"));
+  if (name === "include") return project.texFiles.map((p) => plain(p.replace(/\.tex$/, ""), "file"));
+  return null;
+}
+
 /** The completion source for the LaTeX editor. */
 export function latexCompletionSource(options: LatexCompletionOptions): CompletionSource {
   return (context: CompletionContext): CompletionResult | null => {
@@ -233,6 +296,15 @@ export function latexCompletionSource(options: LatexCompletionOptions): Completi
     const line = state.doc.lineAt(pos);
     const before = line.text.slice(0, pos - line.from);
     if (inComment(before)) return null;
+
+    const argument = ARGUMENT.exec(before);
+    if (argument && !escaped(before, argument.index)) {
+      const inside = argument[2] ?? "";
+      const part = inside.slice(inside.lastIndexOf(",") + 1);
+      const from = pos - part.trimStart().length;
+      const found = argumentOptions(argument[1] ?? "", state, from, pos, options);
+      if (found) return { from, validFor: /^[^,{}\s]*$/, options: found };
+    }
 
     const begin = BEGIN_WORD.exec(before);
     if (begin && !escaped(before, begin.index)) {

@@ -190,6 +190,9 @@
       "command": "lệnh",
       "environment": "khối",
       "project": "dự án",
+      "ref": "nhãn",
+      "cite": "tài liệu",
+      "file": "tệp",
       "label": "Gợi ý lệnh LaTeX",
       "args_other": "{{count}} đối số"
     },

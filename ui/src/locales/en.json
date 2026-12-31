@@ -190,6 +190,9 @@
       "command": "cmd",
       "environment": "env",
       "project": "proj",
+      "ref": "ref",
+      "cite": "cite",
+      "file": "file",
       "label": "LaTeX suggestions",
       "args_one": "{{count}} argument",
       "args_other": "{{count}} arguments"

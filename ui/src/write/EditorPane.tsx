@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { readProjectFile } from "../api/commands";
+import type { FileEntry } from "../api/generated";
 import { Blank } from "../shell/Blank";
 import { LatexEditor } from "./LatexEditor";
 import { VisualView } from "./VisualView";
 import type { OpenFile } from "./useOpenFile";
+import { useProjectSources } from "./projectSources";
 
 interface Props {
   projectId: string;
@@ -23,31 +23,13 @@ interface Props {
   onLine?: (line: number) => void;
   /** The file is the original's: it opens read-only, so it is never unsaved. */
   readOnly?: boolean;
-  /** The project's main file: its `\newcommand`s are suggested in the other files. */
-  mainFile?: string | null;
+  /** The project's files, as last listed: their labels, citation keys, images and
+   *  definitions are suggested. */
+  tree?: FileEntry[];
 }
 
 const noChange = () => {};
-
-/** The text of the project's main file while another file is open; "" when it is the open
- *  file, or cannot be read. Read again when the open file changes. */
-function useMainText(projectId: string, mainFile: string | null, path: string | null): string {
-  const [text, setText] = useState({ key: "", value: "" });
-  const key = `${projectId}/${mainFile ?? ""}/${path ?? ""}`;
-  const wanted = mainFile && path && mainFile !== path ? mainFile : null;
-  useEffect(() => {
-    if (!wanted) return;
-    let live = true;
-    readProjectFile(projectId, wanted).then(
-      (value) => live && setText({ key, value }),
-      () => live && setText({ key, value: "" }),
-    );
-    return () => {
-      live = false;
-    };
-  }, [projectId, wanted, key]);
-  return wanted && text.key === key ? text.value : "";
-}
+const NO_ENTRIES: FileEntry[] = [];
 
 /** The open file in the editor, or why it is not there. */
 export function EditorPane({
@@ -61,10 +43,10 @@ export function EditorPane({
   visual = false,
   onLine,
   readOnly = false,
-  mainFile = null,
+  tree = NO_ENTRIES,
 }: Props) {
   const { t } = useTranslation();
-  const mainText = useMainText(projectId, mainFile, path);
+  const sources = useProjectSources(projectId, tree, path);
   if (!path) return <Blank icon="files" title={t("write.pickFile")} />;
   const { text } = file;
   if (text.status === "loading") return null;
@@ -105,7 +87,7 @@ export function EditorPane({
         marks={marks}
         onCursor={onCursor}
         label={path}
-        otherText={mainText}
+        project={sources}
       />
     </div>
   );

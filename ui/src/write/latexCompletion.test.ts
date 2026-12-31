@@ -3,36 +3,52 @@ import { CompletionContext, type Completion, type CompletionResult } from "@code
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { definedCommands, latexCompletionSource, type LatexCompletionOptions } from "./latexCompletion";
+import type { ProjectSources } from "./projectSources";
 
-const options = (otherText = ""): LatexCompletionOptions => ({
+/** Sources with `otherText` as the main file's text, and `extra` on top. */
+const sources = (otherText = "", extra: Partial<ProjectSources> = {}): ProjectSources => ({
+  texts: otherText ? [{ path: "main.tex", text: otherText }] : [],
+  images: [],
+  texFiles: [],
+  ...extra,
+});
+
+const options = (project: ProjectSources = sources()): LatexCompletionOptions => ({
   describe: (key) => `d:${key}`,
   kindMark: (kind) => kind,
   args: (n) => `args:${n}`,
-  otherText: () => otherText,
+  project: () => project,
 });
 
 /** Runs the source with the cursor at `|` in `doc`. */
-function run(doc: string, explicit = false, otherText = ""): { result: CompletionResult | null; text: string } {
+function run(
+  doc: string,
+  explicit = false,
+  otherText: string | ProjectSources = "",
+): { result: CompletionResult | null; text: string } {
   const pos = doc.indexOf("|");
   const text = doc.slice(0, pos) + doc.slice(pos + 1);
   const state = EditorState.create({ doc: text });
-  const result = latexCompletionSource(options(otherText))(new CompletionContext(state, pos, explicit));
+  const project = typeof otherText === "string" ? sources(otherText) : otherText;
+  const result = latexCompletionSource(options(project))(new CompletionContext(state, pos, explicit));
   return { result: result as CompletionResult | null, text };
 }
 
-const labels = (doc: string, explicit = false, otherText = "") =>
+const labels = (doc: string, explicit = false, otherText: string | ProjectSources = "") =>
   run(doc, explicit, otherText).result?.options.map((o) => o.label) ?? null;
 
 const option = (doc: string, label: string, otherText = ""): Completion | undefined =>
   run(doc, false, otherText).result?.options.find((o) => o.label === label);
 
 /** The document after choosing `label` in `doc`. */
-function applied(doc: string, label: string): string {
-  const { result, text } = run(doc);
+function applied(doc: string, label: string, project?: ProjectSources): string {
+  const { result, text } = run(doc, false, project);
   const choice = result?.options.find((o) => o.label === label);
-  if (!result || !choice || typeof choice.apply !== "function") throw new Error(`no ${label}`);
+  if (!result || !choice) throw new Error(`no ${label}`);
   const view = new EditorView({ state: EditorState.create({ doc: text }) });
-  choice.apply(view, choice, result.from, result.to ?? doc.indexOf("|"));
+  const to = result.to ?? doc.indexOf("|");
+  if (typeof choice.apply === "function") choice.apply(view, choice, result.from, to);
+  else view.dispatch({ changes: { from: result.from, to, insert: choice.apply ?? choice.label } });
   const out = view.state.doc.toString();
   view.destroy();
   return out;
@@ -147,6 +163,56 @@ describe("latexCompletionSource", () => {
 
   it("does not let math run across a blank line", () => {
     expect(option("$$a\n\nb \\|$$", "\\frac")?.boost ?? 0).toBe(0);
+  });
+});
+
+describe("latexCompletionSource inside braces", () => {
+  const project = sources("", {
+    texts: [
+      { path: "sec/a.tex", text: "\\begin{figure}\\label{fig:a}\\end{figure}\n\\newcommand{\\foo}{x}" },
+      { path: "refs.bib", text: "@article{k1, title={First}}\n@book{k2, title={Second}}" },
+    ],
+    images: ["img/a.png"],
+    texFiles: ["main.tex", "ch/one.tex"],
+  });
+
+  it("offers labels of the open text and the project in \\ref", () => {
+    const { result } = run("\\label{eq:b} \\ref{|", false, project);
+    expect(result?.options.map((o) => o.label)).toEqual(["eq:b", "fig:a"]);
+    expect(result?.options[1]?.detail).toBe("sec/a.tex");
+    expect(labels("\\eqref{fi|", false, project)).toContain("fig:a");
+  });
+
+  it("does not offer the label being typed", () => {
+    expect(labels("\\label{x} \\cref{fig:|", false, sources())).toEqual(["x"]);
+  });
+
+  it("offers citation keys with titles, after a comma too", () => {
+    const { result } = run("\\citep[p.~2]{k1, |", false, project);
+    expect(result?.from).toBe("\\citep[p.~2]{k1, ".length);
+    expect(result?.options.map((o) => [o.label, o.detail])).toEqual([
+      ["k1", "First"],
+      ["k2", "Second"],
+    ]);
+  });
+
+  it("keeps one closing brace when choosing before it", () => {
+    expect(applied("\\cite{k|}", "k2", project)).toBe("\\cite{k2}");
+  });
+
+  it("offers nothing in a comment or after a line break", () => {
+    expect(run("% \\ref{|", false, project).result).toBeNull();
+    expect(labels("\\\\ref{|", false, project)).toBeNull();
+  });
+
+  it("offers images and .tex paths", () => {
+    expect(labels("\\includegraphics[width=3cm]{|", false, project)).toEqual(["img/a.png"]);
+    expect(labels("\\input{|", false, project)).toEqual(["main.tex", "ch/one.tex"]);
+    expect(labels("\\include{|", false, project)).toEqual(["main", "ch/one"]);
+  });
+
+  it("offers commands defined in any project file", () => {
+    expect(labels("\\fo|", false, project)).toContain("\\foo");
   });
 });
 

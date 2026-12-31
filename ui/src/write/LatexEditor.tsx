@@ -16,6 +16,7 @@ import { bracketMatching, foldGutter, foldKeymap, indentOnInput } from "@codemir
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
 import { latexSupport } from "./latexLanguage";
 import { latexAutocomplete } from "./latexCompletion";
+import { NO_SOURCES, type ProjectSources } from "./projectSources";
 
 /** Marks the lines the last compile reported errors on, in a gutter of their own. */
 const setMarks = StateEffect.define<number[]>();
@@ -83,9 +84,9 @@ interface Props {
   /** No change gets in (the original's file of a pair); it can still be read and searched.
    *  Read when the editor opens, as `value` is. */
   readOnly?: boolean;
-  /** Text of other project files (the main file) whose `\newcommand`s are suggested too; a
-   *  later value is used the next time the list opens. */
-  otherText?: string;
+  /** The other project files, whose definitions, labels, citation keys and paths are
+   *  suggested; a later value is used the next time the list opens. */
+  project?: ProjectSources;
 }
 
 /** The LaTeX source editor (CodeMirror 6): line numbers that follow wrapped lines, undo,
@@ -101,15 +102,15 @@ export function LatexEditor({
   gotoLine,
   label,
   readOnly = false,
-  otherText = "",
+  project = NO_SOURCES,
 }: Props) {
   const { t } = useTranslation();
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   // The latest callbacks, read by the editor's listeners.
-  const handlers = useRef({ onChange, onSave, onCompile, onCursor, otherText });
+  const handlers = useRef({ onChange, onSave, onCompile, onCursor, project });
   useEffect(() => {
-    handlers.current = { onChange, onSave, onCompile, onCursor, otherText };
+    handlers.current = { onChange, onSave, onCompile, onCursor, project };
   });
 
   useEffect(() => {
@@ -138,7 +139,7 @@ export function LatexEditor({
                 describe: (key) => t(`write.cmd.${key}`),
                 kindMark: (kind) => t(`write.complete.${kind}`),
                 args: (count) => t("write.complete.args", { count }),
-                otherText: () => handlers.current.otherText,
+                project: () => handlers.current.project,
               }),
           EditorState.phrases.of({ Completions: t("write.complete.label") }),
           keymap.of([

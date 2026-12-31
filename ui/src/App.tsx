@@ -269,6 +269,7 @@ function translateError(error: string, t: TFunction): string {
 /** A little past the usual double-click interval, so a double-click in the panel lying over
  * the panes reaches it before the first click closes it. */
 const PICK_CLOSE_MS = 350;
+const NO_ENTRIES: FileEntry[] = [];
 
 export function App() {
   const { t } = useTranslation();
@@ -1551,7 +1552,7 @@ export function App() {
                   path={project.file}
                   file={openFile}
                   readOnly={openReadOnly}
-                  mainFile={projectMeta?.main_file ?? null}
+                  tree={knownTree?.projectId === projectId ? knownTree.entries : NO_ENTRIES}
                   gotoLine={gotoLine}
                   onCompile={compile.compile}
                   marks={errorLines}

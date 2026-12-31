@@ -22,7 +22,7 @@ function mount(value = "\\section{A}\ntext", marks?: number[], otherText?: strin
       onSave={onSave}
       onCompile={onCompile}
       marks={marks}
-      otherText={otherText}
+      project={otherText ? { texts: [{ path: "main.tex", text: otherText }], images: [], texFiles: [] } : undefined}
       label="main.tex"
     />,
   );
@@ -130,7 +130,7 @@ describe("LatexEditor suggestions", () => {
     expect(view.state.selection.main.head).toBe(11);
   });
 
-  it("offers commands from otherText", async () => {
+  it("offers commands from other project files", async () => {
     const { view } = mount("\\", undefined, "\\newcommand{\\R}{x}");
     view.dispatch({ selection: { anchor: 1 } });
     startCompletion(view);

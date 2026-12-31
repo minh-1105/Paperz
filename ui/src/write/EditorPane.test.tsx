@@ -4,6 +4,7 @@ import { EditorView } from "@codemirror/view";
 import { currentCompletions, startCompletion } from "@codemirror/autocomplete";
 import "../i18n";
 import { readProjectFile } from "../api/commands";
+import type { FileEntry } from "../api/generated";
 import { EditorPane } from "./EditorPane";
 
 vi.mock("../api/commands", () => ({ readProjectFile: vi.fn() }));
@@ -46,11 +47,27 @@ describe("EditorPane suggestions", () => {
     return view;
   };
 
-  it("reads the main file for definitions", async () => {
-    read.mockResolvedValue("\\newcommand{\\R}{\\mathbb{R}}");
-    render(<EditorPane projectId="p" path="sec/intro.tex" mainFile="main.tex" file={openFile(null, "\\")} />);
-    expect(read).toHaveBeenCalledWith("p", "main.tex");
-    await waitFor(() => expect(read.mock.results[0]?.type).toBe("return"));
+  const tree: FileEntry[] = [
+    { path: "main.tex", kind: "file", size: 10 },
+    { path: "sec/intro.tex", kind: "file", size: 10 },
+    { path: "refs.bib", kind: "file", size: 10 },
+    { path: "big.tex", kind: "file", size: 2 * 1024 * 1024 },
+    { path: "x_en.tex", kind: "file", size: 10, read_only: true },
+    { path: "img", kind: "dir", size: 0 },
+    { path: "img/a.PNG", kind: "file", size: 10 },
+  ];
+
+  const pane = (path: string, value = "\\") => (
+    <EditorPane projectId="p" path={path} tree={tree} file={openFile(null, value)} />
+  );
+
+  it("reads the other .tex and .bib files for suggestions", async () => {
+    read.mockImplementation((_, file) =>
+      Promise.resolve(file === "refs.bib" ? "@article{k1, title={T}}" : "\\newcommand{\\R}{\\mathbb{R}}"),
+    );
+    render(pane("sec/intro.tex"));
+    expect(read.mock.calls.map((c) => c[1]).sort()).toEqual(["main.tex", "refs.bib"]);
+    await waitFor(() => expect(read.mock.results.every((r) => r.type === "return")).toBe(true));
     await Promise.resolve();
     const view = editor();
     view.dispatch({ selection: { anchor: 1 } });
@@ -58,14 +75,18 @@ describe("EditorPane suggestions", () => {
     await waitFor(() => expect(currentCompletions(view.state).map((c) => c.label)).toContain("\\R"));
   });
 
-  it("does not read the main file when it is the open one", () => {
-    render(<EditorPane projectId="p" path="main.tex" mainFile="main.tex" file={openFile(null)} />);
-    expect(read).not.toHaveBeenCalled();
+  it("offers the project's images", async () => {
+    read.mockResolvedValue("");
+    render(pane("main.tex", "\\includegraphics{"));
+    const view = editor();
+    view.dispatch({ selection: { anchor: view.state.doc.length } });
+    startCompletion(view);
+    await waitFor(() => expect(currentCompletions(view.state).map((c) => c.label)).toEqual(["img/a.PNG"]));
   });
 
-  it("still opens when the main file cannot be read", async () => {
+  it("still opens when a file cannot be read", async () => {
     read.mockRejectedValue("too_large");
-    render(<EditorPane projectId="p" path="sec/intro.tex" mainFile="main.tex" file={openFile(null, "\\")} />);
+    render(pane("sec/intro.tex"));
     await waitFor(() => expect(read).toHaveBeenCalled());
     const view = editor();
     expect(screen.queryByRole("alert")).toBeNull();
