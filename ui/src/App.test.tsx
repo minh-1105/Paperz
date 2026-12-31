@@ -292,6 +292,11 @@ describe("App", () => {
     expect(screen.queryByText("Số vòng")).toBeNull();
   });
 
+  it("has no rail column", () => {
+    render(<App />);
+    expect(document.querySelector(".rail")).toBeNull();
+  });
+
   it("Ctrl+B hides and shows the side panel", async () => {
     render(<App />);
     expect(screen.getByRole("complementary", { name: "Mục lục" })).toBeTruthy();

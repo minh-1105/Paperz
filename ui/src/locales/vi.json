@@ -139,7 +139,6 @@
     "maximize": "Phóng to"
   },
   "shell": {
-    "togglePanel": "Ẩn/hiện bảng bên (Ctrl+B)",
     "mode": "Chế độ",
     "read": "Đọc & dịch",
     "write": "Viết LaTeX",

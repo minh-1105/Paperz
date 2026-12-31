@@ -5,15 +5,25 @@ import { SegmentedControl } from "../components/ui/segmented-control-clean";
 import { Tooltip } from "../components/ui/tooltip-clean";
 import { WindowControls, type WindowActions } from "../WindowControls";
 import { Icon } from "./icons";
-import type { Layout, Mode } from "./layout";
+import type { Layout, Mode, PanelId } from "./layout";
 import { LayoutMenu } from "./LayoutMenu";
+import { PanelButtons } from "./PanelButtons";
 
 interface Props {
   title: string;
   mode: Mode;
   onMode: (mode: Mode) => void;
+  /** The side panel chosen, and whether it is open. */
+  panel: PanelId;
   panelOpen: boolean;
+  onPanel: (panel: PanelId) => void;
+  /** Counts shown on panel buttons: pending terms, translations set aside. */
+  badges?: Partial<Record<PanelId, number>>;
+  /** For the Layout menu's side-panel item. */
   onTogglePanel: () => void;
+  /** Settings is open in the main area. */
+  settingsOpen: boolean;
+  onSettings: () => void;
   layout: Layout;
   onLayout: (layout: Layout) => void;
   paneNames: [string, string];
@@ -35,8 +45,13 @@ export function TopBar({
   title,
   mode,
   onMode,
+  panel,
   panelOpen,
+  onPanel,
+  badges,
   onTogglePanel,
+  settingsOpen,
+  onSettings,
   layout,
   onLayout,
   paneNames,
@@ -54,17 +69,14 @@ export function TopBar({
   return (
     <header className="topbar" data-tauri-drag-region>
       <Brand />
-      <Tooltip content={t("shell.togglePanel")} side="bottom">
-        <button
-          type="button"
-          className="ibtn"
-          aria-label={t("shell.togglePanel")}
-          aria-pressed={panelOpen}
-          onClick={onTogglePanel}
-        >
-          <Icon name="panel" />
-        </button>
-      </Tooltip>
+      <PanelButtons
+        mode={mode}
+        panel={panel}
+        panelOpen={panelOpen}
+        onPanel={onPanel}
+        badges={badges}
+        narrow={narrow ?? false}
+      />
       <SegmentedControl<Mode>
         className="topbar-mode"
         variant="tray"
@@ -127,6 +139,17 @@ export function TopBar({
           />
         )}
       </div>
+      <Tooltip content={t("settings.title")} side="bottom">
+        <button
+          type="button"
+          className="ibtn topbar-settings"
+          aria-pressed={settingsOpen}
+          aria-label={t("settings.title")}
+          onClick={onSettings}
+        >
+          <Icon name="settings" size={18} />
+        </button>
+      </Tooltip>
       <WindowControls actions={windowActions} />
     </header>
   );

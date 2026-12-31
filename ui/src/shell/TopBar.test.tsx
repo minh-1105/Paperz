@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import "../i18n";
 import { TopBar } from "./TopBar";
 
-function setup() {
+function setup(extra: { settingsOpen?: boolean } = {}) {
   const props = {
     title: "Attention Is All You Need",
     mode: "read" as const,
@@ -14,6 +14,10 @@ function setup() {
     onLayout: vi.fn(),
     paneNames: ["Bản gốc", "Bản dịch"] as [string, string],
     windowActions: { close: vi.fn(), minimize: vi.fn(), toggleMaximize: vi.fn() },
+    panel: "contents" as const,
+    onPanel: vi.fn(),
+    settingsOpen: extra.settingsOpen ?? false,
+    onSettings: vi.fn(),
   };
   render(<TopBar {...props} />);
   return props;
@@ -39,10 +43,36 @@ describe("TopBar", () => {
     }
   });
 
-  it("toggles the side panel", () => {
+  it("shows the panel buttons after the brand, and Settings before the window buttons", () => {
     const p = setup();
-    fireEvent.click(screen.getByRole("button", { name: "Ẩn/hiện bảng bên (Ctrl+B)" }));
-    expect(p.onTogglePanel).toHaveBeenCalled();
+    const before = (a: Element, b: Element) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const library = screen.getByRole("button", { name: "Thư viện" });
+    expect(before(library, screen.getByRole("radio", { name: "Đọc & dịch" }))).toBe(true);
+    const settings = screen.getByRole("button", { name: "Cài đặt" });
+    expect(before(screen.getByRole("button", { name: "Bố cục" }), settings)).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Mục lục" }));
+    expect(p.onPanel).toHaveBeenCalledWith("contents");
+    fireEvent.click(settings);
+    expect(p.onSettings).toHaveBeenCalledTimes(1);
+    expect(settings.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("shows Settings pressed while it is open", () => {
+    setup({ settingsOpen: true });
+    expect(screen.getByRole("button", { name: "Cài đặt" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("has no side-panel toggle button", () => {
+    setup();
+    expect(screen.queryByRole("button", { name: /Ẩn\/hiện bảng bên/ })).toBeNull();
+  });
+
+  it("no panel button is a drag region", () => {
+    setup();
+    for (const name of ["Thư viện", "Mục lục", "Tìm kiếm", "Cài đặt"]) {
+      expect(screen.getByRole("button", { name }).hasAttribute("data-tauri-drag-region")).toBe(false);
+    }
   });
 
   it("opens the layout menu", () => {

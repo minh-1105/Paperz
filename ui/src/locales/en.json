@@ -139,7 +139,6 @@
     "maximize": "Zoom"
   },
   "shell": {
-    "togglePanel": "Show or hide the side panel (Ctrl+B)",
     "mode": "Mode",
     "read": "Read & translate",
     "write": "Write LaTeX",

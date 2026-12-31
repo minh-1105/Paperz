@@ -165,7 +165,7 @@ import {
   shownLayout,
 } from "./shell/layout";
 import type { Layout, Mode, PanelId, ShellState } from "./shell/layout";
-import { Rail, railClick } from "./shell/Rail";
+import { railClick } from "./shell/PanelButtons";
 import { SidePanel } from "./shell/SidePanel";
 import { TopBar } from "./shell/TopBar";
 import { Blank } from "./shell/Blank";
@@ -1405,8 +1405,13 @@ export function App() {
         title={title}
         mode={shell.mode}
         onMode={setMode}
+        panel={shell.panel}
         panelOpen={shell.panelOpen}
+        onPanel={(id) => update(railClick(shell, id))}
+        badges={{ setAside: asideCount, glossary: glossary.pending }}
         onTogglePanel={togglePanel}
+        settingsOpen={screen === "settings"}
+        onSettings={() => setScreen((s) => (s === "settings" ? null : "settings"))}
         layout={layout}
         onLayout={chooseLayout}
         narrow={fit === "narrow"}
@@ -1419,15 +1424,6 @@ export function App() {
       />
       <UpdateNotice updates={updates} />
       <div className="workspace">
-        <Rail
-          mode={shell.mode}
-          panel={shell.panel}
-          panelOpen={shell.panelOpen}
-          onPanel={(id) => update(railClick(shell, id))}
-          badges={{ setAside: asideCount, glossary: glossary.pending }}
-          settingsOpen={screen === "settings"}
-          onSettings={() => setScreen((s) => (s === "settings" ? null : "settings"))}
-        />
         {shell.panelOpen && (
           <SidePanel
             title={t(PANEL_TITLE[shell.panel])}

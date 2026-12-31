@@ -1235,37 +1235,6 @@ select.input {
   padding: 4px 8px;
 }
 
-.rail {
-  width: 48px;
-  flex: none;
-  background: var(--chrome);
-  border-right: var(--hair);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 8px 0;
-  gap: 4px;
-}
-
-.rail button {
-  width: 34px;
-  height: 34px;
-  border-radius: 7px;
-  color: var(--muted);
-  display: grid;
-  place-items: center;
-}
-
-.rail button:hover {
-  background: var(--wash);
-  color: var(--ink);
-}
-
-.rail button[aria-pressed="true"] {
-  background: var(--wash-strong);
-  color: var(--ink);
-}
-
 .side {
   flex: none;
   display: flex;
@@ -1478,10 +1447,6 @@ select.input {
   gap: 6px;
 }
 
-.rail .sp {
-  flex: 1;
-}
-
 .notice p {
   margin: 0;
 }
@@ -1654,13 +1619,11 @@ select.input {
 }
 
 /* Panel buttons' count badge: an ink disc with the number. */
-.rail button,
 .panel-buttons button,
 .panel-menu > button {
   position: relative;
 }
 
-.rail .badge,
 .panel-buttons .badge {
   position: absolute;
   top: 1px;
