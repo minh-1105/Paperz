@@ -208,7 +208,9 @@ function commandOptions(context: CompletionContext, options: LatexCompletionOpti
   const inMath = mathAt(state, from, pos);
   const list = LATEX_ENTRIES.map((entry) => entryOption(entry, options, inMath));
   const known = new Set(LATEX_ENTRIES.filter((e) => e.kind === "command").map((e) => e.name));
-  const defined = [...definedCommands(state.doc.toString()), ...otherDefinitions(options.otherText())];
+  // The word being typed is left out, so a definition being written does not offer its own name.
+  const text = state.sliceDoc(0, from) + " ".repeat(pos - from) + state.sliceDoc(pos);
+  const defined = [...definedCommands(text), ...otherDefinitions(options.otherText())];
   for (const { name, args } of defined) {
     if (known.has(name)) continue;
     known.add(name);

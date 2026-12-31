@@ -126,6 +126,12 @@ describe("latexCompletionSource", () => {
     expect(out).not.toContain("tab}");
   });
 
+  it("does not offer the name of a definition being typed", () => {
+    expect(labels("\\newcommand\\fo|")).not.toContain("\\fo");
+    expect(labels("\\newcommand{\\fo|}")).not.toContain("\\fo");
+    expect(labels("\\newcommand{\\foo}{x}\n\\fo|")).toContain("\\foo");
+  });
+
   it("keeps one entry for a redefined built-in", () => {
     const all = labels("\\renewcommand{\\vec}[1]{x}\n\\|") ?? [];
     expect(all.filter((l) => l === "\\vec")).toHaveLength(1);
