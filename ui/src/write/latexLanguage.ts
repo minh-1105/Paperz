@@ -42,7 +42,7 @@ export function mathRanges(text: string): [number, number][] {
 }
 
 /** `text` with each comment's characters replaced by spaces (offsets kept). */
-function maskComments(text: string): string {
+export function maskComments(text: string): string {
   return text.replace(/(^|[^\\])(%[^\n]*)/g, (_, before: string, comment: string) =>
     before + " ".repeat(comment.length),
   );
