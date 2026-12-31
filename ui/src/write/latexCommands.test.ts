@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest";
+import en from "../locales/en.json";
+import vi from "../locales/vi.json";
+import { LATEX_ENTRIES } from "./latexCommands";
+
+const entry = (kind: "command" | "environment", name: string) =>
+  LATEX_ENTRIES.find((e) => e.kind === kind && e.name === name);
+
+describe("LATEX_ENTRIES", () => {
+  it("has 200 to 300 entries with unique names per kind", () => {
+    expect(LATEX_ENTRIES.length).toBeGreaterThanOrEqual(200);
+    expect(LATEX_ENTRIES.length).toBeLessThanOrEqual(300);
+    const ids = LATEX_ENTRIES.map((e) => `${e.kind}:${e.name}`);
+    expect(new Set(ids).size).toBe(ids.length);
+    const keys = LATEX_ENTRIES.map((e) => e.key);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it("describes every entry in both languages", () => {
+    const keys = LATEX_ENTRIES.map((e) => e.key).sort();
+    for (const locale of [vi, en]) {
+      const cmd = locale.write.cmd as Record<string, string>;
+      expect(Object.keys(cmd).sort()).toEqual(keys);
+      for (const key of keys) expect(cmd[key]?.trim()).toBeTruthy();
+    }
+  });
+
+  it("covers the commands people forget most", () => {
+    for (const name of [
+      "textbf", "emph", "section", "subsection", "frac", "sqrt", "alpha", "cite", "ref",
+      "label", "includegraphics", "caption", "footnote", "url",
+    ]) {
+      expect(entry("command", name), name).toBeDefined();
+    }
+    for (const name of ["itemize", "enumerate", "figure", "table", "tabular", "equation", "align"]) {
+      expect(entry("environment", name), name).toBeDefined();
+    }
+  });
+
+  it("inserts braces with the cursor inside", () => {
+    expect(entry("command", "textbf")?.snippet).toBe("\\textbf{${}}");
+    expect(entry("command", "frac")?.snippet).toBe("\\frac{${}}{${}}");
+  });
+
+  it("inserts the whole environment frame", () => {
+    expect(entry("environment", "itemize")?.snippet.startsWith("\\begin{itemize}")).toBe(true);
+    expect(entry("environment", "itemize")?.snippet.endsWith("\\end{itemize}")).toBe(true);
+    for (const e of LATEX_ENTRIES.filter((x) => x.kind === "environment")) {
+      expect(e.snippet, e.name).toContain(`\\begin{${e.name}}`);
+      expect(e.snippet, e.name).toContain(`\\end{${e.name}}`);
+    }
+  });
+
+  it("starts every command snippet with the command", () => {
+    for (const e of LATEX_ENTRIES.filter((x) => x.kind === "command")) {
+      expect(e.snippet.startsWith(`\\${e.name}`), e.name).toBe(true);
+    }
+  });
+
+  it("marks math entries", () => {
+    expect(entry("command", "frac")?.math).toBe(true);
+    expect(entry("command", "alpha")?.math).toBe(true);
+    expect(entry("command", "sum")?.math).toBe(true);
+    expect(entry("command", "textbf")?.math).toBeFalsy();
+  });
+});
