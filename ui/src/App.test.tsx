@@ -1400,7 +1400,7 @@ describe("App", () => {
     expect(screen.queryByRole("complementary")).toBeNull();
   });
 
-  it("shows the PDF toolbar above the editor, and above the PDF with only the PDF shown", async () => {
+  it("shows the PDF toolbar across both panes, and above the PDF with only the PDF shown", async () => {
     wide();
     projects = [thesis];
     tree = [{ path: "main.tex", kind: "file", size: 5 }];
@@ -1408,7 +1408,8 @@ describe("App", () => {
     render(<App />);
     const bar = await screen.findByRole("toolbar", { name: "Công cụ PDF" });
     const panes = () => document.querySelectorAll(".write-panes > .pane");
-    expect(panes()[0]?.contains(bar)).toBe(true);
+    expect(bar.closest(".write-panes > .pane-toolbar")).toBeTruthy();
+    expect(panes()[0]?.contains(bar)).toBe(false);
     expect(await within(bar).findByText("main.tex", { selector: ".file-chip *" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Bố cục" }));
     fireEvent.click(screen.getByRole("menuitemradio", { name: /^Chỉ PDF/ }));

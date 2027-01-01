@@ -40,4 +40,9 @@ describe("the PDF toolbar above the editor", () => {
     expect(rule(".pane-toolbar")).toMatch(/position: relative/);
     expect(rule(".pane-toolbar")).toMatch(/z-index: [1-9]/);
   });
+
+  it("runs the toolbar across the whole frame, over both panes and the divider", () => {
+    expect(rule(".write-panes.hosted")).toContain("grid-template-rows: auto minmax(0, 1fr);");
+    expect(rule(".write-panes > .pane-toolbar")).toContain("grid-column: 1 / -1;");
+  });
 });

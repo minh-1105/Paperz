@@ -79,8 +79,8 @@ interface Props {
   end?: ReactNode;
 }
 
-/** One row of icon buttons above a PDF, or above the editor when the panes give it a slot
- *  there (`ToolbarHostContext`). It never wraps: as it gets narrower, the controls with a fold
+/** One row of icon buttons above a PDF, or across both panes when they give it a slot
+ *  (`ToolbarHostContext`). It never wraps: as it gets narrower, the controls with a fold
  *  level go, in order, into the more menu at its end (CSS container queries). */
 export function PdfToolbar({ label, start, buttons, extras = [], status, tail, end }: Props) {
   const { t } = useTranslation();

@@ -2155,7 +2155,16 @@ select.input {
   visibility: hidden;
 }
 
-/* The slot above the editor that holds the PDF pane's toolbar. */
+/* While both panes show, the PDF pane's toolbar is a row of its own across the whole frame. */
+.write-panes.hosted {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.write-panes > .pane-toolbar {
+  grid-column: 1 / -1;
+}
+
+/* The slot that holds the PDF pane's toolbar. */
 .pane-toolbar {
   position: relative;
   z-index: 2;

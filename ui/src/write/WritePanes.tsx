@@ -15,7 +15,7 @@ interface Props {
   right: ReactNode;
   /** SyncTeX jumps, as two arrows on the divider; left out when `synctex` is missing. */
   sync?: { toPdf: () => void; toSource: () => void };
-  /** What the toolbar above the editor starts with (the open file). */
+  /** What the toolbar across both panes starts with (the open file). */
   lead?: ReactNode;
 }
 
@@ -23,16 +23,16 @@ interface Props {
  *  the side-by-side view and for its notices. */
 const PDF_PANE_MIN = 280;
 
-/** Nor the editor pane, which then holds the PDF toolbar: room for its controls that never
- *  fold, and the more button. */
+/** Nor the editor pane, so a few words of each line still show. */
 const EDITOR_PANE_MIN = 280;
 
 /** Write mode's two panes (source, PDF) with a divider to drag or move with ← / →. */
 export function WritePanes({ layout, split, onSplit, left, right, sync, lead }: Props) {
   const { t } = useTranslation();
   const box = useRef<HTMLDivElement>(null);
-  // The PDF pane's toolbar goes above the editor while both show, giving the PDF the row. With
-  // only the editor it stays in the hidden PDF pane, with the log and notices it opens there.
+  // The PDF pane's toolbar goes in a row of its own across the whole frame while both show, over
+  // the editor, the divider and the PDF. With only the editor it stays in the hidden PDF pane,
+  // with the log and notices it opens there.
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const editorShown = layout !== "right";
   const hosted = layout === "both";
@@ -43,12 +43,12 @@ export function WritePanes({ layout, split, onSplit, left, right, sync, lead }: 
   };
   return (
     <div
-      className="write-panes"
+      className={hosted ? "write-panes hosted" : "write-panes"}
       ref={box}
       style={{ gridTemplateColumns: readerColumns(layout, split, 28, PDF_PANE_MIN, EDITOR_PANE_MIN) }}
     >
+      {hosted && <div className="pane-toolbar" ref={setHost} />}
       <div className={editorShown ? "pane" : "pane hidden"}>
-        {hosted && <div className="pane-toolbar" ref={setHost} />}
         {left}
       </div>
       {layout === "both" ? (
