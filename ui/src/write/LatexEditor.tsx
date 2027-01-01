@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { Compartment, EditorState, RangeSet, StateEffect, StateField, type Text } from "@codemirror/state";
 import {
@@ -20,6 +20,7 @@ import { latexClosing } from "./latexClosing";
 import { NO_SOURCES, type ProjectSources } from "./projectSources";
 import { mathPreview } from "./mathPreview";
 import { setMathPreview, useMathPreview } from "./mathPreviewSetting";
+import { useEditorFontSize } from "./editorFontSetting";
 
 /** Marks the lines the last compile reported errors on, in a gutter of their own. */
 const setMarks = StateEffect.define<number[]>();
@@ -113,6 +114,7 @@ export function LatexEditor({
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const preview = useMathPreview();
+  const font = useEditorFontSize();
   // One per editor: holds the math preview, or nothing when it is turned off.
   const previewSlot = useRef(new Compartment());
   const previewExtension = (on: boolean) =>
@@ -212,6 +214,11 @@ export function LatexEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preview.on]);
 
+  useEffect(() => {
+    // Line heights change with the size: measure again.
+    view.current?.requestMeasure();
+  }, [font.size]);
+
   const marksKey = marks.join(",");
   useEffect(() => {
     view.current?.dispatch({ effects: setMarks.of(marks) });
@@ -231,5 +238,7 @@ export function LatexEditor({
     editor.focus();
   }, [gotoLine]);
 
-  return <div className="latex-editor" ref={host} />;
+  return (
+    <div className="latex-editor" ref={host} style={{ "--editor-font-size": `${font.size}px` } as CSSProperties} />
+  );
 }

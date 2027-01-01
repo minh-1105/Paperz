@@ -2227,7 +2227,8 @@ select.input {
 
 .latex-editor .cm-editor {
   height: 100%;
-  font-size: 13.5px;
+  /* Settings → editor font size, set on the host; 13.5px before it is read. */
+  font-size: var(--editor-font-size, 13.5px);
 }
 
 .latex-editor .cm-editor.cm-focused {

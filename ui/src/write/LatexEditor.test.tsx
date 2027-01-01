@@ -12,6 +12,7 @@ import "../i18n";
 import { act } from "react";
 import { LatexEditor, markedLines } from "./LatexEditor";
 import { setMathPreview } from "./mathPreviewSetting";
+import { EDITOR_FONT_DEFAULT, setEditorFontSize } from "./editorFontSetting";
 
 function mount(value = "\\section{A}\ntext", marks?: number[], otherText?: string) {
   const onChange = vi.fn();
@@ -216,6 +217,17 @@ describe("LatexEditor", () => {
     const view = views[views.length - 1];
     view?.dispatch({ selection: { anchor: 4 } });
     expect(onCursor).toHaveBeenLastCalledWith(3);
+  });
+});
+
+describe("LatexEditor font size", () => {
+  it("sets the chosen size on the editor, also in an open one", () => {
+    mount();
+    const host = document.querySelector(".latex-editor") as HTMLElement;
+    expect(host.style.getPropertyValue("--editor-font-size")).toBe("13.5px");
+    act(() => setEditorFontSize(16));
+    expect(host.style.getPropertyValue("--editor-font-size")).toBe("16px");
+    act(() => setEditorFontSize(EDITOR_FONT_DEFAULT));
   });
 });
 
