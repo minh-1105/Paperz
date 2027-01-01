@@ -153,6 +153,7 @@ describe.each(Object.entries(themes))("theme %s", (_, theme) => {
     ["muted", "paper"],
     ["muted", "chrome"],
     ["on-accent", "accent"],
+    ["on-accent", "accent-hover"],
     ["disabled-ink", "paper"],
     ["placeholder", "paper"],
     ["editor-comment", "paper"],
@@ -163,6 +164,7 @@ describe.each(Object.entries(themes))("theme %s", (_, theme) => {
   it.each([
     ["line-field", "paper"],
     ["accent", "paper"],
+    ["accent", "chrome"],
     ["empty-mark", "paper"],
   ])("%s stands out from %s at 3:1 or more", (fg, bg) => {
     expect(contrast(theme, fg, bg)).toBeGreaterThanOrEqual(3);
@@ -201,6 +203,20 @@ describe("the PDF toolbar's colours", () => {
 
   it("dims a disabled button to half", () => {
     expect(rule(".pdf-toolbar .ibtn:disabled")).toContain("opacity: 0.5;");
+  });
+
+  it("fills Compile with the accent, the one filled control of the row", () => {
+    const compile = rule(".pdf-toolbar .compile-btn");
+    expect(compile).toContain("background: var(--accent);");
+    expect(compile).toContain("color: var(--on-accent);");
+    expect(rule(".pdf-toolbar .compile-btn:hover")).toContain("background: var(--accent-hover);");
+    expect(css.indexOf("\n.pdf-toolbar .compile-btn:hover {")).toBeGreaterThan(
+      css.indexOf("\n.pdf-toolbar .ibtn:hover"),
+    );
+  });
+
+  it("draws the compiling outline so it shows on the fill", () => {
+    expect(rule('.compile-btn[aria-busy="true"]')).toContain("var(--on-accent)");
   });
 });
 

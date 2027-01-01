@@ -2588,9 +2588,9 @@ select.input {
   border: var(--edge);
 }
 
-/* Compiling: the button's outline turns dashed (shape, not colour). */
+/* Compiling: the button's outline turns dashed (shape, not colour), drawn on the accent fill. */
 .compile-btn[aria-busy="true"] {
-  outline: 1.5px dashed var(--ink);
+  outline: 1.5px dashed var(--on-accent);
   outline-offset: -3px;
 }
 
@@ -3190,6 +3190,18 @@ button.log-item:hover {
 
 .pdf-toolbar .ibtn:disabled {
   opacity: 0.5;
+}
+
+/* Compile, the main action, is the one filled control of the row. After the icon rules:
+   same specificity, so order wins; the hover rule sets the glyph too, over the icons' hover. */
+.pdf-toolbar .compile-btn {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.pdf-toolbar .compile-btn:hover {
+  background: var(--accent-hover);
+  color: var(--on-accent);
 }
 
 .fold-more {
