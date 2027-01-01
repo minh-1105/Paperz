@@ -83,6 +83,7 @@ The script is [`install.ps1`](install.ps1) in this repository; read it before ru
 - Links in a PDF work in every PDF view: contents lines and `\ref` jump to their page, **Back** returns, and web links open in your browser.
 - Save a paper as an XLIFF 2.1 file to translate or review it in another translation tool, then read the file back. Formulas and citations travel as tags that cannot be deleted; for a PDF paper the file also carries where each block sits on its page.
 - A built-in LaTeX workspace: file tree, editor and PDF preview.
+- The editor suggests about 290 LaTeX commands as you type `\`, each with a one-line description, plus the labels, citation keys, images and `.tex` files of your project inside `\ref`, `\cite`, `\includegraphics` and `\input`, and the commands you define. It closes `(`, `[`, `{` and `$` for you, adds `\end{…}` when you press Enter after `\begin{…}`, colours each kind of LaTeX token, previews the formula at the cursor, and has a font size of its own in Settings.
 - Open a `.tex` file on your computer and edit it where it is, or write a new one wherever you save it. Builds and the preview stay in PaperZ's data, so the folder gets no build files, and removing the project from the list leaves your files alone.
 - Open a folder that holds an English LaTeX original and your Vietnamese translation as one project. You edit the translation and see both PDFs side by side; PaperZ never writes to the original. Clicking a section in the translation's outline moves the original to the same section, and **Save into the folder** puts the compiled PDF beside your `.tex`, replacing the `<name>.pdf` already there.
 - The outline of the open `.tex`, from parts down to paragraphs, has its own pane under the file tree, which you can resize, fold and collapse.
@@ -91,7 +92,7 @@ The script is [`install.ps1`](install.ps1) in this repository; read it before ru
 **Compile**
 - Pick pdfLaTeX, XeLaTeX or LuaLaTeX for each project, then press **Compile** or Ctrl+Enter. The open file is saved first. Auto compile, which runs 1.5 seconds after you stop typing, is off until you turn it on.
 - PaperZ uses MiKTeX or TeX Live when one is installed. Without them, the bundled Tectonic compiles XeLaTeX with BibTeX and downloads the TeX packages it needs the first time. BibTeX or Biber and the extra passes run on their own when the paper needs them.
-- Errors and warnings are listed under the PDF. Click one to open its file at that line; lines with errors are also marked in the editor. A failed compile leaves the last good PDF on screen.
+- Errors and warnings are listed under the PDF. Click one to open its file at that line; lines with errors are also marked in the editor, with the error written at the end of the line. A failed compile leaves the last good PDF on screen.
 - With MiKTeX or TeX Live you can jump from a line of the source to its place in the PDF and back. Double-clicking a page also goes to its source.
 - If a translation breaks the compile, PaperZ finds the blocks at fault (up to five) and leaves them in English, so the rest of the paper still compiles.
 - Before a paper's own LaTeX source is compiled, PaperZ checks that it runs no Lua code and reads no files outside the project. Shell escape is always off, and each compile stops at the time limit set in Settings (60 seconds by default).
