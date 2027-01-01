@@ -10,11 +10,11 @@ import {
 } from "@codemirror/autocomplete";
 import "../i18n";
 import { act } from "react";
-import { LatexEditor, markedLines } from "./LatexEditor";
+import { LatexEditor, markedLines, type ErrorMark } from "./LatexEditor";
 import { setMathPreview } from "./mathPreviewSetting";
 import { EDITOR_FONT_DEFAULT, setEditorFontSize } from "./editorFontSetting";
 
-function mount(value = "\\section{A}\ntext", marks?: number[], otherText?: string) {
+function mount(value = "\\section{A}\ntext", marks?: ErrorMark[], otherText?: string) {
   const onChange = vi.fn();
   const onSave = vi.fn();
   const onCompile = vi.fn();
@@ -185,7 +185,10 @@ describe("LatexEditor", () => {
   });
 
   it("marks error lines in the gutter, ignoring lines past the end", () => {
-    const { view } = mount("a\nb\nc", [2, 9]);
+    const { view } = mount("a\nb\nc", [
+      { line: 2, message: "Undefined control sequence." },
+      { line: 9, message: "Past the end." },
+    ]);
     expect(markedLines(view.state)).toEqual([2]);
     const shown = [...document.querySelectorAll<HTMLElement>(".cm-error-gutter .cm-error-mark")];
     expect(shown.filter((el) => el.style.visibility !== "hidden")).toHaveLength(1);
@@ -206,6 +209,32 @@ describe("LatexEditor", () => {
     const other = views[views.length - 1];
     if (!other) throw new Error("no editor");
     expect(other.state.languageDataAt("closeBrackets", 0)).toHaveLength(0);
+  });
+
+  it("writes each error at the end of its line, and keeps it there while typing", () => {
+    const { view } = mount("a\nb\nc", [
+      { line: 2, message: "Undefined control sequence." },
+      { line: 2, message: "Missing $ inserted." },
+    ]);
+    const notes = () => [...document.querySelectorAll<HTMLElement>(".cm-line .cm-error-note")];
+    expect(notes()).toHaveLength(1);
+    const note = notes()[0];
+    if (!note) throw new Error("no note");
+    expect(note.closest(".cm-line")?.textContent).toMatch(/^b/);
+    expect(note.title).toBe("Undefined control sequence. · Missing $ inserted.");
+    expect(note.textContent).toBe("Lỗi biên dịch: Undefined control sequence. · Missing $ inserted.");
+    // Typed at the end of the line, the text goes before the note.
+    view.dispatch({ changes: { from: 3, insert: "xyz" } });
+    expect(view.state.doc.line(2).text).toBe("bxyz");
+    expect(notes()[0]?.closest(".cm-line")?.textContent).toMatch(/^bxyz/);
+  });
+
+  it("clears the notes when the next compile has no errors", () => {
+    const { utils } = mount("a\nb", [{ line: 1, message: "Oops." }]);
+    expect(document.querySelectorAll(".cm-error-note")).toHaveLength(1);
+    utils.rerender(<LatexEditor value="a\nb" onChange={vi.fn()} onSave={vi.fn()} marks={[]} label="main.tex" />);
+    expect(document.querySelectorAll(".cm-error-note")).toHaveLength(0);
+    expect(document.querySelectorAll(".cm-error-gutter .cm-error-mark:not([style*=hidden])")).toHaveLength(0);
   });
 
   it("reports the cursor's line", () => {

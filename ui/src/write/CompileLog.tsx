@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { cleanLogPath } from "./compileMarks";
 import type { LogMessage, ProjectCompile, Severity } from "../api/generated";
 
 const ORDER: Record<Severity, number> = { error: 0, warning: 1, info: 2 };
@@ -43,7 +44,7 @@ export function CompileLog({ result, onOpen }: Props) {
             return (
               <li key={i}>
                 {file ? (
-                  <button type="button" className="log-item" onClick={() => onOpen(file, line ?? 1)}>
+                  <button type="button" className="log-item" onClick={() => onOpen(cleanLogPath(file), line ?? 1)}>
                     {body}
                   </button>
                 ) : (

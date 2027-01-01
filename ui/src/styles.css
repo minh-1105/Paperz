@@ -2866,6 +2866,29 @@ button.log-item:hover {
   background: repeating-linear-gradient(45deg, var(--ink) 0 1.5px, transparent 1.5px 4px);
 }
 
+/* The last compile's error, written after its line's text: the log's error square, then the
+   words in the code error colour, cut when long (the title has them in full). */
+.cm-error-note {
+  display: inline-block;
+  max-width: 60ch;
+  margin-left: 2ch;
+  overflow: hidden;
+  vertical-align: bottom;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--code-error);
+  font-size: 0.92em;
+}
+
+.cm-error-note-mark {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 0.6ch;
+  vertical-align: 0.1em;
+  background: var(--ink);
+}
+
 /* New project: how to start. */
 .choice {
   border: 0;

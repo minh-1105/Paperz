@@ -1,9 +1,11 @@
 import { useEffect, useRef, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
-import { Compartment, EditorState, RangeSet, StateEffect, StateField, type Text } from "@codemirror/state";
+import { Compartment, EditorState, RangeSet, StateEffect, StateField, type Range, type Text } from "@codemirror/state";
 import {
+  Decoration,
   EditorView,
   GutterMarker,
+  WidgetType,
   drawSelection,
   gutter,
   highlightActiveLine,
@@ -21,24 +23,42 @@ import { NO_SOURCES, type ProjectSources } from "./projectSources";
 import { mathPreview } from "./mathPreview";
 import { setMathPreview, useMathPreview } from "./mathPreviewSetting";
 import { useEditorFontSize } from "./editorFontSetting";
+import type { ErrorMark } from "./compileMarks";
 
-/** Marks the lines the last compile reported errors on, in a gutter of their own. */
-const setMarks = StateEffect.define<number[]>();
+export type { ErrorMark };
 
+/** Marks the lines the last compile reported errors on, in a gutter of their own, and writes
+ *  the messages at the end of those lines. */
+const setMarks = StateEffect.define<ErrorMark[]>();
+
+/** A marked line's gutter mark, holding what the errors on it say. */
 class ErrorMarker extends GutterMarker {
   elementClass = "cm-error-mark";
+  constructor(readonly message: string) {
+    super();
+  }
+  eq(other: GutterMarker): boolean {
+    return other instanceof ErrorMarker && other.message === this.message;
+  }
   toDOM() {
     const mark = document.createElement("span");
     mark.setAttribute("aria-hidden", "true");
     return mark;
   }
 }
-const errorMarker = new ErrorMarker();
-const NO_MARKS: number[] = [];
+const spacerMarker = new ErrorMarker("");
+const NO_MARKS: ErrorMark[] = [];
 
-function markSet(doc: Text, lines: number[]): RangeSet<GutterMarker> {
-  const valid = [...new Set(lines)].filter((n) => n >= 1 && n <= doc.lines).sort((a, b) => a - b);
-  return RangeSet.of(valid.map((n) => errorMarker.range(doc.line(n).from)));
+function markSet(doc: Text, marks: ErrorMark[]): RangeSet<GutterMarker> {
+  const byLine = new Map<number, string[]>();
+  for (const { line, message } of marks) {
+    if (line < 1 || line > doc.lines) continue;
+    const said = byLine.get(line) ?? [];
+    if (!said.includes(message)) said.push(message);
+    byLine.set(line, said);
+  }
+  const lines = [...byLine.keys()].sort((a, b) => a - b);
+  return RangeSet.of(lines.map((n) => new ErrorMarker((byLine.get(n) ?? []).join(" · ")).range(doc.line(n).from)));
 }
 
 const marksField = StateField.define<RangeSet<GutterMarker>>({
@@ -60,14 +80,59 @@ export function markedLines(state: EditorState): number[] {
   return lines;
 }
 
-const errorGutter = [
-  marksField,
-  gutter({
-    class: "cm-error-gutter",
-    markers: (view) => view.state.field(marksField),
-    initialSpacer: () => errorMarker,
-  }),
-];
+/** What the errors on a line say, after its text: the log's error square, then the words,
+ *  cut with an ellipsis when long and given in full as the title. */
+class ErrorNote extends WidgetType {
+  constructor(
+    readonly message: string,
+    readonly label: string,
+  ) {
+    super();
+  }
+  eq(other: ErrorNote): boolean {
+    return other.message === this.message && other.label === this.label;
+  }
+  toDOM() {
+    const note = document.createElement("span");
+    note.className = "cm-error-note";
+    note.title = this.message;
+    const mark = document.createElement("span");
+    mark.className = "cm-error-note-mark";
+    mark.setAttribute("aria-hidden", "true");
+    const label = document.createElement("span");
+    label.className = "sr";
+    label.textContent = `${this.label}: `;
+    note.append(mark, label, this.message);
+    return note;
+  }
+  ignoreEvent() {
+    return false;
+  }
+}
+
+function errorNotes(label: string) {
+  return EditorView.decorations.compute([marksField], (state) => {
+    const notes: Range<Decoration>[] = [];
+    state.field(marksField).between(0, state.doc.length, (from, _to, marker) => {
+      if (!(marker instanceof ErrorMarker)) return;
+      const end = state.doc.lineAt(from).to;
+      notes.push(Decoration.widget({ widget: new ErrorNote(marker.message, label), side: 1 }).range(end));
+    });
+    return Decoration.set(notes, true);
+  });
+}
+
+function errorGutter(label: string) {
+  return [
+    marksField,
+    gutter({
+      class: "cm-error-gutter",
+      markers: (view) => view.state.field(marksField),
+      initialSpacer: () => spacerMarker,
+    }),
+    errorNotes(label),
+  ];
+}
 
 interface Props {
   /** The text when the editor opens; later changes of this prop are ignored (the parent
@@ -79,8 +144,9 @@ interface Props {
   onCompile?: () => void;
   /** The line (from 1) the cursor moved to. */
   onCursor?: (line: number) => void;
-  /** Lines (from 1) with compile errors, marked with a hatched gutter. */
-  marks?: number[];
+  /** Compile errors on lines (from 1) of this file: a hatched gutter mark, and the message at
+   *  the end of the line. */
+  marks?: ErrorMark[];
   /** Moves the cursor to a line and scrolls to it; a new `seq` does it again. */
   gotoLine?: { line: number; seq: number };
   /** The file's name, for screen readers. */
@@ -138,7 +204,7 @@ export function LatexEditor({
       state: EditorState.create({
         doc: value,
         extensions: [
-          errorGutter,
+          errorGutter(t("write.errorNote")),
           lineNumbers(),
           highlightActiveLineGutter(),
           foldGutter(),
@@ -219,10 +285,10 @@ export function LatexEditor({
     view.current?.requestMeasure();
   }, [font.size]);
 
-  const marksKey = marks.join(",");
+  const marksKey = JSON.stringify(marks);
   useEffect(() => {
     view.current?.dispatch({ effects: setMarks.of(marks) });
-    // `marksKey` stands for `marks`: a new array with the same lines changes nothing.
+    // `marksKey` stands for `marks`: a new array with the same marks changes nothing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [marksKey]);
 

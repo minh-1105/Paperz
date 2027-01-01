@@ -4,6 +4,7 @@ import { Blank } from "../shell/Blank";
 import { LatexEditor } from "./LatexEditor";
 import { VisualView } from "./VisualView";
 import type { OpenFile } from "./useOpenFile";
+import type { ErrorMark } from "./compileMarks";
 import { useProjectSources } from "./projectSources";
 
 interface Props {
@@ -14,8 +15,8 @@ interface Props {
   gotoLine?: { path: string; line: number; seq: number };
   /** Ctrl+Enter. */
   onCompile?: () => void;
-  /** Lines of this file with compile errors. */
-  marks?: number[];
+  /** Compile errors on lines of this file. */
+  marks?: ErrorMark[];
   onCursor?: (line: number) => void;
   /** "Trực quan" (for .tex files) instead of the code. */
   visual?: boolean;

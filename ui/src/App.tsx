@@ -112,6 +112,7 @@ import { commonFolder, isOriginalFile, parentFolder, relativeIn, samePath } from
 import { NewProject, projectErrorText, texErrorText } from "./write/NewProject";
 import { OpenFolder } from "./write/OpenFolder";
 import { EditorPane } from "./write/EditorPane";
+import { errorMarks } from "./write/compileMarks";
 import { FileChip } from "./write/FileChip";
 import { currentHeading, outline } from "./write/outline";
 import type { PdfJump } from "./write/PdfView";
@@ -546,10 +547,7 @@ export function App() {
         ? compile.run.last
         : null;
   const errorLines = useMemo(
-    () =>
-      (lastCompile?.messages ?? [])
-        .filter((m) => m.severity === "error" && m.file === project.file && m.line)
-        .map((m) => m.line ?? 1),
+    () => errorMarks(lastCompile?.messages ?? [], project.file),
     [lastCompile, project.file],
   );
   // Write mode shows the open file as code or "Trực quan" (read-only), remembered.

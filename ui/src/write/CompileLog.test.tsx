@@ -35,4 +35,20 @@ describe("CompileLog", () => {
     expect(screen.getByText("Citation `x' undefined").closest("button")).toBeNull();
     expect(screen.getByText("RAW LOG TEXT")).toBeTruthy();
   });
+
+  it("opens a file TeX named as ./file or with backslashes by the project's name", () => {
+    const onOpen = vi.fn();
+    const named: ProjectCompile = {
+      ...result,
+      messages: [
+        { severity: "error", file: "./main.tex", line: 4, message: "Missing $ inserted." },
+        { severity: "error", file: ".\\sec\\b.tex", line: 2, message: "Extra }." },
+      ],
+    };
+    render(<CompileLog result={named} onOpen={onOpen} />);
+    fireEvent.click(screen.getByText("Missing $ inserted."));
+    expect(onOpen).toHaveBeenLastCalledWith("main.tex", 4);
+    fireEvent.click(screen.getByText("Extra }."));
+    expect(onOpen).toHaveBeenLastCalledWith("sec/b.tex", 2);
+  });
 });
