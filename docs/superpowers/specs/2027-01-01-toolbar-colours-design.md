@@ -51,7 +51,8 @@ All in `ui/src/styles.css`.
    get a `--wash-strong` ground, `--ink` glyph, and a 2px `--ink` bar along the bottom edge
    (inset box-shadow). The bar carries the state: the wash alone is about 1.3:1, the bar at least
    3:1 against the bar's ground in every theme. The status toggle uses the same style; its icon
-   keeps telling the compile state by shape.
+   keeps telling the compile state by shape, and stays `--ink` when not pressed (status is one of
+   the uses of ink), unlike the other, muted icons.
 3. **Compile:** `.compile-btn` is filled, `--accent` ground and `--on-accent` glyph, `--accent-hover`
    on hover. The ▾ beside it stays a quiet icon. Compiling keeps its dashed outline, drawn in
    `--on-accent` so it shows on the fill.
