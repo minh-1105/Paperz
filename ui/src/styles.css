@@ -2646,11 +2646,6 @@ select.input {
   height: 24px;
 }
 
-.pdf-zoom .zbtn[aria-pressed="true"] {
-  background: var(--ink);
-  color: var(--paper);
-}
-
 /* The original and the translation, or one of them. */
 .pdf-sides {
   flex: 1;
@@ -3169,13 +3164,32 @@ button.log-item:hover {
   align-items: center;
 }
 
-.pdf-toolbar .ibtn[aria-pressed="true"] {
-  background: var(--ink);
-  color: var(--paper);
+/* Toggles are quiet, in the top bar's language: muted icons, and a pressed one gets a wash
+   with a bar under it (the bar carries the state; the wash alone is too faint). Ink is kept
+   for status and for the one filled action. */
+.pdf-toolbar .ibtn {
+  color: var(--muted);
+}
+
+.pdf-toolbar .ibtn:hover,
+.pdf-toolbar .ibtn[aria-expanded="true"] {
+  color: var(--ink);
+}
+
+.pdf-toolbar .ibtn.status-mark {
+  color: var(--ink);
+}
+
+/* After the hover rule: hovering a pressed toggle keeps its wash and bar. */
+.pdf-toolbar .ibtn[aria-pressed="true"],
+.pdf-zoom .zbtn[aria-pressed="true"] {
+  background: var(--wash-strong);
+  color: var(--ink);
+  box-shadow: inset 0 -2px 0 var(--ink);
 }
 
 .pdf-toolbar .ibtn:disabled {
-  opacity: 0.35;
+  opacity: 0.5;
 }
 
 .fold-more {

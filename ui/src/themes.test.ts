@@ -176,6 +176,34 @@ function rule(selector: string): string {
   return css.slice(start, css.indexOf("\n}", start));
 }
 
+describe("the PDF toolbar's colours", () => {
+  it("draws its icons muted, ink on hover or while a menu is open", () => {
+    expect(rule(".pdf-toolbar .ibtn")).toContain("color: var(--muted);");
+    expect(rule('.pdf-toolbar .ibtn[aria-expanded="true"]')).toContain("color: var(--ink);");
+  });
+
+  it("keeps the compile state in ink", () => {
+    expect(rule(".pdf-toolbar .ibtn.status-mark")).toContain("color: var(--ink);");
+  });
+
+  it("marks a pressed toggle with a wash and a bar under it, not an ink block", () => {
+    const pressed = rule('.pdf-zoom .zbtn[aria-pressed="true"]'); // last selector of the shared rule
+    expect(pressed).toContain("background: var(--wash-strong);");
+    expect(pressed).toMatch(/box-shadow: inset 0 -2px 0 var\(--ink\);/);
+    expect(pressed).not.toContain("background: var(--ink)");
+  });
+
+  it("puts the pressed rule after the hover rule, so hovering keeps it", () => {
+    const hover = css.indexOf("\n.pdf-toolbar .ibtn:hover");
+    expect(hover).toBeGreaterThan(0);
+    expect(css.indexOf('\n.pdf-zoom .zbtn[aria-pressed="true"] {')).toBeGreaterThan(hover);
+  });
+
+  it("dims a disabled button to half", () => {
+    expect(rule(".pdf-toolbar .ibtn:disabled")).toContain("opacity: 0.5;");
+  });
+});
+
 describe("themes", () => {
   it("shows paper code in the code colour, tables in ink", () => {
     expect(rule(".code-block")).toContain("color: var(--code-text);");
