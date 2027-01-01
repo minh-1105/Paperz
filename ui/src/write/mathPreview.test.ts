@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { EditorView, showTooltip } from "@codemirror/view";
 import { mathAtCursor, mathPreview } from "./mathPreview";
+import { NO_SOURCES, type ProjectSources } from "./projectSources";
 
 describe("mathAtCursor", () => {
   it("finds inline math around the cursor", () => {
@@ -31,13 +32,13 @@ describe("mathPreview", () => {
     offs = 0;
   });
 
-  const mount = (doc: string, at: number) => {
+  const mount = (doc: string, at: number, project: ProjectSources = NO_SOURCES) => {
     view = new EditorView({
       parent: document.body,
       state: EditorState.create({
         doc,
         selection: { anchor: at },
-        extensions: mathPreview({ off: "Off", label: "Preview", onOff: () => offs++ }),
+        extensions: mathPreview({ off: "Off", label: "Preview", onOff: () => offs++, project: () => project }),
       }),
     });
     return view;
@@ -54,6 +55,29 @@ describe("mathPreview", () => {
   it("shows KaTeX's message as text for a bad formula", () => {
     mount("$\\frac{a}$", 2);
     expect(box()?.querySelector(".cm-math-preview-error")?.textContent).toMatch(/KaTeX/);
+  });
+
+  it("draws commands the file defines", () => {
+    const doc = "\\newcommand{\\vx}{\\bm{x}}\n\\newcommand{\\R}{\\mathbb{R}}\n\\DeclareMathOperator*{\\argmin}{arg\\,min}\n\n$\\vx\\in\\R^n, \\argmin_x f$";
+    mount(doc, doc.length - 3);
+    expect(box()?.querySelector(".cm-math-preview-error")).toBeNull();
+    expect(box()?.querySelector(".katex")).not.toBeNull();
+  });
+
+  it("draws commands other project files define", () => {
+    const project: ProjectSources = {
+      texts: [{ path: "macros.tex", text: "\\newcommand{\\E}{\\mathbb{E}}\n\\newcommand{\\v}{\\frac{1}" }],
+      images: [],
+      texFiles: [],
+    };
+    mount("$\\E[x]$", 2, project);
+    expect(box()?.querySelector(".cm-math-preview-error")).toBeNull();
+  });
+
+  it("stands in for \\ensuremath, \\xspace and \\textsc, which KaTeX lacks", () => {
+    const doc = "\\newcommand{\\R}{\\ensuremath{\\mathbb{R}}\\xspace}\n\n$\\R + \\textsc{hash}(x)$";
+    mount(doc, doc.length - 3);
+    expect(box()?.querySelector(".cm-math-preview-error")).toBeNull();
   });
 
   it("hides on Escape until the cursor leaves the math", () => {

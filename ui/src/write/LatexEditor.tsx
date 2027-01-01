@@ -189,6 +189,7 @@ export function LatexEditor({
           off: t("write.preview.off"),
           label: t("write.preview.label"),
           onOff: () => setMathPreview(false),
+          project: () => handlers.current.project,
         })
       : [];
   // The latest callbacks, read by the editor's listeners.

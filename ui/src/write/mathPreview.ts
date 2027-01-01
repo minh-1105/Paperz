@@ -1,10 +1,12 @@
 /** A preview of the math at the cursor: a small box above the line, drawn by KaTeX. Esc hides
  *  it until the cursor leaves that math; its button turns the preview off for good. */
 import katex from "katex";
-import { Prec, StateEffect, StateField, type EditorState, type Extension } from "@codemirror/state";
+import { Prec, StateEffect, StateField, type EditorState, type Extension, type Text } from "@codemirror/state";
 import { keymap, showTooltip, type EditorView, type Tooltip } from "@codemirror/view";
 import { paragraphAround } from "./latexCompletion";
 import { mathRanges } from "./latexLanguage";
+import { mathMacros, type MathMacros } from "./mathMacros";
+import type { ProjectSources } from "./projectSources";
 
 export interface MathAtCursor {
   /** The math's range in the text, delimiters included. */
@@ -83,10 +85,43 @@ export interface MathPreviewOptions {
   /** The box's name for screen readers (i18n). */
   label: string;
   onOff: () => void;
+  /** The other project files, whose command definitions are drawn too. */
+  project?: () => ProjectSources;
+}
+
+/** Stand-ins for commands KaTeX lacks that definitions often use: `\ensuremath` is math
+ *  already, `\xspace` only spaces text, `\textsc` is drawn without small capitals. */
+const STAND_INS: MathMacros = {
+  "\\ensuremath": "#1",
+  "\\xspace": "",
+  "\\textsc": "\\text{#1}",
+};
+
+// Definitions read once per text: a document version, or a list of project files.
+const docMacros = new WeakMap<Text, MathMacros>();
+const projectMacros = new WeakMap<object, MathMacros>();
+
+function cached<K extends object>(cache: WeakMap<K, MathMacros>, key: K, read: () => MathMacros): MathMacros {
+  let macros = cache.get(key);
+  if (!macros) {
+    macros = read();
+    cache.set(key, macros);
+  }
+  return macros;
+}
+
+/** What KaTeX is given to expand: the stand-ins, the other files' definitions, then the open
+ *  file's own, which win. */
+function macrosFor(state: EditorState, project: ProjectSources | undefined): MathMacros {
+  const others = project
+    ? cached(projectMacros, project.texts, () => Object.assign({}, ...project.texts.map((f) => mathMacros(f.text))))
+    : {};
+  const own = cached(docMacros, state.doc, () => mathMacros(state.doc.toString()));
+  return { ...STAND_INS, ...others, ...own };
 }
 
 /** The box: KaTeX's drawing, or KaTeX's message as plain text, and the off button. */
-function render(math: MathAtCursor, options: MathPreviewOptions): HTMLElement {
+function render(math: MathAtCursor, options: MathPreviewOptions, macros: MathMacros): HTMLElement {
   const dom = document.createElement("div");
   dom.className = "cm-math-preview";
   dom.setAttribute("role", "note");
@@ -95,7 +130,12 @@ function render(math: MathAtCursor, options: MathPreviewOptions): HTMLElement {
   body.className = "cm-math-preview-body";
   try {
     // KaTeX escapes its input.
-    body.innerHTML = katex.renderToString(math.latex, { displayMode: math.display, throwOnError: true });
+    // A copy: KaTeX writes \gdef's into the object it is given.
+    body.innerHTML = katex.renderToString(math.latex, {
+      displayMode: math.display,
+      throwOnError: true,
+      macros: { ...macros },
+    });
   } catch (e) {
     body.className = "cm-math-preview-error";
     body.textContent = e instanceof Error ? e.message : String(e);
@@ -126,7 +166,11 @@ function previewField(options: MathPreviewOptions) {
       old.math.latex === math.latex &&
       old.math.display === math.display;
     if (same) return old.tooltip;
-    return { pos, above: true, create: () => ({ dom: render(math, options) }) };
+    return {
+      pos,
+      above: true,
+      create: () => ({ dom: render(math, options, macrosFor(state, options.project?.())) }),
+    };
   };
   return StateField.define<Preview>({
     create(state) {
