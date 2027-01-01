@@ -193,6 +193,20 @@ describe("LatexEditor", () => {
     expect(markedLines(view.state)).toEqual([3]);
   });
 
+  it("closes \\begin{…} on Enter, but not in a read-only file", () => {
+    const { view, content } = mount("\\begin{itemize}");
+    view.dispatch({ selection: { anchor: view.state.doc.length } });
+    fireEvent.keyDown(content, { key: "Enter", code: "Enter" });
+    expect(view.state.doc.toString()).toBe("\\begin{itemize}\n  \n\\end{itemize}");
+    expect(view.state.languageDataAt("closeBrackets", 0)).toHaveLength(1);
+
+    render(<LatexEditor value="\\begin{itemize}" onChange={vi.fn()} onSave={vi.fn()} label="x_en.tex" readOnly />);
+    const views = [...document.querySelectorAll(".cm-content")].map((el) => EditorView.findFromDOM(el as HTMLElement));
+    const other = views[views.length - 1];
+    if (!other) throw new Error("no editor");
+    expect(other.state.languageDataAt("closeBrackets", 0)).toHaveLength(0);
+  });
+
   it("reports the cursor's line", () => {
     const onCursor = vi.fn();
     render(

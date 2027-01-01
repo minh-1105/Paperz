@@ -16,6 +16,7 @@ import { bracketMatching, foldGutter, foldKeymap, indentOnInput } from "@codemir
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
 import { latexSupport } from "./latexLanguage";
 import { latexAutocomplete } from "./latexCompletion";
+import { latexClosing } from "./latexClosing";
 import { NO_SOURCES, type ProjectSources } from "./projectSources";
 import { mathPreview } from "./mathPreview";
 import { setMathPreview, useMathPreview } from "./mathPreviewSetting";
@@ -94,7 +95,8 @@ interface Props {
 /** The LaTeX source editor (CodeMirror 6): line numbers that follow wrapped lines, undo,
  *  search and replace (Ctrl+F), bracket matching, folding of environments, suggestions of
  *  commands (after `\`, or Ctrl+Space) and of labels, keys and paths inside braces, a preview
- *  of the math at the cursor; Ctrl+S saves, Ctrl+Enter compiles. */
+ *  of the math at the cursor, closing pairs and `\end{…}` after Enter; Ctrl+S saves,
+ *  Ctrl+Enter compiles. */
 export function LatexEditor({
   value,
   onChange,
@@ -148,6 +150,7 @@ export function LatexEditor({
           EditorView.lineWrapping,
           latexSupport(),
           previewSlot.current.of(previewExtension(preview.on)),
+          readOnly ? [] : latexClosing(),
           readOnly
             ? []
             : latexAutocomplete({

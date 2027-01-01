@@ -135,7 +135,7 @@ function beginApply(template: string): Completion["apply"] {
 
 /** Where the name in the `\end{name}` closing the environment opened before `after` starts,
  *  nested ones of the same name counted; null when it is not closed. */
-function matchingEnd(text: string, after: number, name: string): number | null {
+export function matchingEnd(text: string, after: number, name: string): number | null {
   const begin = `\\begin{${name}}`;
   const end = `\\end{${name}}`;
   let depth = 1;
